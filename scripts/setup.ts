@@ -59,8 +59,10 @@ async function link(name: string, target: string) {
 
 for (const source of SOURCES) {
   await checkout(source);
-  // Also installs mediasoup's worker, which the dev server needs.
-  await $`bun install`.cwd(source.dir);
+  // Also installs mediasoup's worker, which the dev server needs. --no-save:
+  // the upstream lockfile can be stale, and a rewritten one blocks the next
+  // checkout of a bumped pin.
+  await $`bun install --no-save`.cwd(source.dir);
 }
 
 await $`bun install`;
