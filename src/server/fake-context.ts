@@ -1,5 +1,5 @@
 import type { PluginContext, TInvokerContext } from "@sharkord/plugin-sdk";
-import type { CharacterPush, GameMasterContract } from "../contract";
+import type { GameMasterContract } from "../contract";
 
 // The host's limits, from packages/shared/src/plugins/primitives.ts of the
 // pinned Sharkord commit; the SDK does not export them.
@@ -9,7 +9,11 @@ const STORAGE_LIST_MAX_LIMIT = 1000;
 
 type Handler = (invoker: TInvokerContext, payload: unknown) => Promise<unknown>;
 type EventHandler = (payload: unknown) => void | Promise<void>;
-export type SentPush = { to: "users"; userIds: number[]; data: CharacterPush } | { to: "voice"; channelId: number; data: CharacterPush };
+type Push = GameMasterContract["push"];
+type Command = { name: string; ephemeral?: boolean; executes: Handler };
+/** A message the plugin sent, as the fake host keeps it. */
+export type FakeMessage = { channelId: number; content: string; components: unknown; pinned: boolean; edits: number; parentMessageId?: number };
+export type SentPush = { to: "users"; userIds: number[]; data: Push } | { to: "voice"; channelId: number; data: Push };
 export type FakeUser = { id: number; roleIds: number[] };
 
 export type FakeOptions = {
@@ -30,6 +34,9 @@ export function fakeContext(options: FakeOptions) {
   const events = new Map<string, EventHandler>();
   const stored = new Map<string, string>();
   const pushes: SentPush[] = [];
+  const commands = new Map<string, Command>();
+  const messageLog = new Map<number, FakeMessage>();
+  let lastMessageId = 0;
   const errors: string[] = [];
   const settings = { gmRole: options.gmRole };
   const voice = options.voice ?? new Map<number, number[]>();
@@ -71,7 +78,7 @@ export function fakeContext(options: FakeOptions) {
 
   const ctx = {
     actions: { register: (action: { name: string; executes: Handler }) => actions.set(action.name, action.executes) },
-    commands: { register: () => {} },
+    commands: { register: (command: Command) => commands.set(command.name, command) },
     ui: { enable: () => {}, disable: () => {} },
     logger: { log: () => {}, debug: () => {}, error: (message: string) => errors.push(message) },
     events: { on: (event: string, handler: EventHandler) => events.set(event, handler) },
@@ -91,17 +98,54 @@ export function fakeContext(options: FakeOptions) {
       },
     },
     push: {
-      toUsers: (userIds: number[], data: CharacterPush) => {
+      toUsers: (userIds: number[], data: Push) => {
         checkSize(data);
         pushes.push({ to: "users", userIds, data });
       },
-      toVoiceChannel: (channelId: number, data: CharacterPush) => {
+      toUser: (userId: number, data: Push) => {
+        checkSize(data);
+        pushes.push({ to: "users", userIds: [userId], data });
+      },
+      toVoiceChannel: (channelId: number, data: Push) => {
         checkSize(data);
         pushes.push({ to: "voice", channelId, data });
+      },
+    },
+    messages: {
+      send: async (channelId: number, content: string, options: { parentMessageId?: number; components?: unknown } = {}) => {
+        const messageId = ++lastMessageId;
+        messageLog.set(messageId, { channelId, content, components: options.components ?? null, pinned: false, edits: 0, parentMessageId: options.parentMessageId });
+        return { messageId };
+      },
+      get: async (messageId: number) => messageLog.get(messageId),
+      edit: async (messageId: number, content: string) => {
+        const message = messageLog.get(messageId);
+        if (!message) throw new Error("Message not found");
+        message.content = content;
+        message.edits += 1;
+      },
+      setComponents: async (messageId: number, components: unknown) => {
+        const message = messageLog.get(messageId);
+        if (!message) throw new Error("Message not found");
+        message.components = components;
+      },
+      pin: async (messageId: number) => {
+        const message = messageLog.get(messageId);
+        if (!message) throw new Error("Message not found");
+        if (message.parentMessageId !== undefined) throw new Error("Cannot pin a thread message");
+        message.pinned = true;
+      },
+      unpin: async (messageId: number) => {
+        const message = messageLog.get(messageId);
+        if (!message) throw new Error("Message not found");
+        message.pinned = false;
+      },
+      delete: async (messageId: number) => {
+        messageLog.delete(messageId);
       },
     },
     storage,
   } as unknown as PluginContext<GameMasterContract>;
 
-  return { ctx, actions, events, stored, pushes, errors, settings, voice };
+  return { ctx, actions, events, stored, pushes, errors, settings, voice, commands, messages: messageLog };
 }

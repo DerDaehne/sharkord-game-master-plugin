@@ -62,6 +62,7 @@ export async function registerCharacters(ctx: Context, queue: WriteQueue) {
   ctx.actions.register({ name: "char.setActive", executes: characters.setActive });
   ctx.actions.register({ name: "char.voiceState", executes: characters.voiceState });
   ctx.events.on("user:joined_voice", characters.onJoinedVoice);
+  return () => settings.get("gmRole");
 }
 
 /** The character actions; each checks the caller's rights itself. Methods are arrow fields so they can be registered as is. */
@@ -221,7 +222,7 @@ function activeIdsOf(pointers: Entry[]): Set<string> {
 }
 
 /** Everyone connected to the channel; nobody when it has no voice runtime, where the host throws. */
-function voiceUserIds(ctx: Context, channelId: number): number[] {
+export function voiceUserIds(ctx: Context, channelId: number): number[] {
   try {
     return ctx.voice.getState(channelId).users.map((user) => user.userId);
   } catch {
@@ -229,7 +230,7 @@ function voiceUserIds(ctx: Context, channelId: number): number[] {
   }
 }
 
-class CharacterStore {
+export class CharacterStore {
   constructor(private readonly ctx: Context) {}
 
   async load(characterId: string): Promise<Character | undefined> {

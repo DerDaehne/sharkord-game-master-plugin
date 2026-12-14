@@ -15,9 +15,27 @@ export type GameMasterContract = {
   };
   commands: {
     roll: { args: RollArgs; response: void };
+    combat: { args: CombatArgs; response: void };
   };
-  push: CharacterPush;
+  push: CharacterPush | CombatPush;
 };
+
+/** `combat <sub> [a] [b]`; `extra` only catches a fourth token, which is refused. */
+export type CombatArgs = { sub?: string; a?: string; b?: string; extra?: string };
+
+/** Name of the message component that draws the initiative order. */
+export const INITIATIVE_COMPONENT = "initiative-tracker";
+
+/** What the tracker component draws; every reader of the channel sees it. */
+export type InitiativeProps = {
+  round: number;
+  /** index into `participants`, which are sorted by card, lowest first */
+  current: number;
+  participants: { name: string; card: number; userId?: number }[];
+};
+
+/** Sent to the one user whose turn it is. */
+export type CombatPush = { type: "yourTurn"; channelId: number; name: string };
 
 export type RollPayload = { kind: "dice"; notation: string };
 

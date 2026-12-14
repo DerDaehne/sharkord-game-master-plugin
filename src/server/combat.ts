@@ -1,0 +1,212 @@
+import type { PluginContext, TCommandArg, TInvokerContext, TPluginMessageComponent } from "@sharkord/plugin-sdk";
+import { randomInt } from "node:crypto";
+import { INITIATIVE_COMPONENT, type CombatArgs, type GameMasterContract, type InitiativeProps } from "../contract";
+import {
+  addParticipant,
+  CombatError,
+  MAX_NAME_LENGTH,
+  nextTurn,
+  startCombat,
+  swapCards,
+  type Combat,
+  type Entry,
+  type RandomBelow,
+} from "./combat-core";
+import { CharacterStore, voiceUserIds } from "./characters";
+import { isGm } from "./rights";
+import type { WriteQueue } from "./write-queue";
+
+type Context = PluginContext<GameMasterContract>;
+type StoredCombat = Combat & { messageId: number };
+type Subcommand = "start" | "add" | "next" | "swap" | "end";
+
+const STORAGE_PREFIX = "combat:";
+const combatKey = (channelId: number) => `${STORAGE_PREFIX}${channelId}`;
+const HELP = "use /combat start, add <name>, next, swap <nr> <nr> or end";
+
+// The host splits a command at spaces and silently drops tokens beyond the
+// declared args, so a fourth slot is declared only to notice that more was typed.
+const COMBAT_ARGS: TCommandArg[] = [
+  { name: "sub", type: "string", required: true, description: "start, add, next, swap or end" },
+  { name: "a", type: "string", description: "add: the name (underscore for a space); swap: first position" },
+  { name: "b", type: "string", description: "swap: second position" },
+  { name: "extra", type: "string", description: "Leave empty: a combat command has at most three words" },
+];
+
+/** How many of `a` and `b` each subcommand takes. */
+const ARGUMENT_COUNT: Record<Subcommand, number> = { start: 0, add: 1, next: 0, swap: 2, end: 0 };
+
+const fail = (code: string, message: string): never => {
+  throw new CombatError(code, message);
+};
+
+export function registerCombat(ctx: Context, queue: WriteQueue, gmRoleId: () => number, randomBelow: RandomBelow = randomInt) {
+  const combat = new CombatCommand(ctx, queue, gmRoleId, randomBelow);
+  ctx.commands.register({
+    name: "combat",
+    description: "Game master: run the initiative order, e.g. /combat start",
+    args: COMBAT_ARGS,
+    // Errors and help reach only the game master; the tracker is a plugin message.
+    ephemeral: true,
+    executes: combat.execute,
+  });
+}
+
+class CombatCommand {
+  private readonly characters: CharacterStore;
+
+  constructor(
+    private readonly ctx: Context,
+    private readonly queue: WriteQueue,
+    private readonly gmRoleId: () => number,
+    private readonly randomBelow: RandomBelow,
+  ) {
+    this.characters = new CharacterStore(ctx);
+  }
+
+  execute = async (invoker: TInvokerContext, args: CombatArgs): Promise<void> => {
+    // The rights check comes first, so nobody else learns anything about a combat.
+    const user = await this.ctx.users.get(invoker.userId);
+    if (!user || !isGm(user.roleIds, this.gmRoleId())) fail("COMBAT_NOT_GM", "only the game master controls the combat");
+    const sub = this.readSubcommand(args);
+    if (invoker.channelId === undefined) fail("COMBAT_NO_CHANNEL", "no channel is open; open a text channel and try again");
+    const channelId = invoker.channelId!;
+    await this.queue.run(channelId, () => this[sub](channelId, invoker, args));
+  };
+
+  private readSubcommand({ sub, a, b, extra }: CombatArgs): Subcommand {
+    if (!sub || !Object.hasOwn(ARGUMENT_COUNT, sub)) return fail("COMBAT_BAD_SUBCOMMAND", `unknown subcommand; ${HELP}`);
+    const given = [a, b].filter((word) => word !== undefined).length;
+    if (extra !== undefined || given > ARGUMENT_COUNT[sub as Subcommand]) {
+      fail("COMBAT_TOO_MANY_WORDS", `too many words for ${sub}; ${HELP}, and write a name with spaces using underscores`);
+    }
+    return sub as Subcommand;
+  }
+
+  private async start(channelId: number, invoker: TInvokerContext) {
+    if (invoker.parentMessageId !== undefined) {
+      fail("COMBAT_IN_THREAD", "a thread message cannot be pinned; start the combat in the channel, not in a thread");
+    }
+    if (await this.load(channelId)) fail("COMBAT_RUNNING", "a combat is already running in this channel; end it with /combat end first");
+    const combat = startCombat(await this.voiceEntries(invoker), this.randomBelow);
+    const messageId = await this.postTracker(channelId, combat);
+    await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
+  }
+
+  private async add(channelId: number, _invoker: TInvokerContext, { a }: CombatArgs) {
+    const stored = await this.loadRunning(channelId);
+    const name = (a ?? "").replaceAll("_", " ").trim();
+    if (name === "" || name.length > MAX_NAME_LENGTH) {
+      fail("COMBAT_BAD_NAME", `a name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. /combat add Goblin_Chief`);
+    }
+    const combat = addParticipant(stored, { name }, this.randomBelow);
+    await this.save(channelId, stored, combat, true);
+  }
+
+  private async next(channelId: number) {
+    const stored = await this.loadRunning(channelId);
+    const { combat, newRound } = nextTurn(stored, this.randomBelow);
+    await this.save(channelId, stored, combat, newRound);
+    this.announceTurn(channelId, combat);
+  }
+
+  private async swap(channelId: number, _invoker: TInvokerContext, { a, b }: CombatArgs) {
+    const stored = await this.loadRunning(channelId);
+    const combat = swapCards(stored, position(a), position(b));
+    await this.save(channelId, stored, combat, true);
+  }
+
+  private async end(channelId: number) {
+    const stored = await this.loadRunning(channelId);
+    await this.ctx.storage.delete(combatKey(channelId));
+    try {
+      const text = `<p><strong>Initiative</strong>, combat over after ${stored.round} round${stored.round === 1 ? "" : "s"}</p>`;
+      await this.ctx.messages.edit(stored.messageId, text, { previews: false });
+      await this.ctx.messages.setComponents(stored.messageId, null);
+      await this.ctx.messages.unpin(stored.messageId);
+    } catch (error) {
+      this.ctx.logger.error(`Could not close the tracker message: ${(error as Error).message}`);
+    }
+  }
+
+  private async load(channelId: number): Promise<StoredCombat | undefined> {
+    return this.ctx.storage.get<StoredCombat>(combatKey(channelId));
+  }
+
+  private async loadRunning(channelId: number): Promise<StoredCombat> {
+    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", "no combat is running in this channel; start one with /combat start");
+  }
+
+  /** Shows `combat` in the tracker message, then stores it; a text edit only when the text changes. */
+  private async save(channelId: number, previous: StoredCombat, combat: Combat, textChanged: boolean) {
+    const messageId = await this.publish(channelId, previous.messageId, combat, textChanged);
+    await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
+  }
+
+  private async publish(channelId: number, messageId: number, combat: Combat, textChanged: boolean): Promise<number> {
+    // A deleted tracker is replaced; the combat itself is kept.
+    if (!(await this.ctx.messages.get(messageId))) return this.postTracker(channelId, combat);
+    if (textChanged) await this.ctx.messages.edit(messageId, trackerText(combat), { previews: false });
+    await this.ctx.messages.setComponents(messageId, [trackerComponent(combat)]);
+    return messageId;
+  }
+
+  private async postTracker(channelId: number, combat: Combat): Promise<number> {
+    const { messageId } = await this.ctx.messages.send(channelId, trackerText(combat), {
+      previews: false,
+      components: [trackerComponent(combat)],
+    });
+    try {
+      await this.ctx.messages.pin(messageId);
+    } catch (error) {
+      this.ctx.logger.error(`Could not pin the tracker: ${(error as Error).message}`);
+    }
+    return messageId;
+  }
+
+  /** Voice users other than the game master, named after their active character when they have one. */
+  private async voiceEntries(invoker: TInvokerContext): Promise<Entry[]> {
+    if (invoker.currentVoiceChannelId === undefined) {
+      fail("COMBAT_NOT_IN_VOICE", "join the voice channel of your players first; the combat starts with the people in it");
+    }
+    const userIds = voiceUserIds(this.ctx, invoker.currentVoiceChannelId!).filter((userId) => userId !== invoker.userId);
+    const entries = await Promise.all(userIds.map((userId) => this.entryOf(userId)));
+    return entries.filter((entry) => entry !== undefined);
+  }
+
+  private async entryOf(userId: number): Promise<Entry | undefined> {
+    const user = await this.ctx.users.get(userId);
+    if (!user) return undefined;
+    const character = await this.characters.activeCharacterOf(userId);
+    return { name: character?.name || user.name, userId };
+  }
+
+  /** Best effort: whoever is not a player, or fails to receive it, simply gets no notification. */
+  private announceTurn(channelId: number, combat: Combat) {
+    const { userId, name } = combat.participants[combat.current]!;
+    if (userId === undefined) return;
+    try {
+      this.ctx.push.toUser(userId, { type: "yourTurn", channelId, name });
+    } catch (error) {
+      this.ctx.logger.error(`Turn push failed: ${(error as Error).message}`);
+    }
+  }
+}
+
+/** A position as typed: only plain digits count, anything else is rejected by swapCards. */
+function position(word: string | undefined): number {
+  return word !== undefined && /^\d+$/.test(word) ? Number(word) : Number.NaN;
+}
+
+/** The order as message text, for readers without the tracker component; it never names whose turn it is. */
+export function trackerText(combat: Combat): string {
+  const rows = combat.participants.map(
+    ({ name, card }, index) => `<p>${index + 1}. ${Bun.escapeHTML(name)} (card ${card})</p>`,
+  );
+  return `<p><strong>Initiative</strong>, round ${combat.round}</p>${rows.join("")}`;
+}
+
+export function trackerComponent(combat: Combat): TPluginMessageComponent {
+  const props: InitiativeProps = { round: combat.round, current: combat.current, participants: combat.participants };
+  return { name: INITIATIVE_COMPONENT, props };
+}
