@@ -8,16 +8,22 @@ const GRACE_MS = 300;
 const TEST_TIMEOUT_MS = 15_000;
 
 // Stands in for a Sharkord app: records its `bun run` parent, itself and a
-// grandchild, then ignores the signals listed in FAKE_IGNORE_<NAME>.
+// grandchild, then ignores the signals listed in FAKE_IGNORE_<NAME>. With
+// FAKE_STUBBORN_GRANDCHILD_<NAME>=1 the grandchild ignores SIGINT and outlives the app.
 function fakeApp(name: string): string {
+  const suffix = name.toUpperCase();
   return `
-const ignored = (process.env.FAKE_IGNORE_${name.toUpperCase()} ?? "").split(",").filter(Boolean);
+const ignored = (process.env.FAKE_IGNORE_${suffix} ?? "").split(",").filter(Boolean);
 for (const signal of ignored) process.on(signal, () => {});
-const grandchild = Bun.spawn(["sleep", "1000"]);
+const trap = process.env.FAKE_STUBBORN_GRANDCHILD_${suffix} === "1" ? "trap '' INT; " : "";
+const grandchild = Bun.spawn(["sh", "-c", trap + "touch grandchild-ready; exec sleep 1000"]);
+while (!(await Bun.file("grandchild-ready").exists())) await Bun.sleep(10);
 await Bun.write("pids", [process.ppid, process.pid, grandchild.pid].join(" "));
 setInterval(() => {}, 1000);
 `;
 }
+
+const CLIENT_APP_INDEX = 4;
 
 const cleanups: (() => void)[] = [];
 
@@ -128,6 +134,29 @@ test("a server that ignores SIGINT and SIGTERM is killed and dev exits 1", async
 
   expect(await dev.exited).toBe(1);
   expect(await new Response(dev.stderr).text()).toContain("DEV_STOP_TIMEOUT");
+  expect(await survivors(pids)).toEqual([]);
+}, TEST_TIMEOUT_MS);
+
+test("a grandchild that outlives its app is still stopped", async () => {
+  const root = makeCheckout(true);
+  const dev = startDev(root, { FAKE_STUBBORN_GRANDCHILD_CLIENT: "1" });
+  const pids = await startedApps(root);
+
+  dev.kill("SIGINT");
+
+  expect(await dev.exited).toBe(0);
+  expect(await survivors(pids)).toEqual([]);
+}, TEST_TIMEOUT_MS);
+
+test("when one app exits, dev stops the other and exits 1", async () => {
+  const root = makeCheckout(true);
+  const dev = startDev(root);
+  const pids = await startedApps(root);
+
+  process.kill(pids[CLIENT_APP_INDEX]!, "SIGKILL");
+
+  const outcome = await Promise.race([dev.exited, Bun.sleep(5_000).then(() => "still running")]);
+  expect(outcome).toBe(1);
   expect(await survivors(pids)).toEqual([]);
 }, TEST_TIMEOUT_MS);
 
