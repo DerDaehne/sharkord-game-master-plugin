@@ -1,8 +1,16 @@
-import type { TPluginMessageComponentsMap, TPluginPages } from "@sharkord/plugin-sdk/client";
-import { DICE_ROLL_COMPONENT } from "../contract";
+import { PluginSlot } from "@sharkord/plugin-sdk";
+import type { TPluginComponentsMapBySlotId, TPluginMessageComponentsMap, TPluginPages } from "@sharkord/plugin-sdk/client";
+import { DICE_ROLL_COMPONENT, INITIATIVE_COMPONENT } from "../contract";
 import { DiceRoll } from "./dice-roll";
 import { DragonbanePage } from "./dragonbane-page";
+import { InitiativeTracker } from "./initiative-tracker";
+import { TurnNotifier } from "./turn-notifier";
 
 export const pages: TPluginPages = [{ id: "dragonbane", label: "Dragonbane", component: DragonbanePage }];
 
-export const messageComponents: TPluginMessageComponentsMap = { [DICE_ROLL_COMPONENT]: DiceRoll };
+export const messageComponents: TPluginMessageComponentsMap = {
+  [DICE_ROLL_COMPONENT]: DiceRoll,
+  [INITIATIVE_COMPONENT]: InitiativeTracker,
+};
+
+export const components: TPluginComponentsMapBySlotId = { [PluginSlot.TOPBAR_RIGHT]: [TurnNotifier] };
