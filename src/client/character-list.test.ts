@@ -1,0 +1,66 @@
+import { describe, expect, test } from "bun:test";
+import type { CharacterPatch } from "../contract";
+import { applyPush, errorField, withPatch } from "./character-list";
+import { sampleCharacter } from "./sample-character";
+
+const OWN = 7;
+const first = sampleCharacter({ active: true });
+const second = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann" });
+const foreign = sampleCharacter({ id: "9:00000000-0000-4000-8000-000000000003", ownerUserId: 9, name: "Other" });
+
+describe("applyPush", () => {
+  test("a pushed own character replaces the listed one in place", () => {
+    const changed = { ...second, hp: { current: 3, max: 14 } };
+    const list = applyPush([first, second], { type: "character", character: changed, active: false }, OWN);
+    expect(list.map((character) => character.name)).toEqual(["Asta", "Brann"]);
+    expect(list[1]!.hp).toEqual({ current: 3, max: 14 });
+  });
+
+  test("a pushed character of another user is ignored", () => {
+    const list = applyPush([first], { type: "character", character: foreign, active: true }, OWN);
+    expect(list).toEqual([first]);
+  });
+
+  test("a deleted character leaves the list", () => {
+    const list = applyPush([first, second], { type: "characterDeleted", characterId: first.id }, OWN);
+    expect(list.map((character) => character.id)).toEqual([second.id]);
+  });
+
+  test("a new own active character marks exactly that one active", () => {
+    const list = applyPush([first, second], { type: "activeCharacter", userId: OWN, characterId: second.id }, OWN);
+    expect(list.map((character) => character.active)).toEqual([false, true]);
+  });
+
+  test("another user's active character changes nothing", () => {
+    const list = applyPush([first, second], { type: "activeCharacter", userId: 9, characterId: null }, OWN);
+    expect(list.map((character) => character.active)).toEqual([true, false]);
+  });
+});
+
+describe("withPatch", () => {
+  test("merged objects keep the fields the patch leaves out", () => {
+    expect(withPatch(first, { hp: { current: 2 } }).hp).toEqual({ current: 2, max: 14 });
+  });
+
+  test("lists are replaced whole", () => {
+    expect(withPatch(first, { gear: [] }).gear).toEqual([]);
+  });
+
+  test("two patches combine into one", () => {
+    expect(withPatch<CharacterPatch>({ hp: { max: 20 } }, { hp: { current: 5 } })).toEqual({ hp: { max: 20, current: 5 } });
+  });
+});
+
+describe("errorField", () => {
+  test("a field path names the field", () => {
+    expect(errorField("hp.max: must be a whole number from 1 to 30", first)).toBe("hp.max");
+    expect(errorField("skills[0].name: must be 1 to 40 characters long", first)).toBe("skills[0].name");
+  });
+
+  test("prefixes that name no single value are no field", () => {
+    expect(errorField("characterId: no such character; reload the list", first)).toBeUndefined();
+    expect(errorField("characters: you already have 10 characters; delete one first", first)).toBeUndefined();
+    expect(errorField("skills: must have at most 60 entries", first)).toBeUndefined();
+    expect(errorField("You do not have access to this action.", first)).toBeUndefined();
+  });
+});
