@@ -179,11 +179,10 @@ export function applyPatch(base: Character, patch: unknown): Character {
     if (Object.hasOwn(patch, key)) fail(key, "is set by the server and cannot be changed");
   }
   const merged: Record<string, unknown> = { ...base, ...patch };
+  // Anything but an object stays as sent and fails the validation below.
   for (const key of MERGED_OBJECTS) {
-    if (!Object.hasOwn(patch, key)) continue;
     const part = patch[key];
-    if (!isPlainObject(part)) return fail(key, "must be an object");
-    merged[key] = { ...base[key], ...part };
+    if (isPlainObject(part)) merged[key] = { ...base[key], ...part };
   }
   validateCharacter(merged, "");
   return merged as Character;
