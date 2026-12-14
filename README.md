@@ -67,6 +67,15 @@ or press Enter through the remaining fields.
 
 After every `bun run install-plugin`, restart `bun run dev` to load the new build.
 
+### Game master role
+
+Players see and edit only their own characters. A game master sees and edits
+every character. The server owner is always game master; to make others game
+master, pick a role under Server Settings, Plugins, Game Master, Settings,
+"Game master role". With no role picked, only the server owner is game master.
+The server checks this on every character action, so hiding a page from a
+player is only cosmetic.
+
 Other scripts: `bun run build` builds without installing, `bun run check-types`
 type-checks, `bun test` runs the tests.
 
