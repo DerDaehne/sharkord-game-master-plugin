@@ -48,7 +48,7 @@ const byCard = (a: Participant, b: Participant) => a.card - b.card;
 export function startCombat(entries: Entry[], randomBelow: RandomBelow): Combat {
   checkRoom(entries.length);
   if (entries.length === 0) {
-    throw new CombatError("COMBAT_NO_PARTICIPANTS", "nobody to fight; join a voice channel with players or add characters after the start");
+    throw new CombatError("COMBAT_NO_PARTICIPANTS", "nobody else is in your voice channel; ask the players to join it first");
   }
   const cards = drawCards(entries.length, randomBelow);
   const participants = entries.map((entry, index) => ({ ...entry, card: cards[index]! })).sort(byCard);

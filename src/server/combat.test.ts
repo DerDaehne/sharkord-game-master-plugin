@@ -1,0 +1,387 @@
+import { expect, test } from "bun:test";
+import type { TInvokerContext } from "@sharkord/plugin-sdk";
+import { INITIATIVE_COMPONENT, type CombatArgs } from "../contract";
+import { registerCharacters } from "./characters";
+import { registerCombat, trackerText } from "./combat";
+import type { Combat } from "./combat-core";
+import { fakeContext } from "./fake-context";
+import { createWriteQueue } from "./write-queue";
+
+const GM_ROLE = 5;
+const GM_ID = 1;
+const CHANNEL = 3;
+const VOICE = 10;
+// 9 and 99 are prefixes of each other, so a loose id comparison would mix them up.
+const PLAYER = 9;
+const PLAYER_B = 99;
+
+const gmInvoker: TInvokerContext = { userId: GM_ID, source: "chat", locale: "en", channelId: CHANNEL, currentVoiceChannelId: VOICE };
+const playerInvoker: TInvokerContext = { userId: PLAYER, source: "chat", locale: "en", channelId: CHANNEL, currentVoiceChannelId: VOICE };
+
+/** Always takes the first remaining option, so draws are the same on every run. */
+const firstOption = () => 0;
+
+async function setup(extraPlayers: number[] = []) {
+  const users = [
+    { id: GM_ID, roleIds: [GM_ROLE], name: "Gamemaster" },
+    { id: PLAYER, roleIds: [2], name: "Nine" },
+    { id: PLAYER_B, roleIds: [2], name: "Ninety-nine" },
+    ...extraPlayers.map((id) => ({ id, roleIds: [2], name: `Extra ${id}` })),
+  ];
+  const voice = new Map([[VOICE, [GM_ID, PLAYER, PLAYER_B, ...extraPlayers]]]);
+  const fake = fakeContext({ users, gmRole: GM_ROLE, voice });
+  const load = async () => {
+    const gmRoleId = await registerCharacters(fake.ctx, createWriteQueue());
+    registerCombat(fake.ctx, createWriteQueue(), gmRoleId, firstOption);
+  };
+  await load();
+  const run = (invoker: TInvokerContext, args: CombatArgs) => fake.commands.get("combat")!.executes(invoker, args);
+  const stored = () => JSON.parse(fake.stored.get(`combat:${CHANNEL}`) ?? "null") as (Combat & { messageId: number }) | null;
+  return { fake, run, stored, reload: load };
+}
+
+const turnHolder = (combat: Combat) => combat.participants[combat.current]!;
+
+test("the combat command is ephemeral so errors and help stay with the game master", async () => {
+  const { fake } = await setup();
+
+  expect(fake.commands.get("combat")?.ephemeral).toBe(true);
+});
+
+test("a player cannot run any subcommand and nothing changes", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const before = fake.stored.get(`combat:${CHANNEL}`);
+  const messagesBefore = JSON.stringify([...fake.messages]);
+
+  for (const args of [{ sub: "start" }, { sub: "add", a: "Orc" }, { sub: "next" }, { sub: "swap", a: "1", b: "2" }, { sub: "end" }]) {
+    await expect(run(playerInvoker, args)).rejects.toThrow(/COMBAT_NOT_GM/);
+  }
+
+  expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
+  expect(JSON.stringify([...fake.messages])).toBe(messagesBefore);
+  expect(stored()!.round).toBe(1);
+});
+
+test("a user the host does not know cannot run the command", async () => {
+  const { run } = await setup();
+
+  await expect(run({ ...gmInvoker, userId: 404 }, { sub: "start" })).rejects.toThrow(/COMBAT_NOT_GM/);
+});
+
+test("the server owner counts as game master even without the role", async () => {
+  const { fake, run, stored } = await setup();
+  const owner = { id: 2000, roleIds: [1], name: "Owner" };
+  const known = fake.ctx.users.get;
+  fake.ctx.users.get = async (userId: number) => (userId === 2000 ? owner : await known(userId)) as never;
+
+  await run({ ...gmInvoker, userId: 2000 }, { sub: "start" });
+
+  expect(stored()!.participants).toHaveLength(3);
+});
+
+test("start posts a pinned tracker in the invoker's channel with the voice users but not the game master", async () => {
+  const { fake, run, stored } = await setup();
+
+  await run(gmInvoker, { sub: "start" });
+
+  expect([...fake.messages.values()]).toHaveLength(1);
+  const message = fake.messages.get(1)!;
+  expect(message.channelId).toBe(CHANNEL);
+  expect(message.pinned).toBe(true);
+  expect(message.components).toEqual([{ name: INITIATIVE_COMPONENT, props: { round: 1, current: 0, participants: stored()!.participants } }]);
+  expect(stored()!.participants.map((participant) => participant.userId).sort()).toEqual([PLAYER, PLAYER_B]);
+  expect(stored()!.messageId).toBe(1);
+});
+
+test("a player shows with the name of the active character, others with their display name", async () => {
+  const { fake, run, stored } = await setup();
+  await fake.actions.get("char.create")!({ userId: PLAYER, source: "api", locale: "en" }, { name: "Ylva" });
+
+  await run(gmInvoker, { sub: "start" });
+
+  const names = Object.fromEntries(stored()!.participants.map((participant) => [participant.userId, participant.name]));
+  expect(names).toEqual({ [PLAYER]: "Ylva", [PLAYER_B]: "Ninety-nine" });
+});
+
+test("start without being in a voice channel is refused with help and posts nothing", async () => {
+  const { fake, run, stored } = await setup();
+
+  await expect(run({ ...gmInvoker, currentVoiceChannelId: undefined }, { sub: "start" })).rejects.toThrow(/COMBAT_NOT_IN_VOICE/);
+
+  expect(fake.messages.size).toBe(0);
+  expect(stored()).toBeNull();
+});
+
+test("start in a thread is refused and leaves no message", async () => {
+  const { fake, run, stored } = await setup();
+
+  await expect(run({ ...gmInvoker, parentMessageId: 77 }, { sub: "start" })).rejects.toThrow(/COMBAT_IN_THREAD/);
+
+  expect(fake.messages.size).toBe(0);
+  expect(stored()).toBeNull();
+});
+
+test("start while a combat runs is refused and leaves the combat and its message alone", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const before = fake.stored.get(`combat:${CHANNEL}`);
+
+  await expect(run(gmInvoker, { sub: "start" })).rejects.toThrow(/COMBAT_RUNNING/);
+
+  expect(fake.messages.size).toBe(1);
+  expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
+});
+
+test("more than 10 participants cannot start: hint, no message, no state", async () => {
+  const { fake, run, stored } = await setup([100, 101, 102, 103, 104, 105, 106, 107, 108]);
+
+  await expect(run(gmInvoker, { sub: "start" })).rejects.toThrow(/COMBAT_TOO_MANY.*10/);
+
+  expect(fake.messages.size).toBe(0);
+  expect(stored()).toBeNull();
+});
+
+test("exactly 10 participants start, and add then refuses the 11th without changing the state", async () => {
+  const { fake, run, stored } = await setup([100, 101, 102, 103, 104, 105, 106, 107]);
+  await run(gmInvoker, { sub: "start" });
+  expect(stored()!.participants).toHaveLength(10);
+  const before = fake.stored.get(`combat:${CHANNEL}`);
+
+  await expect(run(gmInvoker, { sub: "add", a: "Orc" })).rejects.toThrow(/COMBAT_TOO_MANY/);
+
+  expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
+});
+
+test("next changes only the components: no edit, so no edited mark", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const text = fake.messages.get(1)!.content;
+
+  await run(gmInvoker, { sub: "next" });
+
+  const message = fake.messages.get(1)!;
+  expect(message.edits).toBe(0);
+  expect(message.content).toBe(text);
+  expect((message.components as { props: { current: number } }[])[0]!.props.current).toBe(1);
+  expect(stored()!.current).toBe(1);
+});
+
+test("the message text never names whose turn it is", async () => {
+  const { fake, run } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const combat = JSON.parse(fake.stored.get(`combat:${CHANNEL}`)!) as Combat;
+
+  expect(trackerText({ ...combat, current: 0 })).toBe(trackerText({ ...combat, current: 1 }));
+});
+
+test("next pushes only to the player whose turn it is, never to the other one", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const second = stored()!.participants[1]!;
+  const first = stored()!.participants[0]!;
+
+  await run(gmInvoker, { sub: "next" });
+  expect(fake.pushes).toEqual([{ to: "users", userIds: [second.userId!], data: { type: "yourTurn", channelId: CHANNEL, name: second.name } }]);
+
+  await run(gmInvoker, { sub: "next" });
+  const wrapped = stored()!;
+  expect(fake.pushes).toHaveLength(2);
+  expect(fake.pushes[1]).toEqual({ to: "users", userIds: [turnHolder(wrapped).userId!], data: { type: "yourTurn", channelId: CHANNEL, name: turnHolder(wrapped).name } });
+  expect(new Set([first.userId, second.userId])).toEqual(new Set([PLAYER, PLAYER_B]));
+});
+
+test("next onto an NPC pushes to nobody", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  await run(gmInvoker, { sub: "add", a: "Orc" });
+  const turns = stored()!.participants.length;
+  const before = fake.pushes.length;
+
+  for (let step = 0; step < turns; step++) await run(gmInvoker, { sub: "next" });
+
+  const npcTurns = turns - 2;
+  expect(npcTurns).toBe(1);
+  expect(fake.pushes.length - before).toBe(turns - npcTurns);
+  expect(fake.pushes.every((push) => push.to === "users" && push.userIds.length === 1)).toBe(true);
+});
+
+test("a failing push does not undo the turn", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  fake.ctx.push.toUser = () => {
+    throw new Error("push down");
+  };
+
+  await run(gmInvoker, { sub: "next" });
+
+  expect(stored()!.current).toBe(1);
+  expect(fake.errors.join()).toContain("push down");
+});
+
+test("a new round after the last participant redraws, counts up and edits the text once", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+
+  await run(gmInvoker, { sub: "next" });
+  await run(gmInvoker, { sub: "next" });
+
+  const combat = stored()!;
+  expect(combat.round).toBe(2);
+  expect(combat.current).toBe(0);
+  expect(new Set(combat.participants.map((participant) => participant.card)).size).toBe(2);
+  const message = fake.messages.get(1)!;
+  expect(message.edits).toBe(1);
+  expect(message.content).toContain("round 2");
+});
+
+test("swap exchanges two cards, sorts again and edits the text; bad numbers change nothing", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const [first, second] = stored()!.participants;
+  const before = fake.stored.get(`combat:${CHANNEL}`);
+
+  for (const args of [{ a: "0", b: "1" }, { a: "1", b: "3" }, { a: "x", b: "1" }, { a: "1", b: "1" }, { a: "1" }]) {
+    await expect(run(gmInvoker, { sub: "swap", ...args })).rejects.toThrow(/COMBAT_/);
+  }
+  expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
+
+  await run(gmInvoker, { sub: "swap", a: "1", b: "2" });
+
+  const swapped = stored()!.participants;
+  expect(swapped.map((participant) => participant.userId)).toEqual([second!.userId, first!.userId]);
+  expect(swapped.map((participant) => participant.card)).toEqual([first!.card, second!.card]);
+  expect(fake.messages.get(1)!.edits).toBe(1);
+});
+
+test("add puts a named NPC into the order, with underscores read as spaces", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+
+  await run(gmInvoker, { sub: "add", a: "Goblin_Chief" });
+
+  const npc = stored()!.participants.find((participant) => participant.userId === undefined)!;
+  expect(npc.name).toBe("Goblin Chief");
+  expect(stored()!.participants).toHaveLength(3);
+  expect(fake.messages.get(1)!.content).toContain("Goblin Chief");
+});
+
+test("an NPC name is escaped in the message text", async () => {
+  const { fake, run } = await setup();
+  await run(gmInvoker, { sub: "start" });
+
+  await run(gmInvoker, { sub: "add", a: "<b>Orc" });
+
+  expect(fake.messages.get(1)!.content).toContain("&lt;b&gt;Orc");
+});
+
+test("add refuses an empty or overlong name", async () => {
+  const { run } = await setup();
+  await run(gmInvoker, { sub: "start" });
+
+  await expect(run(gmInvoker, { sub: "add" })).rejects.toThrow(/COMBAT_BAD_NAME/);
+  await expect(run(gmInvoker, { sub: "add", a: "x".repeat(41) })).rejects.toThrow(/COMBAT_BAD_NAME/);
+});
+
+test("subcommands other than start say that no combat runs when none does", async () => {
+  const { run } = await setup();
+
+  for (const args of [{ sub: "add", a: "Orc" }, { sub: "next" }, { sub: "swap", a: "1", b: "2" }, { sub: "end" }]) {
+    await expect(run(gmInvoker, args)).rejects.toThrow(/COMBAT_NOT_RUNNING/);
+  }
+});
+
+test("an unknown subcommand and too many words are refused with help", async () => {
+  const { run } = await setup();
+
+  await expect(run(gmInvoker, { sub: "fight" })).rejects.toThrow(/COMBAT_BAD_SUBCOMMAND/);
+  await expect(run(gmInvoker, { sub: "toString" })).rejects.toThrow(/COMBAT_BAD_SUBCOMMAND/);
+  await expect(run(gmInvoker, { sub: "add", a: "Goblin", b: "Chief" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "swap", a: "1", b: "2", extra: "3" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "next", a: "1" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+});
+
+test("the combat survives a plugin reload and next keeps working", async () => {
+  const { fake, run, reload, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const before = fake.stored.get(`combat:${CHANNEL}`);
+
+  await reload();
+  expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
+  await run(gmInvoker, { sub: "next" });
+
+  expect(stored()!.current).toBe(1);
+});
+
+test("a deleted tracker is replaced by a new pinned one on next, the combat kept", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const order = stored()!.participants;
+  await fake.ctx.messages.delete(1);
+
+  await run(gmInvoker, { sub: "next" });
+
+  const replacement = fake.messages.get(2)!;
+  expect(replacement.pinned).toBe(true);
+  expect(replacement.channelId).toBe(CHANNEL);
+  expect(stored()!.messageId).toBe(2);
+  expect(stored()!.participants).toEqual(order);
+  expect(stored()!.current).toBe(1);
+});
+
+test("a tracker replaced from inside a thread is still posted to the channel, not the thread", async () => {
+  const { fake, run } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  await fake.ctx.messages.delete(1);
+
+  await run({ ...gmInvoker, parentMessageId: 77 }, { sub: "next" });
+
+  expect(fake.messages.get(2)!.parentMessageId).toBeUndefined();
+  expect(fake.messages.get(2)!.pinned).toBe(true);
+});
+
+test("end closes the tracker, unpins it and forgets the combat so a new one can start", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+
+  await run(gmInvoker, { sub: "end" });
+
+  const message = fake.messages.get(1)!;
+  expect(message.pinned).toBe(false);
+  expect(message.components).toBeNull();
+  expect(message.content).toContain("combat over after 1 round");
+  expect(stored()).toBeNull();
+  await run(gmInvoker, { sub: "start" });
+  expect(fake.messages.size).toBe(2);
+});
+
+test("end still forgets the combat when its tracker message is gone", async () => {
+  const { fake, run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  await fake.ctx.messages.delete(1);
+
+  await run(gmInvoker, { sub: "end" });
+
+  expect(stored()).toBeNull();
+  expect(fake.errors.join()).toContain("Could not close the tracker");
+});
+
+test("two combats in different channels are independent", async () => {
+  const { fake, run } = await setup();
+  await run(gmInvoker, { sub: "start" });
+
+  await run({ ...gmInvoker, channelId: 4 }, { sub: "start" });
+  await run({ ...gmInvoker, channelId: 4 }, { sub: "next" });
+
+  expect(JSON.parse(fake.stored.get("combat:3")!).current).toBe(0);
+  expect(JSON.parse(fake.stored.get("combat:4")!).current).toBe(1);
+});
+
+test("simultaneous next calls each move the turn once", async () => {
+  const { run, stored } = await setup([100, 101]);
+  await run(gmInvoker, { sub: "start" });
+
+  await Promise.all([run(gmInvoker, { sub: "next" }), run(gmInvoker, { sub: "next" })]);
+
+  expect(stored()!.current).toBe(2);
+});
