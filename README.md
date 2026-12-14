@@ -53,7 +53,7 @@ Then, in the client at http://localhost:5173:
 1. Enter any identity and password on the login page; this creates your
    account.
 2. Run `useToken("dev")` in the browser console. On a dev server this token
-   makes you the server owner.
+   makes you the server owner; skip the setup wizard that opens, or fill it in.
 3. Open Server Settings, turn on Plugins under General and save, then enable
    Game Master under Plugins.
 
