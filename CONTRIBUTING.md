@@ -21,8 +21,9 @@ It runs three parts:
    `gitleaks` from `PATH` and falls back to `nix shell nixpkgs#gitleaks`.
 2. **Built-in checks** over all files that git does not ignore and over every commit not yet on
    `origin/main`, each commit on its own:
-   - board references: knowledge-base note slugs, comment ids, and ticket ids in code comments,
-     test names and Markdown (a ticket id belongs only at the end of a commit subject, as `(#<id>)`);
+   - board references: knowledge-base note slugs in file names and contents, comment ids, and
+     ticket ids in code comments, test names and Markdown (a ticket id belongs only at the end of
+     a commit subject, as `(#<id>)`);
    - German comments, test names and commit messages (quoted product texts are fine);
    - local home paths;
    - author or committer addresses other than GitHub's noreply ones.
@@ -31,9 +32,12 @@ It runs three parts:
    stands out.
 3. **Private patterns** from `.privacy-patterns` in the repository root, one extended regular
    expression per line (format: `.privacy-patterns.example`). The file is gitignored and never
-   committed; in a git worktree the main checkout's file is used. A hit names the file and line
-   or the commit and the pattern's number, never the pattern text. Without the file this part
-   passes with a notice.
+   committed. In a git worktree, a `.privacy-patterns` in the worktree wins; otherwise the main
+   checkout's file is used. The patterns are checked against the files changed against
+   `origin/main`, staged or not (a new untracked file only once it is added with `git add`), and
+   against every unpushed commit with its message, author and committer. A hit names the file
+   and line or the commit and the pattern's number, never the pattern text. Without the file
+   this part passes with a notice.
 
 `SCAN_SECRETS_SKIP_GITLEAKS=1` skips part 1, for example where gitleaks already ran.
 
