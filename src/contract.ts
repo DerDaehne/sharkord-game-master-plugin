@@ -4,10 +4,19 @@ export type GameMasterContract = {
   actions: {
     ping: { payload: void; response: string };
     roll: { payload: RollPayload; response: void };
+    "char.create": { payload: CharacterPatch & { name: string }; response: CharacterView };
+    "char.get": { payload: { characterId: string }; response: CharacterView };
+    "char.listMine": { payload: void; response: CharacterView[] };
+    "char.listParty": { payload: { voiceOnly: boolean }; response: CharacterView[] };
+    "char.update": { payload: { characterId: string; patch: CharacterPatch }; response: CharacterView };
+    "char.delete": { payload: { characterId: string }; response: void };
+    "char.setActive": { payload: { characterId: string | null }; response: void };
+    "char.voiceState": { payload: { channelId: number }; response: VoiceStateEntry[] };
   };
   commands: {
     roll: { args: RollArgs; response: void };
   };
+  push: CharacterPush;
 };
 
 export type RollPayload = { kind: "dice"; notation: string };
@@ -17,3 +26,104 @@ export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: 
 
 /** Name of the message component that draws a roll's dice. */
 export const DICE_ROLL_COMPONENT = "dice-roll";
+
+export const CHARACTER_SCHEMA_VERSION = 1;
+export const MAX_CHARACTERS_PER_USER = 10;
+// Host role that owns the server; the SDK does not export it.
+export const OWNER_ROLE_ID = 1;
+
+export const ATTRIBUTE_KEYS = ["STR", "CON", "AGL", "INT", "WIL", "CHA"] as const;
+export type AttributeKey = (typeof ATTRIBUTE_KEYS)[number];
+
+/** Each condition and the attribute it is bound to. */
+export const CONDITION_ATTRIBUTE = {
+  exhausted: "STR",
+  sickly: "CON",
+  dazed: "AGL",
+  angry: "INT",
+  scared: "WIL",
+  disheartened: "CHA",
+} as const satisfies Record<string, AttributeKey>;
+export type ConditionKey = keyof typeof CONDITION_ATTRIBUTE;
+
+export type DamageBonus = "none" | "d4" | "d6";
+export type DamageBonusKey = Extract<AttributeKey, "STR" | "AGL">;
+export type Pool = { current: number; max: number };
+export type Skill = {
+  name: string;
+  attribute: AttributeKey;
+  value: number;
+  trained: boolean;
+  advancement: boolean;
+};
+export type Weapon = {
+  name: string;
+  grip: "1h" | "2h";
+  range: string;
+  damage: string;
+  durability: number;
+  features: string;
+};
+export type Protection = { name: string; rating: number };
+export type GearItem = { name: string; quantity: number };
+
+export type Character = {
+  schemaVersion: 1;
+  /** "<ownerUserId>:<uuid>", set by the server */
+  id: string;
+  /** set by the server from the caller, never from a payload */
+  ownerUserId: number;
+  name: string;
+  kin: string;
+  profession: string;
+  age: string;
+  weakness: string;
+  memento: string;
+  attributes: Record<AttributeKey, number>;
+  conditions: Record<ConditionKey, boolean>;
+  hp: Pool;
+  wp: Pool;
+  movement: number;
+  damageBonus: Record<DamageBonusKey, DamageBonus>;
+  skills: Skill[];
+  weapons: Weapon[];
+  armor: Protection | null;
+  helmet: Protection | null;
+  gear: GearItem[];
+  coins: { gold: number; silver: number; copper: number };
+  notes: string;
+};
+
+/** What the server sends to clients: the record plus whether it is its owner's active character. */
+export type CharacterView = Character & { active: boolean };
+
+type Editable = Omit<Character, "schemaVersion" | "id" | "ownerUserId">;
+export type MergedObjectKey = "hp" | "wp" | "attributes" | "conditions" | "damageBonus" | "coins";
+/** Objects in MergedObjectKey merge one level deep; every other field is replaced whole. */
+export type CharacterPatch = Partial<Omit<Editable, MergedObjectKey>> & {
+  [K in MergedObjectKey]?: Partial<Editable[K]>;
+};
+
+/** What everyone in the owner's voice channel may see. */
+export type PublicCharacterState = {
+  characterId: string;
+  name: string;
+  hp: Pool;
+  wp: Pool;
+  /** only the active ones, in CONDITION_ATTRIBUTE order */
+  conditions: ConditionKey[];
+};
+
+export type VoiceStateEntry = { userId: number; state: PublicCharacterState };
+
+export type CharacterPush =
+  | { type: "character"; character: Character; active: boolean }
+  | { type: "characterDeleted"; characterId: string }
+  | { type: "activeCharacter"; userId: number; characterId: string | null }
+  | { type: "voiceState"; userId: number; state: PublicCharacterState | null };
+
+/**
+ * Prefixes of rejections that are not about one field; a validation error
+ * starts with the field's path instead, as in "hp.max: ...".
+ */
+export const ERROR_PREFIX = { notFound: "characterId", access: "access", limit: "characters" } as const;

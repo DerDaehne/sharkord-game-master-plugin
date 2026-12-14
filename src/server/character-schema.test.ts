@@ -1,0 +1,151 @@
+import { expect, test } from "bun:test";
+import { ERROR_PREFIX, type Character } from "../contract";
+import { applyPatch, CharacterError, newCharacter, publicState, readStoredCharacter } from "./character-schema";
+
+const ID = "7:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44";
+const FIELD_PREFIX = /^[\w.\[\]]+: /;
+
+function base(): Character {
+  return {
+    ...newCharacter(ID, 7),
+    name: "Ylva",
+    skills: [{ name: "Sneaking", attribute: "AGL", value: 12, trained: true, advancement: false }],
+    weapons: [{ name: "Bow", grip: "2h", range: "100", damage: "d12", durability: 6, features: "" }],
+    armor: { name: "Leather", rating: 1 },
+    gear: [{ name: "Rope", quantity: 1 }],
+  };
+}
+
+const skill = base().skills[0]!;
+const weapon = base().weapons[0]!;
+const text = (length: number) => "x".repeat(length);
+
+// [field path the rejection names, what is wrong, patch]
+const invalidPatches: [string, string, unknown][] = [
+  ["patch", "a patch that is no object", null],
+  ["schemaVersion", "a server field", { schemaVersion: 1 }],
+  ["id", "a server field", { id: ID }],
+  ["ownerUserId", "a server field", { ownerUserId: 8 }],
+  ["foo", "an unknown field", { foo: 1 }],
+  ["patch", "an unknown field that is no identifier", { "a b": 1 }],
+  ["name", "an empty name", { name: "" }],
+  ["name", "a blank name", { name: "   " }],
+  ["name", "a name over 60 characters", { name: text(61) }],
+  ["name", "a name that is no text", { name: 5 }],
+  ["name", "a control character", { name: "a\u0001" }],
+  ["name", "a line break outside the notes", { name: "a\nb" }],
+  ["name", "a lone surrogate", { name: "a\ud800" }],
+  ["kin", "kin over 40 characters", { kin: text(41) }],
+  ["profession", "profession over 40 characters", { profession: text(41) }],
+  ["age", "age over 20 characters", { age: text(21) }],
+  ["weakness", "weakness over 200 characters", { weakness: text(201) }],
+  ["memento", "memento over 200 characters", { memento: text(201) }],
+  ["notes", "notes over 4000 characters", { notes: text(4001) }],
+  ["notes", "a control character in the notes", { notes: "a\u0000" }],
+  ["attributes.STR", "an attribute below 3", { attributes: { STR: 2 } }],
+  ["attributes.CHA", "an attribute above 18", { attributes: { CHA: 19 } }],
+  ["attributes.INT", "a fractional attribute", { attributes: { INT: 10.5 } }],
+  ["attributes.FOO", "an unknown attribute", { attributes: { FOO: 10 } }],
+  ["attributes", "attributes that are no object", { attributes: "x" }],
+  ["conditions.dazed", "a condition that is no boolean", { conditions: { dazed: "yes" } }],
+  ["hp.max", "hp.max of 0", { hp: { max: 0 } }],
+  ["wp.max", "wp.max above 30", { wp: { max: 31 } }],
+  ["hp.current", "a negative hp.current", { hp: { current: -1 } }],
+  ["hp.current", "hp.max lowered below hp.current", { hp: { max: 5 } }],
+  ["wp.current", "wp.current above wp.max", { wp: { current: 11 } }],
+  ["hp.temp", "an unknown pool field", { hp: { temp: 1 } }],
+  ["hp", "a pool that is no object", { hp: 5 }],
+  ["movement", "movement above 30", { movement: 31 }],
+  ["damageBonus.STR", "an unknown damage bonus", { damageBonus: { STR: "d8" } }],
+  ["damageBonus.CON", "a damage bonus for another attribute", { damageBonus: { CON: "d4" } }],
+  ["skills", "skills that are no list", { skills: {} }],
+  ["skills", "more than 60 skills", { skills: Array(61).fill(skill) }],
+  ["skills[0].name", "an empty skill name", { skills: [{ ...skill, name: "" }] }],
+  ["skills[0].attribute", "an unknown skill attribute", { skills: [{ ...skill, attribute: "XYZ" }] }],
+  ["skills[0].value", "a skill value above 20", { skills: [{ ...skill, value: 21 }] }],
+  ["skills[0].trained", "trained that is no boolean", { skills: [{ ...skill, trained: "y" }] }],
+  ["skills[0].advancement", "a missing advancement", { skills: [{ ...skill, advancement: undefined }] }],
+  ["skills[1].extra", "an unknown skill field", { skills: [skill, { ...skill, extra: 1 }] }],
+  ["weapons", "more than 10 weapons", { weapons: Array(11).fill(weapon) }],
+  ["weapons[0].name", "a weapon name over 40 characters", { weapons: [{ ...weapon, name: text(41) }] }],
+  ["weapons[0].grip", "an unknown grip", { weapons: [{ ...weapon, grip: "3h" }] }],
+  ["weapons[0].range", "a range over 20 characters", { weapons: [{ ...weapon, range: text(21) }] }],
+  ["weapons[0].damage", "a damage over 20 characters", { weapons: [{ ...weapon, damage: text(21) }] }],
+  ["weapons[0].durability", "durability above 99", { weapons: [{ ...weapon, durability: 100 }] }],
+  ["weapons[0].features", "features over 200 characters", { weapons: [{ ...weapon, features: text(201) }] }],
+  ["armor.name", "an empty armor name", { armor: { name: "", rating: 1 } }],
+  ["armor.rating", "an armor rating above 20", { armor: { name: "Mail", rating: 21 } }],
+  ["helmet", "a helmet that is no object", { helmet: "x" }],
+  ["gear", "more than 50 gear items", { gear: Array(51).fill({ name: "Rope", quantity: 1 }) }],
+  ["gear[0].name", "a gear name over 60 characters", { gear: [{ name: text(61), quantity: 1 }] }],
+  ["gear[0].quantity", "a quantity of 0", { gear: [{ name: "Rope", quantity: 0 }] }],
+  ["gear[0].quantity", "a quantity above 999", { gear: [{ name: "Rope", quantity: 1000 }] }],
+  ["coins.gold", "gold above 99 999", { coins: { gold: 100_000 } }],
+  ["coins.silver", "negative silver", { coins: { silver: -1 } }],
+  ["coins.copper", "fractional copper", { coins: { copper: 1.5 } }],
+];
+
+for (const [path, wrong, patch] of invalidPatches) {
+  test(`${path}: ${wrong} is rejected with the field path and the character stays unchanged`, () => {
+    const character = base();
+    const before = structuredClone(character);
+
+    let message = "";
+    try {
+      applyPatch(character, patch);
+    } catch (error) {
+      expect(error).toBeInstanceOf(CharacterError);
+      message = (error as Error).message;
+    }
+
+    expect(message).toMatch(FIELD_PREFIX);
+    expect(message.startsWith(`${path}: `)).toBe(true);
+    expect(character).toEqual(before);
+  });
+}
+
+test("a valid patch replaces lists and texts and merges pools one level deep", () => {
+  const patched = applyPatch(base(), {
+    name: "Ylva Grünwald",
+    notes: "line one\nline two",
+    hp: { current: 6 },
+    gear: [],
+    armor: null,
+  });
+
+  expect(patched.name).toBe("Ylva Grünwald");
+  expect(patched.notes).toBe("line one\nline two");
+  expect(patched.hp).toEqual({ current: 6, max: 10 });
+  expect(patched.gear).toEqual([]);
+  expect(patched.armor).toBeNull();
+  expect(patched.skills).toEqual(base().skills);
+});
+
+test("a stored character from a newer plugin version is refused as not found", () => {
+  expect(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID)).toThrow(`${ERROR_PREFIX.notFound}: `);
+});
+
+test("a stored character without schemaVersion is refused as not found", () => {
+  const { schemaVersion: _, ...withoutVersion } = base();
+
+  expect(() => readStoredCharacter(withoutVersion, ID)).toThrow(`${ERROR_PREFIX.notFound}: `);
+});
+
+test("a stored character under another owner's key is refused as not found", () => {
+  const foreignKey = "8:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44";
+
+  expect(() => readStoredCharacter(base(), foreignKey)).toThrow(`${ERROR_PREFIX.notFound}: `);
+  expect(readStoredCharacter(base(), ID)).toEqual(base());
+});
+
+test("the public state holds name, pools and only the active conditions in their fixed order", () => {
+  const character = { ...base(), conditions: { ...base().conditions, scared: true, exhausted: true } };
+
+  expect(publicState(character)).toEqual({
+    characterId: ID,
+    name: "Ylva",
+    hp: { current: 10, max: 10 },
+    wp: { current: 10, max: 10 },
+    conditions: ["exhausted", "scared"],
+  });
+});

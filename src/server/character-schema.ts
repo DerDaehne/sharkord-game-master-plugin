@@ -1,0 +1,224 @@
+import {
+  ATTRIBUTE_KEYS,
+  CHARACTER_SCHEMA_VERSION,
+  CONDITION_ATTRIBUTE,
+  ERROR_PREFIX,
+  type Character,
+  type ConditionKey,
+  type MergedObjectKey,
+  type PublicCharacterState,
+} from "../contract";
+
+/** A rejection the client shows as is; its message starts with a field path or an ERROR_PREFIX. */
+export class CharacterError extends Error {}
+
+type Check = (value: unknown, path: string) => void;
+
+const fail = (path: string, message: string): never => {
+  throw new CharacterError(`${path}: ${message}`);
+};
+
+const CONTROL_CHARACTERS = /[\u0000-\u001f]/;
+const CONTROL_CHARACTERS_BUT_NEWLINE = /[\u0000-\u0009\u000b-\u001f]/;
+
+function text(min: number, max: number, options: { multiline?: boolean; notBlank?: boolean } = {}): Check {
+  const forbidden = options.multiline ? CONTROL_CHARACTERS_BUT_NEWLINE : CONTROL_CHARACTERS;
+  return (value, path) => {
+    if (typeof value !== "string") return fail(path, "must be text");
+    if (value.length < min || value.length > max) fail(path, `must be ${min} to ${max} characters long`);
+    if (options.notBlank && value.trim() === "") fail(path, "must not be blank");
+    if (!value.isWellFormed() || forbidden.test(value)) fail(path, "contains characters that are not allowed");
+  };
+}
+
+function int(min: number, max: number): Check {
+  return (value, path) => {
+    if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
+      fail(path, `must be a whole number from ${min} to ${max}`);
+    }
+  };
+}
+
+const bool: Check = (value, path) => {
+  if (typeof value !== "boolean") fail(path, "must be true or false");
+};
+
+function oneOf(values: readonly string[]): Check {
+  return (value, path) => {
+    if (!values.includes(value as string)) fail(path, `must be one of ${values.join(", ")}`);
+  };
+}
+
+export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const join = (path: string, key: string) => (path === "" ? key : `${path}.${key}`);
+
+// A key that is no identifier would break the "<path>: " prefix, so it is
+// reported at its parent instead.
+function failUnknownKey(path: string, key: string): never {
+  if (/^\w+$/.test(key)) return fail(join(path, key), "unknown field");
+  return fail(path === "" ? "patch" : path, `unknown field ${JSON.stringify(key)}`);
+}
+
+/** All keys of `shape` are required and no other key is allowed. */
+function record(shape: Record<string, Check>): Check {
+  return (value, at) => {
+    if (!isPlainObject(value)) return fail(at || "patch", "must be an object");
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(shape, key)) failUnknownKey(at, key);
+    }
+    for (const [key, check] of Object.entries(shape)) check(value[key], join(at, key));
+  };
+}
+
+function list(max: number, item: Check): Check {
+  return (value, path) => {
+    if (!Array.isArray(value)) return fail(path, "must be a list");
+    if (value.length > max) fail(path, `must have at most ${max} entries`);
+    value.forEach((entry, index) => item(entry, `${path}[${index}]`));
+  };
+}
+
+const nullable =
+  (check: Check): Check =>
+  (value, path) => {
+    if (value !== null) check(value, path);
+  };
+
+const everyKey = (keys: readonly string[], check: Check) => Object.fromEntries(keys.map((key) => [key, check]));
+
+const CONDITION_KEYS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
+
+const pool: Check = (value, path) => {
+  record({ current: int(0, 30), max: int(1, 30) })(value, path);
+  const { current, max } = value as { current: number; max: number };
+  if (current > max) fail(`${path}.current`, `must be from 0 to ${path}.max (${max})`);
+};
+
+const protection = record({ name: text(1, 40), rating: int(0, 20) });
+
+const editableShape: Record<string, Check> = {
+  name: text(1, 60, { notBlank: true }),
+  kin: text(0, 40),
+  profession: text(0, 40),
+  age: text(0, 20),
+  weakness: text(0, 200),
+  memento: text(0, 200),
+  attributes: record(everyKey(ATTRIBUTE_KEYS, int(3, 18))),
+  conditions: record(everyKey(CONDITION_KEYS, bool)),
+  hp: pool,
+  wp: pool,
+  movement: int(0, 30),
+  damageBonus: record(everyKey(["STR", "AGL"], oneOf(["none", "d4", "d6"]))),
+  skills: list(
+    60,
+    record({ name: text(1, 40), attribute: oneOf(ATTRIBUTE_KEYS), value: int(0, 20), trained: bool, advancement: bool }),
+  ),
+  weapons: list(
+    10,
+    record({
+      name: text(1, 40),
+      grip: oneOf(["1h", "2h"]),
+      range: text(0, 20),
+      damage: text(0, 20),
+      durability: int(0, 99),
+      features: text(0, 200),
+    }),
+  ),
+  armor: nullable(protection),
+  helmet: nullable(protection),
+  gear: list(50, record({ name: text(1, 60), quantity: int(1, 999) })),
+  coins: record(everyKey(["gold", "silver", "copper"], int(0, 99_999))),
+  notes: text(0, 4000, { multiline: true }),
+};
+
+const SERVER_FIELDS = ["schemaVersion", "id", "ownerUserId"] as const;
+const MERGED_OBJECTS: MergedObjectKey[] = ["hp", "wp", "attributes", "conditions", "damageBonus", "coins"];
+const CHARACTER_ID = /^\d+:[0-9a-f-]{36}$/;
+
+const serverShape: Record<string, Check> = {
+  schemaVersion: (value, path) => value === CHARACTER_SCHEMA_VERSION || fail(path, "unsupported"),
+  id: (value, path) => (typeof value === "string" && CHARACTER_ID.test(value)) || fail(path, "malformed"),
+  ownerUserId: int(1, Number.MAX_SAFE_INTEGER),
+};
+
+const validateCharacter = record({ ...serverShape, ...editableShape });
+
+export function newCharacter(id: string, ownerUserId: number): Character {
+  return {
+    schemaVersion: CHARACTER_SCHEMA_VERSION,
+    id,
+    ownerUserId,
+    name: "",
+    kin: "",
+    profession: "",
+    age: "",
+    weakness: "",
+    memento: "",
+    attributes: { STR: 10, CON: 10, AGL: 10, INT: 10, WIL: 10, CHA: 10 },
+    conditions: { exhausted: false, sickly: false, dazed: false, angry: false, scared: false, disheartened: false },
+    hp: { current: 10, max: 10 },
+    wp: { current: 10, max: 10 },
+    movement: 10,
+    damageBonus: { STR: "none", AGL: "none" },
+    skills: [],
+    weapons: [],
+    armor: null,
+    helmet: null,
+    gear: [],
+    coins: { gold: 0, silver: 0, copper: 0 },
+    notes: "",
+  };
+}
+
+/** The patched character, validated whole; throws a CharacterError and leaves `base` untouched otherwise. */
+export function applyPatch(base: Character, patch: unknown): Character {
+  if (!isPlainObject(patch)) return fail("patch", "must be an object");
+  for (const key of SERVER_FIELDS) {
+    if (Object.hasOwn(patch, key)) fail(key, "is set by the server and cannot be changed");
+  }
+  const merged: Record<string, unknown> = { ...base, ...patch };
+  for (const key of MERGED_OBJECTS) {
+    if (!Object.hasOwn(patch, key)) continue;
+    const part = patch[key];
+    if (!isPlainObject(part)) return fail(key, "must be an object");
+    merged[key] = { ...base[key], ...part };
+  }
+  validateCharacter(merged, "");
+  return merged as Character;
+}
+
+export function isCharacterId(value: unknown): value is string {
+  return typeof value === "string" && CHARACTER_ID.test(value);
+}
+
+export const ownerOf = (characterId: string) => Number(characterId.slice(0, characterId.indexOf(":")));
+
+/** A stored value as a character, or a CharacterError when it is unusable or does not belong under `characterId`. */
+export function readStoredCharacter(value: unknown, characterId: string): Character {
+  const version = isPlainObject(value) ? value.schemaVersion : undefined;
+  if (typeof version === "number" && version > CHARACTER_SCHEMA_VERSION) {
+    fail(ERROR_PREFIX.notFound, "this character was saved by a newer plugin version; update the plugin");
+  }
+  try {
+    validateCharacter(value, "");
+  } catch {
+    fail(ERROR_PREFIX.notFound, "this character's stored data is invalid; ask the game master to delete it");
+  }
+  const character = value as Character;
+  if (character.id !== characterId || character.ownerUserId !== ownerOf(characterId)) {
+    fail(ERROR_PREFIX.notFound, "this character's stored data is invalid; ask the game master to delete it");
+  }
+  return character;
+}
+
+export function publicState(character: Character): PublicCharacterState {
+  return {
+    characterId: character.id,
+    name: character.name,
+    hp: character.hp,
+    wp: character.wp,
+    conditions: CONDITION_KEYS.filter((key) => character.conditions[key]),
+  };
+}
