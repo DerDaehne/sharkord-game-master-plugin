@@ -1,10 +1,11 @@
 import type { PluginContext, TInvokerContext } from "@sharkord/plugin-sdk";
-// The host's limits live in Sharkord's shared package, which the setup does not link.
-import {
-  PLUGIN_PUSH_MAX_BYTES,
-  PLUGIN_STORAGE_LIST_MAX_LIMIT,
-} from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
 import type { CharacterPush, GameMasterContract } from "../contract";
+
+// The host's limits, from packages/shared/src/plugins/primitives.ts of the
+// pinned Sharkord commit; the SDK does not export them.
+const PUSH_MAX_BYTES = 65_536;
+const STORAGE_KEY_MAX_LENGTH = 256;
+const STORAGE_LIST_MAX_LIMIT = 1000;
 
 type Handler = (invoker: TInvokerContext, payload: unknown) => Promise<unknown>;
 type EventHandler = (payload: unknown) => void | Promise<void>;
@@ -33,23 +34,29 @@ export function fakeContext(options: FakeOptions) {
   const settings = { gmRole: options.gmRole };
   const voice = options.voice ?? new Map<number, number[]>();
   const wait = options.slowStorage ? pause : async () => {};
+  const checkKey = (key: string) => {
+    if (key.length < 1 || key.length > STORAGE_KEY_MAX_LENGTH) throw new Error("Storage keys must be between 1 and 256 characters.");
+  };
 
   const storage = {
     get: async (key: string) => {
+      checkKey(key);
       await wait();
       const value = stored.get(key);
       return value === undefined ? undefined : JSON.parse(value);
     },
     set: async (key: string, value: unknown) => {
+      checkKey(key);
       await wait();
       stored.set(key, JSON.stringify(value));
     },
     delete: async (key: string) => {
+      checkKey(key);
       await wait();
       stored.delete(key);
     },
     list: async ({ prefix = "", limit = DEFAULT_LIST_LIMIT, after }: { prefix?: string; limit?: number; after?: string } = {}) => {
-      if (limit < 1 || limit > PLUGIN_STORAGE_LIST_MAX_LIMIT) throw new Error("The limit must be between 1 and 1000.");
+      if (limit < 1 || limit > STORAGE_LIST_MAX_LIMIT) throw new Error("The limit must be between 1 and 1000.");
       return [...stored.keys()]
         .filter((key) => key.startsWith(prefix) && (after === undefined || key > after))
         .sort()
@@ -59,7 +66,7 @@ export function fakeContext(options: FakeOptions) {
   };
 
   const checkSize = (data: unknown) => {
-    if (Buffer.byteLength(JSON.stringify(data)) > PLUGIN_PUSH_MAX_BYTES) throw new Error("A push cannot exceed 65536 bytes.");
+    if (Buffer.byteLength(JSON.stringify(data)) > PUSH_MAX_BYTES) throw new Error("A push cannot exceed 65536 bytes.");
   };
 
   const ctx = {
