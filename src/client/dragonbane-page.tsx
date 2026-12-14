@@ -103,20 +103,25 @@ function NewCharacterForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [name, setName] = useState("");
   const { run, busy, errors, formError } = useActionErrors({ name });
   const id = useId();
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const create = async () => {
     const created = await run(() => characterActions.create(name));
     if (!created) return;
     setName("");
     onCreated(created.id);
   };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    create();
+  };
   return (
     <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <label htmlFor={id}>New character's name</label>
+      {/* the ui Input swallows Enter and reports it through onEnter instead */}
       <Input
         id={id}
         value={name}
         maxLength={60}
+        onEnter={create}
         aria-invalid={errors.name ? true : undefined}
         aria-describedby={errors.name ? `${id}-error` : undefined}
         onChange={(event) => setName(event.currentTarget.value)}
@@ -139,12 +144,15 @@ function useActionErrors(draft: object) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string>();
+  const reset = () => {
+    setErrors({});
+    setFormError(undefined);
+  };
   const run = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true);
     try {
       const result = await work();
-      setErrors({});
-      setFormError(undefined);
+      reset();
       return result;
     } catch (error) {
       const message = errorMessage(error);
@@ -156,7 +164,7 @@ function useActionErrors(draft: object) {
       setBusy(false);
     }
   };
-  return { run, busy, errors, formError };
+  return { run, reset, busy, errors, formError };
 }
 
 // Edits collect in a patch over the live character, so a game master's change
@@ -164,8 +172,12 @@ function useActionErrors(draft: object) {
 function CharacterEditor({ character, onDeleted }: { character: CharacterView; onDeleted: () => void }) {
   const [pending, setPending] = useState<CharacterPatch>({});
   const draft = withPatch(character, pending);
-  const { run, busy, errors, formError } = useActionErrors(draft);
+  const { run, reset, busy, errors, formError } = useActionErrors(draft);
   const unsaved = Object.keys(pending).length > 0;
+  const discard = () => {
+    setPending({});
+    reset();
+  };
   const save = async () => {
     if (await run(() => characterActions.update(character.id, pending))) setPending({});
   };
@@ -181,7 +193,7 @@ function CharacterEditor({ character, onDeleted }: { character: CharacterView; o
         <Button disabled={!unsaved || busy} onClick={save}>
           Save
         </Button>
-        <Button variant="outline" disabled={!unsaved || busy} onClick={() => setPending({})}>
+        <Button variant="outline" disabled={!unsaved || busy} onClick={discard}>
           Discard changes
         </Button>
         <DeleteButton character={character} onConfirm={remove} />
