@@ -119,15 +119,16 @@ export function TextAreaField({ path, label, value, maxLength, onChange }: TextF
   );
 }
 
-type NumberFieldProps = { path: string; label: string; value: number; min: number; max: number; onChange: (value: number) => void };
+type NumberFieldProps = { path: string; label: string; value: number; min: number; max: number; readOnly?: boolean; onChange: (value: number) => void };
 
 // An empty field sends NaN, which the server rejects at the field like any other bad number.
-export function NumberField({ path, label, value, min, max, onChange }: NumberFieldProps) {
+export function NumberField({ path, label, value, min, max, readOnly, onChange }: NumberFieldProps) {
   return (
     <Field path={path} label={label}>
       {(control) => (
         <input
           {...control}
+          readOnly={control.readOnly || readOnly}
           type="number"
           value={Number.isNaN(value) ? "" : value}
           min={min}

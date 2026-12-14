@@ -1,4 +1,4 @@
-import type { Character, CharacterPatch, CharacterPush, CharacterView, MergedObjectKey } from "../contract";
+import type { Character, CharacterPatch, CharacterPush, CharacterView, CombatPush, MergedObjectKey } from "../contract";
 
 // A record, so the compiler flags a key the contract adds or drops.
 const MERGED_OBJECTS: Record<MergedObjectKey, true> = {
@@ -21,7 +21,7 @@ export function withPatch<T extends CharacterPatch>(base: T, patch: CharacterPat
 }
 
 /** The own characters after one push; pushes about someone else's character (a game master gets those) change nothing. */
-export function applyPush(list: CharacterView[], push: CharacterPush, ownUserId: number | undefined): CharacterView[] {
+export function applyPush(list: CharacterView[], push: CharacterPush | CombatPush, ownUserId: number | undefined): CharacterView[] {
   switch (push.type) {
     case "character":
       if (push.character.ownerUserId !== ownUserId) return list;
@@ -44,6 +44,12 @@ export function upsert(list: CharacterView[], view: CharacterView): CharacterVie
 /** The text of a rejected action; the host passes the server's message through as is. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** A rejected action's message sorted to the field its prefix names in `draft` (without the prefix), or to the whole form. */
+export function splitError(message: string, draft: Character): { errors: Record<string, string>; formError?: string } {
+  const path = errorField(message, draft);
+  return path ? { errors: { [path]: message.slice(path.length + 2) } } : { errors: {}, formError: message };
 }
 
 /**

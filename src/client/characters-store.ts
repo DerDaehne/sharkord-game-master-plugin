@@ -1,6 +1,6 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { useSyncExternalStore } from "react";
-import type { CharacterPatch, CharacterPush, CharacterView, GameMasterContract } from "../contract";
+import type { CharacterPatch, CharacterPush, CharacterView, CombatPush, GameMasterContract } from "../contract";
 import { applyPush, errorMessage, upsert } from "./character-list";
 
 const callAction = createCallAction<GameMasterContract>();
@@ -12,8 +12,7 @@ export type CharactersState = { status: "loading" | "ready" | "failed"; characte
 let state: CharactersState = { status: "loading", characters: [] };
 const listeners = new Set<() => void>();
 let loadRun = 0;
-let pushesDuringLoad: { push: CharacterPush; ownUserId: number | undefined }[] | undefined;
-let lastPush: unknown;
+let pushesDuringLoad: { push: CharacterPush | CombatPush; ownUserId: number | undefined }[] | undefined;
 
 function setState(next: CharactersState) {
   state = next;
@@ -25,7 +24,11 @@ function setState(next: CharactersState) {
 function subscribe(listener: () => void) {
   if (listeners.size === 0) load();
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    // What was listed misses every push from now on, so the next mount must not show it.
+    if (listeners.size === 0) state = { status: "loading", characters: [] };
+  };
 }
 
 // A push that arrives after the request started wins over the snapshot's entry,
@@ -45,10 +48,7 @@ async function load() {
   }
 }
 
-function receive(push: CharacterPush, ownUserId: number | undefined) {
-  // Every mounted component's handler gets the same object; apply it once.
-  if (push === lastPush) return;
-  lastPush = push;
+function receive(push: CharacterPush | CombatPush, ownUserId: number | undefined) {
   if (pushesDuringLoad) pushesDuringLoad.push({ push, ownUserId });
   else setState({ ...state, characters: applyPush(state.characters, push, ownUserId) });
 }

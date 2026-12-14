@@ -1,3 +1,0 @@
-[test]
-# Client component tests render into a happy-dom document; React reads it at import.
-preload = ["./src/client/test-dom.ts"]

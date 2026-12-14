@@ -13,9 +13,9 @@ import {
 } from "@sharkord/ui/src/components/alert-dialog";
 import { Button } from "@sharkord/ui/src/components/button";
 import { Input } from "@sharkord/ui/src/components/input";
-import { useEffect, useId, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
-import { errorField, errorMessage, withPatch } from "./character-list";
+import { errorMessage, splitError, withPatch } from "./character-list";
 import { characterActions, useCharacters } from "./characters-store";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
@@ -37,6 +37,7 @@ const ACTIVE_MARK = "★";
 export function DragonbanePage() {
   const { status, characters, error } = useCharacters();
   const [selectedId, setSelectedId] = useState<string>();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const fallback = characters.find((character) => character.active) ?? characters[0];
   const selected = selectedId === undefined ? fallback : characters.find((character) => character.id === selectedId);
 
@@ -48,7 +49,9 @@ export function DragonbanePage() {
   return (
     <div style={pageStyle}>
       <div style={columnStyle}>
-        <h1 style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>Dragonbane</h1>
+        <h1 ref={headingRef} tabIndex={-1} style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>
+          Dragonbane
+        </h1>
         {status === "loading" && <p>Loading your characters…</p>}
         {status === "failed" && <p style={errorStyle}>Could not load your characters: {error}</p>}
         <CharacterList characters={characters} selectedId={selected?.id} onSelect={setSelectedId} />
@@ -56,7 +59,12 @@ export function DragonbanePage() {
       </div>
       <div style={columnStyle}>
         {selected ? (
-          <CharacterEditor key={selected.id} character={selected} onDeleted={() => setSelectedId(undefined)} />
+          <CharacterEditor key={selected.id} character={selected} 
+            onDeleted={() => {
+              setSelectedId(undefined);
+              headingRef.current?.focus();
+            }}
+          />
         ) : (
           <EmptyState deleted={status === "ready" && selectedId !== undefined} />
         )}
@@ -156,9 +164,9 @@ function useActionErrors(draft: object) {
       return result;
     } catch (error) {
       const message = errorMessage(error);
-      const path = errorField(message, draft as CharacterView);
-      setErrors(path ? { [path]: message.slice(path.length + 2) } : {});
-      setFormError(path ? undefined : message);
+      const split = splitError(message, draft as CharacterView);
+      setErrors(split.errors);
+      setFormError(split.formError);
       return undefined;
     } finally {
       setBusy(false);
@@ -172,6 +180,7 @@ function useActionErrors(draft: object) {
 function CharacterEditor({ character, onDeleted }: { character: CharacterView; onDeleted: () => void }) {
   const [pending, setPending] = useState<CharacterPatch>({});
   const draft = withPatch(character, pending);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { run, reset, busy, errors, formError } = useActionErrors(draft);
   const unsaved = Object.keys(pending).length > 0;
   const discard = () => {
@@ -188,8 +197,10 @@ function CharacterEditor({ character, onDeleted }: { character: CharacterView; o
   return (
     <>
       <div style={toolbarStyle}>
-        <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{character.name}</h2>
-        <ActiveMarker character={character} busy={busy} run={run} />
+        <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>
+          {character.name}
+        </h2>
+        <ActiveMarker character={character} busy={busy} run={run} onActivated={() => headingRef.current?.focus()} />
         <Button disabled={!unsaved || busy} onClick={save}>
           Save
         </Button>
@@ -209,12 +220,21 @@ function CharacterEditor({ character, onDeleted }: { character: CharacterView; o
   );
 }
 
-type ActiveMarkerProps = { character: CharacterView; busy: boolean; run: (work: () => Promise<void>) => Promise<unknown> };
+type ActiveMarkerProps = {
+  character: CharacterView;
+  busy: boolean;
+  run: (work: () => Promise<boolean>) => Promise<boolean | undefined>;
+  onActivated: () => void;
+};
 
-function ActiveMarker({ character, busy, run }: ActiveMarkerProps) {
+// The button is replaced by text once the character is active, so the focus moves on to the heading.
+function ActiveMarker({ character, busy, run, onActivated }: ActiveMarkerProps) {
   if (character.active) return <span>{ACTIVE_MARK} Active character</span>;
+  const activate = async () => {
+    if (await run(() => characterActions.setActive(character.id).then(() => true))) onActivated();
+  };
   return (
-    <Button variant="outline" disabled={busy} onClick={() => run(() => characterActions.setActive(character.id))}>
+    <Button variant="outline" disabled={busy} onClick={activate}>
       Set as active
     </Button>
   );

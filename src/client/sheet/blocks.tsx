@@ -262,6 +262,7 @@ function ProtectionFields({ slot, label, value, onChange }: ProtectionProps) {
         value={rating}
         min={0}
         max={20}
+        readOnly={!value}
         onChange={(newRating) => value && onChange({ ...value, rating: newRating })}
       />
     </>
