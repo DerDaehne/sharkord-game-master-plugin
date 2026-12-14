@@ -9,8 +9,8 @@ The first rule set it targets is the Dragonbane RPG.
 
 ## Status
 
-Exploration. So far the plugin only proves the toolchain: one page and one
-server action. Sharkord and its plugin SDK are in
+Exploration. So far the plugin has a character sheet page, `/roll` and the
+character actions behind them. Sharkord and its plugin SDK are in
 alpha, and a plugin only loads on a server whose SDK version matches exactly, so
 expect breakage between Sharkord releases.
 
@@ -57,9 +57,11 @@ Then, in the client at http://localhost:5173:
 3. Open Server Settings, turn on Plugins under General and save, then enable
    Game Master under Plugins.
 
-A Dragonbane page appears in the sidebar and shows the server's answer to the
-`ping` action. Load errors show up under Server Settings, Plugins, Logs, and in
-the server output.
+A Dragonbane page appears in the sidebar. Create a character there by name,
+fill in its sheet and save; "Set as active" picks the character the voice
+features will use. Other players need a role with "Use plugins" to see the
+page. Load errors show up under Server Settings, Plugins, Logs, and in the
+server output.
 
 To roll dice for everyone in a channel, type `/roll 2d6+1` (or `d20`, `3d6-2+1d4`).
 The composer shows one field per part of `/roll`: fill in `term` and click send,
@@ -77,7 +79,8 @@ The server checks this on every character action, so hiding a page from a
 player is only cosmetic.
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
-type-checks, `bun test` runs the tests.
+type-checks, `bun test` runs the tests. Client component tests render into a
+happy-dom document that `bunfig.toml` preloads for every test file.
 
 ### Mock data
 
