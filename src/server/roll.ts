@@ -5,7 +5,7 @@ import { DiceNotationError, roll, ROLL_HELP, type RolledTerm, type RollDie, type
 
 type Context = PluginContext<GameMasterContract>;
 
-const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
+export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so "/roll 2d6 + 1" needs several slots and a fifth slot to

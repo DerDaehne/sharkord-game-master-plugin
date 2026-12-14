@@ -4,14 +4,14 @@ import type { PluginContext, TInvokerContext, TPluginMessageComponent } from "@s
 import { PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES } from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
 import { DICE_ROLL_COMPONENT, type GameMasterContract } from "../contract";
 import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL_HELP, type RollDie } from "../dice/dice";
-import { registerRoll } from "./roll";
+import { fairDie, registerRoll } from "./roll";
 
 type Handler = (invoker: TInvokerContext, input: unknown) => Promise<unknown>;
 type Registered = { name: string; ephemeral?: boolean; executes: Handler };
 type Sent = {
   channelId: number;
   content: string;
-  options: { parentMessageId?: number; components?: TPluginMessageComponent[] };
+  options: { parentMessageId?: number; previews?: boolean; components?: TPluginMessageComponent[] };
 };
 
 /** Faces 3, 4, 3, 4, ... whatever the sides, so 2d6+1 totals 8. */
@@ -75,6 +75,22 @@ test("/roll 2d6+1 posts the roller, notation, dice and total with the dice compo
       },
     },
   ]);
+});
+
+test("the roll message is sent without link previews", async () => {
+  const { commands, sent } = freshSetup();
+
+  await commands.get("roll")!.executes(inChannel, { term: "2d6+1" });
+
+  expect(sent[0]!.options.previews).toBe(false);
+});
+
+test("the fair die rolls every face from 1 to its sides and nothing else", () => {
+  for (const sides of [2, 6]) {
+    const faces = new Set(Array.from({ length: 2000 }, () => fairDie(sides)));
+
+    expect([...faces].sort((a, b) => a - b)).toEqual(Array.from({ length: sides }, (_, index) => index + 1));
+  }
 });
 
 test("/roll in a thread answers in that thread", async () => {
