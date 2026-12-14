@@ -1,0 +1,85 @@
+import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { useSyncExternalStore } from "react";
+import type { CharacterPatch, CharacterPush, CharacterView, GameMasterContract } from "../contract";
+import { applyPush, errorMessage, upsert } from "./character-list";
+
+const callAction = createCallAction<GameMasterContract>();
+
+export type CharactersState = { status: "loading" | "ready" | "failed"; characters: CharacterView[]; error?: string };
+
+// One list for every component of this plugin: the first one mounted loads it,
+// pushes keep it current while any is mounted.
+let state: CharactersState = { status: "loading", characters: [] };
+const listeners = new Set<() => void>();
+let loadRun = 0;
+let pushesDuringLoad: { push: CharacterPush; ownUserId: number | undefined }[] | undefined;
+let lastPush: unknown;
+
+function setState(next: CharactersState) {
+  state = next;
+  listeners.forEach((listener) => listener());
+}
+
+// Unmounted components get no pushes, so the first mount after the last
+// unmount loads afresh.
+function subscribe(listener: () => void) {
+  if (listeners.size === 0) load();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+// A push that arrives after the request started wins over the snapshot's entry,
+// so pushes received meanwhile are replayed on top of it in arrival order.
+async function load() {
+  const run = ++loadRun;
+  pushesDuringLoad = [];
+  try {
+    const snapshot = await callAction("char.listMine");
+    if (run !== loadRun) return;
+    const characters = pushesDuringLoad.reduce((list, { push, ownUserId }) => applyPush(list, push, ownUserId), snapshot);
+    setState({ status: "ready", characters });
+  } catch (error) {
+    if (run === loadRun) setState({ ...state, status: "failed", error: errorMessage(error) });
+  } finally {
+    if (run === loadRun) pushesDuringLoad = undefined;
+  }
+}
+
+function receive(push: CharacterPush, ownUserId: number | undefined) {
+  // Every mounted component's handler gets the same object; apply it once.
+  if (push === lastPush) return;
+  lastPush = push;
+  if (pushesDuringLoad) pushesDuringLoad.push({ push, ownUserId });
+  else setState({ ...state, characters: applyPush(state.characters, push, ownUserId) });
+}
+
+/** The signed-in user's characters, kept current by the server's pushes. */
+export function useCharacters(): CharactersState {
+  const ownUserId = useStoreSelector((store) => store.ownUserId);
+  usePush<GameMasterContract>((push) => receive(push, ownUserId));
+  return useSyncExternalStore(subscribe, () => state);
+}
+
+/** The character the user marked active, which the voice sheet opens and the badges show. */
+export function useActiveCharacter(): CharacterView | undefined {
+  return useCharacters().characters.find((character) => character.active);
+}
+
+const keep = (view: CharacterView) => {
+  setState({ ...state, characters: upsert(state.characters, view) });
+  return view;
+};
+
+/** The character actions; each rejects with the server's message and updates the shared list on success. */
+export const characterActions = {
+  create: async (name: string) => keep(await callAction("char.create", { name })),
+  update: async (characterId: string, patch: CharacterPatch) => keep(await callAction("char.update", { characterId, patch })),
+  remove: async (characterId: string) => {
+    await callAction("char.delete", { characterId });
+    setState({ ...state, characters: state.characters.filter((character) => character.id !== characterId) });
+  },
+  setActive: async (characterId: string | null) => {
+    await callAction("char.setActive", { characterId });
+    setState({ ...state, characters: state.characters.map((character) => ({ ...character, active: character.id === characterId })) });
+  },
+};
