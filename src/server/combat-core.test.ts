@@ -52,6 +52,19 @@ test("10 participants always get a permutation of 1 to 10, over 1000 draws", () 
   expect(seen.size).toBeGreaterThan(900);
 });
 
+test("the shuffle asks for a number below the size of the part not yet fixed, from 10 down to 2", () => {
+  const limits: number[] = [];
+  drawCards(10, (limit) => {
+    limits.push(limit);
+    return limit - 1;
+  });
+  expect(limits).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2]);
+});
+
+test("a source that always answers 0 draws a known deck", () => {
+  expect(drawCards(10, () => 0)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 1]);
+});
+
 test("the draw uses the random source it is given", () => {
   const always = (index: number): RandomBelow => (limit) => Math.min(index, limit - 1);
 

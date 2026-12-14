@@ -3,7 +3,7 @@ import type { TInvokerContext } from "@sharkord/plugin-sdk";
 import { INITIATIVE_COMPONENT, type CombatArgs } from "../contract";
 import { registerCharacters } from "./characters";
 import { registerCombat, trackerText } from "./combat";
-import type { Combat } from "./combat-core";
+import { MAX_NAME_LENGTH, type Combat } from "./combat-core";
 import { fakeContext } from "./fake-context";
 import { createWriteQueue } from "./write-queue";
 
@@ -281,6 +281,29 @@ test("add refuses an empty or overlong name", async () => {
 
   await expect(run(gmInvoker, { sub: "add" })).rejects.toThrow(/COMBAT_BAD_NAME/);
   await expect(run(gmInvoker, { sub: "add", a: "x".repeat(41) })).rejects.toThrow(/COMBAT_BAD_NAME/);
+});
+
+test("add and swap in a running combat push to nobody", async () => {
+  const { fake, run } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  expect(fake.pushes).toEqual([]);
+
+  await run(gmInvoker, { sub: "add", a: "Orc" });
+  expect(fake.pushes).toEqual([]);
+
+  await run(gmInvoker, { sub: "swap", a: "1", b: "2" });
+  expect(fake.pushes).toEqual([]);
+});
+
+test("add accepts a name of exactly the maximum length and refuses one character more", async () => {
+  const { run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const longest = "x".repeat(MAX_NAME_LENGTH);
+
+  await run(gmInvoker, { sub: "add", a: longest });
+  expect(stored()!.participants.map((participant) => participant.name)).toContain(longest);
+
+  await expect(run(gmInvoker, { sub: "add", a: longest + "x" })).rejects.toThrow(/COMBAT_BAD_NAME/);
 });
 
 test("subcommands other than start say that no combat runs when none does", async () => {
