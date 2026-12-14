@@ -12,6 +12,7 @@ function fakeContext() {
     actions: {
       register: (action: { name: string; executes: ActionHandler }) => actions.set(action.name, action.executes),
     },
+    commands: { register: () => {} },
     ui: {
       enable: () => {
         ui.enabled = true;

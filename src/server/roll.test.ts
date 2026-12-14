@@ -1,0 +1,181 @@
+import { expect, test } from "bun:test";
+import type { PluginContext, TInvokerContext, TPluginMessageComponent } from "@sharkord/plugin-sdk";
+// The host's limit lives in Sharkord's shared package, which the setup does not link.
+import { PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES } from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
+import { DICE_ROLL_COMPONENT, type GameMasterContract } from "../contract";
+import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL_HELP, type RollDie } from "../dice/dice";
+import { registerRoll } from "./roll";
+
+type Handler = (invoker: TInvokerContext, input: unknown) => Promise<unknown>;
+type Registered = { name: string; ephemeral?: boolean; executes: Handler };
+type Sent = {
+  channelId: number;
+  content: string;
+  options: { parentMessageId?: number; components?: TPluginMessageComponent[] };
+};
+
+/** Faces 3, 4, 3, 4, ... whatever the sides, so 2d6+1 totals 8. */
+function alternatingDie(): RollDie {
+  let next = 3;
+  return () => {
+    const face = next;
+    next = next === 3 ? 4 : 3;
+    return face;
+  };
+}
+
+function freshSetup(userName = "Alice") {
+  const commands = new Map<string, Registered>();
+  const actions = new Map<string, Registered>();
+  const sent: Sent[] = [];
+  const ctx = {
+    commands: { register: (command: Registered) => commands.set(command.name, command) },
+    actions: { register: (action: Registered) => actions.set(action.name, action) },
+    users: { get: async (userId: number) => (userId === 7 ? { id: 7, name: userName } : undefined) },
+    messages: {
+      send: async (channelId: number, content: string, options: Sent["options"]) => {
+        sent.push({ channelId, content, options });
+        return { messageId: sent.length };
+      },
+    },
+  } as unknown as PluginContext<GameMasterContract>;
+  registerRoll(ctx, alternatingDie());
+  return { commands, actions, sent };
+}
+
+const inChannel: TInvokerContext = { userId: 7, source: "chat", locale: "en", channelId: 5 };
+
+test("the roll command is ephemeral so errors and help stay with the caller", () => {
+  const { commands } = freshSetup();
+
+  expect(commands.get("roll")?.ephemeral).toBe(true);
+});
+
+test("/roll 2d6+1 posts the roller, notation, dice and total with the dice component", async () => {
+  const { commands, sent } = freshSetup();
+  expect(sent).toHaveLength(0);
+
+  await commands.get("roll")!.executes(inChannel, { term: "2d6+1" });
+
+  expect(sent).toHaveLength(1);
+  const [message] = sent;
+  expect(message!.channelId).toBe(5);
+  expect(message!.content).toBe("<p><strong>Alice</strong> rolled 2d6+1: [3, 4] + 1 = <strong>8</strong></p>");
+  expect(message!.options.parentMessageId).toBeUndefined();
+  expect(message!.options.components).toEqual([
+    {
+      name: DICE_ROLL_COMPONENT,
+      props: {
+        notation: "2d6+1",
+        terms: [
+          { kind: "dice", sign: 1, count: 2, sides: 6, rolls: [3, 4] },
+          { kind: "modifier", value: 1 },
+        ],
+        total: 8,
+      },
+    },
+  ]);
+});
+
+test("/roll in a thread answers in that thread", async () => {
+  const { commands, sent } = freshSetup();
+
+  await commands.get("roll")!.executes({ ...inChannel, parentMessageId: 42 }, { term: "d20" });
+
+  expect(sent[0]!.channelId).toBe(5);
+  expect(sent[0]!.options.parentMessageId).toBe(42);
+});
+
+test("/roll joins its parts, so 2d6 + 1 rolls 2d6+1", async () => {
+  const { commands, sent } = freshSetup();
+
+  await commands.get("roll")!.executes(inChannel, { term: "2d6", part2: "+", part3: "1" });
+
+  expect(sent[0]!.content).toContain("rolled 2d6+1: [3, 4] + 1 = <strong>8</strong>");
+});
+
+test("/roll with a subtracted modifier shows it as subtracted", async () => {
+  const { commands, sent } = freshSetup();
+
+  await commands.get("roll")!.executes(inChannel, { term: "3d6-2+1d4" });
+
+  expect(sent[0]!.content).toContain("rolled 3d6-2+1d4: [3, 4, 3] - 2 + [4] = <strong>12</strong>");
+});
+
+test("/roll with invalid notation answers only the caller and posts nothing", async () => {
+  const { commands, sent } = freshSetup();
+
+  const result = commands.get("roll")!.executes(inChannel, { term: "0d6" });
+
+  await expect(result).rejects.toThrow(`Cannot roll 0d6: a term needs at least 1 die. ${ROLL_HELP}`);
+  await expect(result).rejects.toBeInstanceOf(DiceNotationError);
+  expect(sent).toHaveLength(0);
+});
+
+test("/roll with more than four parts answers only the caller and posts nothing", async () => {
+  const { commands, sent } = freshSetup();
+
+  const result = commands.get("roll")!.executes(inChannel, { term: "1", part2: "+", part3: "1", part4: "+", extra: "1" });
+
+  await expect(result).rejects.toThrow(`Cannot roll: a roll has at most four parts. ${ROLL_HELP}`);
+  expect(sent).toHaveLength(0);
+});
+
+test("the roll action posts the same message as the command into the caller's channel", async () => {
+  const fromCommand = freshSetup();
+  const fromAction = freshSetup();
+  const apiCaller: TInvokerContext = { ...inChannel, source: "api" };
+
+  await fromCommand.commands.get("roll")!.executes(inChannel, { term: "2d6+1" });
+  await fromAction.actions.get("roll")!.executes(apiCaller, { kind: "dice", notation: "2d6+1" });
+
+  expect(fromAction.sent).toHaveLength(1);
+  expect(fromAction.sent[0]!.channelId).toBe(5);
+  expect(fromAction.sent).toEqual(fromCommand.sent);
+});
+
+test("the roll action ignores any channel in its payload", async () => {
+  const { actions, sent } = freshSetup();
+
+  await actions.get("roll")!.executes(inChannel, { kind: "dice", notation: "d20", channelId: 99 });
+
+  expect(sent.map((message) => message.channelId)).toEqual([5]);
+});
+
+test("the roll action without an open channel fails and posts nothing", async () => {
+  const { actions, sent } = freshSetup();
+  const noChannel: TInvokerContext = { userId: 7, source: "api", locale: "en" };
+
+  await expect(actions.get("roll")!.executes(noChannel, { kind: "dice", notation: "2d6+1" })).rejects.toThrow(
+    "ROLL_NO_CHANNEL",
+  );
+  expect(sent).toHaveLength(0);
+});
+
+test("the roll action rejects a payload that is not a dice roll", async () => {
+  const { actions, sent } = freshSetup();
+
+  for (const payload of [undefined, null, {}, { kind: "check", notation: "2d6" }, { kind: "dice", notation: 7 }]) {
+    await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow("ROLL_BAD_PAYLOAD");
+  }
+  expect(sent).toHaveLength(0);
+});
+
+test("a display name with markup is escaped in the message", async () => {
+  const { commands, sent } = freshSetup("<img src=x onerror=alert(1)>");
+
+  await commands.get("roll")!.executes(inChannel, { term: "d20" });
+
+  expect(sent[0]!.content).toStartWith("<p><strong>&lt;img src=x onerror=alert(1)&gt;</strong> rolled");
+});
+
+test("the largest rolls fit the host's size limit for message components", () => {
+  const highest: RollDie = (sides) => sides;
+  const manyTerms = `-1d${MAX_SIDES}`.repeat(MAX_NOTATION_LENGTH / `-1d${MAX_SIDES}`.length);
+  const largest = [roll(`${MAX_DICE}d${MAX_SIDES}`, highest), roll(manyTerms, highest)];
+
+  for (const result of largest) {
+    const components = [{ name: DICE_ROLL_COMPONENT, props: result }];
+    expect(Buffer.byteLength(JSON.stringify(components))).toBeLessThanOrEqual(PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES);
+  }
+});

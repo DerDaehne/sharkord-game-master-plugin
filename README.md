@@ -61,6 +61,8 @@ A Dragonbane page appears in the sidebar and shows the server's answer to the
 `ping` action. Load errors show up under Server Settings, Plugins, Logs, and in
 the server output.
 
+To roll dice for everyone in a channel, type `/roll 2d6+1` (or `d20`, `3d6-2+1d4`).
+
 After every `bun run install-plugin`, restart `bun run dev` to load the new build.
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
