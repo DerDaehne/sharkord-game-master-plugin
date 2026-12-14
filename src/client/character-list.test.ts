@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CharacterPatch } from "../contract";
-import { applyPush, errorField, withPatch } from "./character-list";
+import { applyPush, errorField, splitError, withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
 
 const OWN = 7;
@@ -8,7 +8,24 @@ const first = sampleCharacter({ active: true });
 const second = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann" });
 const foreign = sampleCharacter({ id: "9:00000000-0000-4000-8000-000000000003", ownerUserId: 9, name: "Other" });
 
+describe("splitError", () => {
+  test("a field error goes to its field without the prefix and not to the form", () => {
+    const split = splitError("hp.max: must be a whole number from 1 to 30", sampleCharacter());
+    expect(split).toEqual({ errors: { "hp.max": "must be a whole number from 1 to 30" } });
+  });
+
+  test("a message that names no field goes to the form whole", () => {
+    expect(splitError("access: not your character", sampleCharacter())).toEqual({ errors: {}, formError: "access: not your character" });
+  });
+});
+
 describe("applyPush", () => {
+  test("a pushed character keeps the active flag the push carries", () => {
+    const changed = { ...first, hp: { current: 4, max: 14 } };
+    const list = applyPush([first], { type: "character", character: changed, active: true }, OWN);
+    expect(list[0]!.active).toBe(true);
+  });
+
   test("a pushed own character replaces the listed one in place", () => {
     const changed = { ...second, hp: { current: 3, max: 14 } };
     const list = applyPush([first, second], { type: "character", character: changed, active: false }, OWN);

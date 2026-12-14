@@ -1,0 +1,70 @@
+import "./test-dom";
+import { afterEach, expect, test } from "bun:test";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import type { CharacterView } from "../contract";
+import { sampleCharacter } from "./sample-character";
+import { installSdkMock, sdk } from "./sdk-mock";
+
+installSdkMock();
+const { createRoot } = await import("react-dom/client");
+const { characterActions, useCharacters } = await import("./characters-store");
+
+const asta = sampleCharacter({ active: true });
+const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann" });
+
+let root: Root | undefined;
+let seen: ReturnType<typeof useCharacters> | undefined;
+
+function Probe() {
+  seen = useCharacters();
+  return null;
+}
+
+function mount() {
+  const container = document.createElement("div");
+  root = createRoot(container);
+  act(() => root!.render(<Probe />));
+}
+
+afterEach(() => {
+  act(() => root?.unmount());
+  root = undefined;
+});
+
+const load = async (list: CharacterView[]) => {
+  await act(async () => sdk.resolveList(list));
+};
+
+test("a push that arrives while the list loads is applied to the loaded snapshot", async () => {
+  mount();
+  act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 2, max: 14 } }, active: true }));
+  await load([asta, brann]);
+  expect(seen!.status).toBe("ready");
+  expect(seen!.characters.map((character) => character.hp.current)).toEqual([2, brann.hp.current]);
+});
+
+test("setting a character active leaves exactly that one active", async () => {
+  mount();
+  await load([asta, brann]);
+  expect(seen!.characters.map((character) => character.active)).toEqual([true, false]);
+  await act(() => characterActions.setActive(brann.id));
+  expect(sdk.calls).toContain("char.setActive");
+  expect(seen!.characters.map((character) => character.active)).toEqual([false, true]);
+});
+
+test("a remount shows no list from before the unmount while it loads afresh", async () => {
+  mount();
+  await load([asta, brann]);
+  act(() => root!.unmount());
+  mount();
+  expect(seen!.status).toBe("loading");
+  expect(seen!.characters).toEqual([]);
+});
+
+test("a push after the load updates the shared list", async () => {
+  mount();
+  await load([asta, brann]);
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  expect(seen!.characters.map((character) => character.name)).toEqual(["Brann"]);
+});

@@ -80,7 +80,7 @@ player is only cosmetic.
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
 type-checks, `bun test` runs the tests. Client component tests render into a
-happy-dom document that `bunfig.toml` preloads for every test file.
+happy-dom document that each client test file loads with `import "../test-dom"`.
 
 ### Mock data
 

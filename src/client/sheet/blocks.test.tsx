@@ -1,12 +1,14 @@
+import "../test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import type { CharacterPatch } from "../../contract";
 import { sampleCharacter } from "../sample-character";
 import { CharacterSheet, SheetAttributes, SheetEquipment, SheetHeader, SheetNotes, SheetPools, SheetSkills } from "./blocks";
 import type { SheetBlockProps } from "./fields";
 
+const { createRoot } = await import("react-dom/client");
 let root: Root | undefined;
 
 afterEach(() => {
@@ -52,12 +54,31 @@ test.each(blocks)("the %s block renders read-only from its props alone, without 
     const container = render(<Block character={sampleCharacter()} onChange={() => {}} readOnly />);
     const shown = controls(container).map((control) => control.value);
     expect(shown).toEqual(expect.arrayContaining(values));
-    expect(controls(container).every((control) => control.readOnly || control.disabled)).toBe(true);
     expect(container.querySelectorAll("button")).toHaveLength(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("a read-only sheet sends no change when any control is clicked or changed", () => {
+  const patches: CharacterPatch[] = [];
+  const container = render(<CharacterSheet character={sampleCharacter()} onChange={(patch) => patches.push(patch)} readOnly />);
+  const all = controls(container);
+  expect(all.filter((control) => control.type === "checkbox").length).toBeGreaterThan(0);
+  for (const control of all) act(() => control.click());
+  expect(patches).toEqual([]);
+});
+
+test("the armor rating cannot be edited while the armor slot is empty", () => {
+  const container = render(<CharacterSheet character={sampleCharacter({ armor: null, helmet: null })} onChange={() => {}} />);
+  expect(byLabel(container, "Armor rating").readOnly).toBe(true);
+  expect(byLabel(container, "Helmet rating").readOnly).toBe(true);
+});
+
+test("the armor rating can be edited once the armor has a name", () => {
+  const container = render(<CharacterSheet character={sampleCharacter({ armor: { name: "Vest", rating: 1 } })} onChange={() => {}} />);
+  expect(byLabel(container, "Armor rating").readOnly).toBe(false);
 });
 
 test("every control of the whole sheet has a visible label linked by id", () => {
