@@ -7,13 +7,15 @@
 # 2) Built-in, public checks over all non-ignored files and the unpushed commits: board
 #    references (note slugs, the hub slug, comment ids, ticket ids in code comments, test names and docs),
 #    German comments or test names in code, local home paths, and author/committer addresses
-#    other than GitHub's noreply ones. Merge commits are skipped here: GitHub's test merge of a pull
-#    request carries the opener's address; the commits a merge brings in are checked on their own.
-#    Board references and home paths are also looked for in what EVERY unpushed commit adds, so one that a commit
-#    brings and the next removes is found; home paths are looked for in binary files too.
+#    other than GitHub's noreply ones. Board references are looked for in file names too.
+#    Board references, German and home paths are also looked for in what EVERY unpushed commit adds, so one that a
+#    commit brings and the next removes is found; home paths are looked for in binary files too. Commit messages
+#    are checked for merge commits as well; their identities and contents are not: GitHub's test merge of a pull
+#    request carries the opener's address, and the commits a merge brings in are checked on their own.
 #    The output names how many files and unpushed commits were checked, so a scan that saw nothing stands out.
 # 3) Privacy scan: patterns from the gitignored .privacy-patterns (case-insensitive) against
-#    - file names AND contents of the working tree (including the index),
+#    - file names AND contents of the files changed against origin/main, staged or not (an untracked
+#      file only once it is added),
 #    - file names AND contents of EVERY unpushed commit on its own (not just the net diff,
 #      otherwise a name added in commit A and removed in commit B would pass the scan
 #      unnoticed while still reaching the history on push),
@@ -48,14 +50,20 @@ NOTE_SLUG='(^|[^a-z0-9-])(arch|adr|concept|guide|retro)-(sharkord|dragonbane)-[a
 HUB_SLUG='(^|[^a-z0-9-])sharkord-gm-[h]ub([^a-z0-9-]|$)'
 COMMENT_ID='(kommentare?|comments?) #?[0-9]{3,}'
 B='[^&[:alnum:]]'
-TICKET_ID="(^|$B)#[0-9]{3,4}([^[:alnum:]]|$)"
+# 4 or 5 digits: three- and six-digit hex colours such as #333 or #000000 are no ticket ids.
+ID='#[0-9]{4,5}([^[:alnum:]]|$)'
+TICKET_ID="(^|$B)$ID"
+# A test call, also with a chained call before the name: it.skip(, test.each([1])(, it.skipIf(ci)(.
+TEST_CALL='(it|test|describe)(\.[a-zA-Z]+(\([^)]*\))?)*\('
 # A ticket id inside a // or /* */ comment or a test name; a closed /* */ before it does not count, so colours stay out.
 QUOTE="['\"\`]"
 NOT_QUOTE="[^'\"\`]"
-IN_SLASH_COMMENT_OR_TEST_NAME="((^|[^:])//(.*$B)?|/\*(([^*]|\*+[^*/])*$B)?|^[[:space:]]*\*(.*$B)?|<!--(([^-]|-[^-])*$B)?|(it|test|describe)(\.[a-z]+)*\($QUOTE($NOT_QUOTE*$B)?)"
-TICKET_ID_IN_SLASH_CODE="$IN_SLASH_COMMENT_OR_TEST_NAME#[0-9]{3,4}([^[:alnum:]]|$)"
+IN_SLASH_COMMENT_OR_TEST_NAME="((^|[^:])//(.*$B)?|/\*(([^*]|\*+[^*/])*$B)?|^[[:space:]]*\*(.*$B)?|<!--(([^-]|-[^-])*$B)?|$TEST_CALL$QUOTE($NOT_QUOTE*$B)?)"
+TICKET_ID_IN_SLASH_CODE="$IN_SLASH_COMMENT_OR_TEST_NAME$ID"
 # Shell, YAML and Nix comments start with "#"; a ticket id is a second "#" after it.
-TICKET_ID_IN_HASH_CODE="(^|[[:space:]])#(.*$B)?#[0-9]{3,4}([^[:alnum:]]|$)"
+TICKET_ID_IN_HASH_CODE="(^|[[:space:]])#(.*$B)?$ID"
+# A line that holds a comment or a test name; lines inside multi-line /* */ comments come from block_comment_lines.
+COMMENT_OR_TEST_LINE="^[[:space:]]*(//|/\*|\*|<!--|#)|[^:]//|[[:space:]]#[[:space:]]|^[[:space:]]*$TEST_CALL"
 GERMAN='(ä|ö|ü|Ä|Ö|Ü|ß)|(^|[^[:alnum:]_])(und|nicht|oder|mit|ohne|wird|werden|kein|keine|auch|noch|sonst|dass|statt|bleibt|eine|einen|der|das|dem|den|ist|sind|für|auf|bei|zum|zur|nur|wenn|weil|schon|über)([^[:alnum:]_]|$)'
 HOME_PATH='(^|[^[:alnum:]_.~-])/(home|Users)/[[:alnum:]_]'
 # GitHub's noreply addresses for people and bots, and the identity of commits made on github.com.
@@ -65,25 +73,68 @@ HASH_CODE=('*.sh' '*.yml' '*.yaml' '*.nix')
 
 status=0
 
+# Prints "<file>:<line>:<text>" for every line that opens or lies in a /* */ comment; "-" reads stdin.
+block_comment_lines() {
+	awk 'FNR == 1 { open = 0 }
+	{
+		rest = $0
+		hit = open
+		while (at = index(rest, open ? "*/" : "/*")) {
+			open = !open
+			if (open) hit = 1
+			rest = substr(rest, at + 2)
+		}
+		if (hit) print FILENAME ":" FNR ":" $0
+	}' "$@"
+}
+
+# block_comment_lines for the tracked and untracked (not ignored) files with // and /* */ comments.
+block_comment_lines_in_files() {
+	local file
+	while IFS= read -r -d '' file; do
+		if [ -f "$file" ]; then block_comment_lines "$file"; fi
+	done < <(git ls-files -z --cached --others --exclude-standard -- "${SLASH_CODE[@]}")
+}
+
 # Prints "<file>:<line>" for every board reference in tracked and untracked (not ignored) files.
 board_references_in_files() {
 	{
 		git grep -n -I -i --untracked -E -e "$NOTE_SLUG" -e "$HUB_SLUG" -e "$COMMENT_ID" -- . || true
 		git grep -n -I --untracked -E -e "$TICKET_ID_IN_SLASH_CODE" -- "${SLASH_CODE[@]}" || true
+		block_comment_lines_in_files | { grep -E -e "$TICKET_ID" || true; }
 		git grep -n -I --untracked -E -e "$TICKET_ID_IN_HASH_CODE" -- "${HASH_CODE[@]}" || true
 		git grep -n -I --untracked -E -e "$TICKET_ID" -- '*.md' ':!*CHANGELOG*' || true
-	} | cut -d: -f1,2
+	} | cut -d: -f1,2 | sort -u
 }
 
-# Prints the short sha of every unpushed commit whose message references the board. The subject may end in
-# "(#<id>)"; bot commits may quote upstream issue numbers (Dependabot release notes).
+# Prints "file name <file>" for every tracked and untracked (not ignored) file whose name references the board.
+board_references_in_file_names() {
+	git ls-files --cached --others --exclude-standard | { grep -iE -e "$NOTE_SLUG" -e "$HUB_SLUG" || true; } | sed 's/^/file name /'
+}
+
+# Prints the short sha of every unpushed commit that adds or changes a file whose name references the board.
+board_references_in_commit_file_names() {
+	local sha
+	for sha in $(git rev-list --no-merges origin/main..HEAD); do
+		if git diff-tree --no-commit-id --name-only -r --diff-filter=d "$sha" | grep -iE -e "$NOTE_SLUG" -e "$HUB_SLUG" >/dev/null; then
+			echo "${sha:0:7}"
+		fi
+	done
+}
+
+is_bot_commit() {
+	grep '\[bot\]@' <<<"$(git log -1 --format='%ae' "$1")" >/dev/null
+}
+
+# Prints the short sha of every unpushed commit, merges included, whose message references the board. The subject
+# may end in "(#<id>)"; bot commits may quote upstream issue numbers (Dependabot release notes).
 board_references_in_messages() {
 	local sha message
-	for sha in $(git rev-list --no-merges origin/main..HEAD); do
+	for sha in $(git rev-list origin/main..HEAD); do
 		message="$(git log -1 --format='%s%n%b' "$sha" | sed -E '1s/ \(#[0-9]+\)$//')"
 		if grep -qiE -e "$NOTE_SLUG" -e "$HUB_SLUG" -e "$COMMENT_ID" <<<"$message"; then
 			echo "${sha:0:7}"
-		elif ! git log -1 --format='%ae' "$sha" | grep -q '\[bot\]@' && grep -qE "$TICKET_ID" <<<"$message"; then
+		elif ! is_bot_commit "$sha" && grep -qE "$TICKET_ID" <<<"$message"; then
 			echo "${sha:0:7}"
 		fi
 	done
@@ -96,26 +147,41 @@ strip_quotes() {
 
 # Drops the "…" or `…` around a test name, so strip_quotes keeps the name itself; '…' is never stripped anyway.
 unquote_test_names() {
-	sed -E 's/(^|[^[:alnum:]_$.])((it|test|describe)(\.[a-z]+)*\()"([^"]*)"/\1\2\5/g; s/(^|[^[:alnum:]_$.])((it|test|describe)(\.[a-z]+)*\()`([^`]*)`/\1\2\5/g'
+	sed -E 's/(^|[^[:alnum:]_$.])((it|test|describe)(\.[a-zA-Z]+(\([^)]*\))?)*\()"([^"]*)"/\1\2\6/g; s/(^|[^[:alnum:]_$.])((it|test|describe)(\.[a-zA-Z]+(\([^)]*\))?)*\()`([^`]*)`/\1\2\6/g'
 }
 
-# Prints "<file>:<line>" for German comments and test names in code (quoted text inside them skipped).
+# Keeps the comment and test-name lines that hold German (quoted text inside them skipped).
+german_lines() {
+	unquote_test_names | strip_quotes | { grep -aE "$GERMAN" || true; }
+}
+
+# Prints "<file>:<line>" for German comments and test names in code.
 german_in_code() {
-	git grep -n -I --untracked -E \
-		-e "^[[:space:]]*(//|/\*|\*|<!--|#)|[^:]//[[:space:]]|/\*[[:space:]]|[[:space:]]#[[:space:]]|^[[:space:]]*(it|test|describe)(\.[a-z]+)*\(" \
-		-- "${SLASH_CODE[@]}" "${HASH_CODE[@]}" |
-		unquote_test_names |
-		strip_quotes |
-		{ grep -E "$GERMAN" || true; } |
-		cut -d: -f1,2
+	{
+		git grep -n -I --untracked -E -e "$COMMENT_OR_TEST_LINE" -- "${SLASH_CODE[@]}" "${HASH_CODE[@]}" || true
+		block_comment_lines_in_files
+	} | german_lines | cut -d: -f1,2 | sort -u
 }
 
-# Prints the short sha of every unpushed commit whose message contains German (quoted text skipped).
-# Bot commits may carry upstream release notes and are skipped.
-german_in_messages() {
+# Prints the short sha of every unpushed commit that adds a German comment or test name.
+german_in_added_lines() {
 	local sha
 	for sha in $(git rev-list --no-merges origin/main..HEAD); do
-		git log -1 --format='%ae' "$sha" | grep -q '\[bot\]@' && continue
+		if {
+			added_lines "$sha" "" "${SLASH_CODE[@]}" "${HASH_CODE[@]}" | { grep -aE "$COMMENT_OR_TEST_LINE" || true; }
+			added_lines "$sha" "" "${SLASH_CODE[@]}" | block_comment_lines -
+		} | german_lines | grep -a . >/dev/null; then
+			echo "${sha:0:7}"
+		fi
+	done
+}
+
+# Prints the short sha of every unpushed commit, merges included, whose message contains German (quoted text
+# skipped). Bot commits may carry upstream release notes and are skipped.
+german_in_messages() {
+	local sha
+	for sha in $(git rev-list origin/main..HEAD); do
+		is_bot_commit "$sha" && continue
 		if git log -1 --format='%s%n%b' "$sha" | strip_quotes | grep -E "$GERMAN" >/dev/null; then
 			echo "${sha:0:7}"
 		fi
@@ -143,6 +209,7 @@ board_references_in_added_lines() {
 		if { # pipefail: no match in the last grep must not hide the earlier ones
 			added_lines "$sha" "" . | LC_ALL=C grep -aiE -e "$NOTE_SLUG" -e "$HUB_SLUG" -e "$COMMENT_ID"
 			added_lines "$sha" "" "${SLASH_CODE[@]}" | LC_ALL=C grep -aE -e "$TICKET_ID_IN_SLASH_CODE"
+			added_lines "$sha" "" "${SLASH_CODE[@]}" | block_comment_lines - | LC_ALL=C grep -aE -e "$TICKET_ID"
 			added_lines "$sha" "" "${HASH_CODE[@]}" | LC_ALL=C grep -aE -e "$TICKET_ID_IN_HASH_CODE"
 			added_lines "$sha" "" '*.md' ':!*CHANGELOG*' | LC_ALL=C grep -aE -e "$TICKET_ID"
 			true
@@ -162,10 +229,10 @@ home_paths_in_added_lines() {
 	done
 }
 
-# Prints the short sha of every unpushed commit whose message contains a local home path.
+# Prints the short sha of every unpushed commit, merges included, whose message contains a local home path.
 home_paths_in_messages() {
 	local sha
-	for sha in $(git rev-list --no-merges origin/main..HEAD); do
+	for sha in $(git rev-list origin/main..HEAD); do
 		if git log -1 --format='%B' "$sha" | grep -E "$HOME_PATH" >/dev/null; then
 			echo "${sha:0:7}"
 		fi
@@ -176,7 +243,7 @@ home_paths_in_messages() {
 foreign_identities() {
 	local sha
 	for sha in $(git rev-list --no-merges origin/main..HEAD); do
-		if git log -1 --format='%ae%n%ce' "$sha" | grep -qvE "$NOREPLY"; then
+		if grep -vE "$NOREPLY" <<<"$(git log -1 --format='%ae%n%ce' "$sha")" >/dev/null; then
 			echo "${sha:0:7}"
 		fi
 	done
@@ -230,14 +297,17 @@ conventions=0
 files_checked=$(git ls-files --cached --others --exclude-standard | wc -l)
 commits_checked=0
 report "Board reference" "$BOARD_HINT" "$(board_references_in_files)" || conventions=1
+report "Board reference" "$BOARD_HINT" "$(board_references_in_file_names)" || conventions=1
 report "German comment or test name" "$LANGUAGE_HINT" "$(german_in_code)" || conventions=1
 report "Local home path" "$HOME_PATH_HINT" "$(home_paths_in_files)" || conventions=1
 if git rev-parse --verify -q origin/main >/dev/null; then
-	commits_checked=$(git rev-list --no-merges --count origin/main..HEAD)
+	commits_checked=$(git rev-list --count origin/main..HEAD)
 	report "Board reference in the message of commit" "$BOARD_HINT" "$(board_references_in_messages)" || conventions=1
 	report "German in the message of commit" "$MESSAGE_LANGUAGE_HINT" "$(german_in_messages)" || conventions=1
 	report "Local home path in the message of commit" "$HOME_PATH_HINT" "$(home_paths_in_messages)" || conventions=1
 	report "Board reference in the content of commit" "$BOARD_HINT" "$(board_references_in_added_lines)" || conventions=1
+	report "Board reference in a file name of commit" "$BOARD_HINT" "$(board_references_in_commit_file_names)" || conventions=1
+	report "German comment or test name in the content of commit" "$LANGUAGE_HINT" "$(german_in_added_lines)" || conventions=1
 	report "Local home path in the content of commit" "$HOME_PATH_HINT" "$(home_paths_in_added_lines)" || conventions=1
 	report "Non-noreply author or committer" "$IDENTITY_HINT" "$(foreign_identities)" || conventions=1
 else

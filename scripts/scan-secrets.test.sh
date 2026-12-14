@@ -201,6 +201,20 @@ commit_as Neutral neutral@users.noreply.github.com "neutral, ProbeMsg in the tex
 check "pattern only in the commit message" 1 "commit message/author/committer"
 
 reset_work
+printf 'ProbeModified\n' >"$work/.privacy-patterns"
+printf 'a\nprobemodified here\n' >>"$work/tracked.txt"
+commit_as Neutral neutral@users.noreply.github.com "feat: touch tracked" -a
+git -C "$work" checkout -q origin/main -- tracked.txt
+commit_as Neutral neutral@users.noreply.github.com "feat: restore tracked" -a
+check "commit content: another case in a modified tracked file, removed by the next commit" 1 \
+	"in commit $(git -C "$work" rev-parse --short=7 HEAD~1), tracked.txt:3"
+
+reset_work
+printf 'ProbeUnstaged\n' >"$work/.privacy-patterns"
+echo "ProbeUnstaged here" >>"$work/tracked.txt" # tracked, deliberately not staged
+check "working tree: a pattern only in an unstaged change of a tracked file" 1 "tracked.txt:2"
+
+reset_work
 printf 'ProbeCase\n' >"$work/.privacy-patterns"
 echo "probecase in lower case" >"$work/case.txt"
 git -C "$work" add case.txt
@@ -342,6 +356,58 @@ check "board: wikilinks and hex colours are no board references" 0
 board_case scripts/count.sh 'echo "${#items[@]} items" # counts them'
 check "board: a shell array length is no ticket id" 0
 
+five_digit_ticket='#''12345'
+
+board_case src/g.ts "// default ink is #333 on #fff, black is #000000"
+check "board: three- and six-digit hex colours in a TS comment are no ticket ids" 0
+
+board_case docs/colours.md 'Text colour: `#333`, background `#000000`.'
+check "board: hex colours in markdown are no ticket ids" 0
+
+board_case src/g.ts "// see $five_digit_ticket"
+check "board: a five-digit ticket id in a TS comment" 1 "Board reference in src/g.ts:1"
+
+board_case docs/entity.md "An entity: &#1234; stays."
+check "board: an HTML entity in markdown is no ticket id" 0
+
+board_case src/url.ts 'const u = "https://example.com/#1234";'
+check "board: a URL fragment after :// is no ticket id" 0
+
+board_case src/a.js "x(); // fixes $ticket"
+check "board: ticket id in a .js comment" 1 "Board reference in src/a.js:1"
+
+board_case src/a.mjs "x(); // fixes $ticket"
+check "board: ticket id in a .mjs comment" 1 "Board reference in src/a.mjs:1"
+
+board_case config/a.yaml "key: 1 # fixes $ticket"
+check "board: ticket id in a .yaml comment" 1 "Board reference in config/a.yaml:1"
+
+# Comment and test forms that span lines or chain calls.
+board_case src/block.ts "$(printf '/*\n  see %s\n*/' "$ticket")"
+check "board: ticket id in a multi-line /* */ comment without leading *" 1 "Board reference in src/block.ts:2"
+
+board_case src/Panel.tsx "$(printf '{/*\n  follow-up of %s\n*/}' "$ticket")"
+check "board: ticket id in a multi-line JSX comment" 1 "Board reference in src/Panel.tsx:2"
+
+board_case src/c.ts "const y = 2; //see $ticket"
+check "board: ticket id in a // comment without a space" 1 "Board reference in src/c.ts:1"
+
+board_case src/each.test.tsx "test.each([1])(\"rejects $ticket\", () => {});"
+check "board: ticket id in a test name after test.each(...)" 1 "Board reference in src/each.test.tsx:1"
+
+# File names: a board reference in a name reaches the history as well.
+board_case "docs/$slug.md" "neutral content"
+check "board: note slug in a file name" 1 "Board reference in file name docs/$slug.md"
+
+reset_work
+printf 'ProbeNoop\n' >"$work/.privacy-patterns"
+echo x >"$work/$slug.md"
+git -C "$work" add "$slug.md"
+commit_as Neutral neutral@users.noreply.github.com "docs: add a note"
+git -C "$work" mv "$slug.md" note.md
+commit_as Neutral neutral@users.noreply.github.com "docs: rename the note"
+check "board: note slug in a file name of an intermediate commit" 1 "Board reference in a file name of commit"
+
 reset_work
 printf 'ProbeNoop\n' >"$work/.privacy-patterns"
 echo x >"$work/s.txt"
@@ -397,6 +463,30 @@ check "language: quoted German product texts are fine" 0
 board_case src/label.test.ts 'it("shows the close label", () => expect(label).toBe("Schließen"));'
 check "language: a quoted German product text next to an English test name is fine" 0
 
+board_case src/a.js "x(); // prüft den Wert"
+check "language: German comment in .js" 1 "German comment or test name in src/a.js:1"
+
+board_case src/a.mjs "x(); // prüft den Wert"
+check "language: German comment in .mjs" 1 "German comment or test name in src/a.mjs:1"
+
+board_case config/a.yaml "key: 1 # prüft den Wert"
+check "language: German comment in .yaml" 1 "German comment or test name in config/a.yaml:1"
+
+board_case src/block.ts "$(printf '/*\n  prüft den Wert\n*/')"
+check "language: German in a multi-line /* */ comment without leading *" 1 "German comment or test name in src/block.ts:2"
+
+board_case src/Panel.tsx "$(printf '{/*\n  wird nur angezeigt, wenn es an ist\n*/}')"
+check "language: German in a multi-line JSX comment" 1 "German comment or test name in src/Panel.tsx:2"
+
+board_case src/y.ts "const n = 1; //prüft den Wert"
+check "language: German // comment without a space" 1 "German comment or test name in src/y.ts:1"
+
+board_case src/each.test.ts 'it.each([1, 2])("wird %s geprüft", (n) => {});'
+check "language: German test name after it.each(...)" 1 "German comment or test name in src/each.test.ts:1"
+
+board_case src/skip.test.tsx 'it.skipIf(ci)("wird übersprungen", () => {});'
+check "language: German test name after it.skipIf(...)" 1 "German comment or test name in src/skip.test.tsx:1"
+
 reset_work
 printf 'ProbeNoop\n' >"$work/.privacy-patterns"
 echo x >"$work/f.txt"
@@ -439,6 +529,52 @@ echo x >"$work/f.txt"
 git -C "$work" add f.txt
 commit_as Neutral neutral@users.noreply.github.com "fix: read the config" -m "Seen in $home_path."
 check "home path: a local home path in a commit message" 1 "Local home path in the message of commit"
+
+# Untracked files are scanned, not only counted.
+untracked_check() {
+	# untracked_check <file> <content> <test name> <expected output>
+	reset_work
+	printf 'ProbeNoop\n' >"$work/.privacy-patterns"
+	mkdir -p "$work/$(dirname "$1")"
+	printf '%s\n' "$2" >"$work/$1"
+	check "$3" 1 "$4"
+	rm "$work/$1" # reset_work keeps untracked files
+}
+
+untracked_check notes.md "See $slug." "untracked: a board reference in a file never added" "Board reference in notes.md:1"
+untracked_check src/u.ts "const u = 1; // prüft den Wert" "untracked: a German comment in a file never added" \
+	"German comment or test name in src/u.ts:1"
+untracked_check docs/u.md "Clone it to $home_path first." "untracked: a home path in a file never added" \
+	"Local home path in docs/u.md:1"
+
+# Merge commit messages are checked too; GitHub's test merge message passes.
+merge_with_message() {
+	reset_work
+	printf 'ProbeNoop\n' >"$work/.privacy-patterns"
+	git -C "$work" switch -q -c probe-merge-message
+	echo x >"$work/mm.txt"
+	git -C "$work" add mm.txt
+	commit_as Neutral neutral@users.noreply.github.com "feat: add mm"
+	git -C "$work" switch -q -
+	git -C "$work" -c user.name=Neutral -c user.email=neutral@users.noreply.github.com \
+		merge -q --no-ff -m "$1" probe-merge-message
+	git -C "$work" branch -q -D probe-merge-message
+}
+
+merge_with_message "Merge feature, siehe $ticket und nicht mehr, aus $home_path"
+check "messages: a ticket id in a merge commit message" 1 "Board reference in the message of commit"
+check "messages: German in a merge commit message" 1 "German in the message of commit"
+check "messages: a home path in a merge commit message" 1 "Local home path in the message of commit"
+
+merge_with_message "Merge $(git -C "$work" rev-parse HEAD) into $(git -C "$work" rev-parse origin/main)"
+check "messages: GitHub's test merge message passes" 0
+
+reset_work
+printf 'ProbeNoop\n' >"$work/.privacy-patterns"
+echo x >"$work/f.txt"
+git -C "$work" add f.txt
+commit_as Neutral neutral@users.noreply.github.com "fix ($ticket) the gate"
+check "board: a ticket id inside the commit subject, not at its end" 1 "Board reference in the message of commit"
 
 # --- history: a reference that one commit adds and the next removes still reaches the history on push ---
 
@@ -535,6 +671,17 @@ check "history: a ticket id in a YAML comment added by one commit and removed by
 
 added_then_removed guide.md "See $ticket for details."
 check "history: a ticket id in markdown added by one commit and removed by the next" 1 "Board reference in the content of commit"
+
+added_then_removed a.ts "const a = 1; // prüft den Wert"
+check "history: a German comment added by one commit and removed by the next" 1 "German comment or test name in the content of commit"
+
+added_then_removed block.ts "$(printf '/*\n  prüft den Wert\n*/')"
+check "history: German in a multi-line comment added by one commit and removed by the next" 1 \
+	"German comment or test name in the content of commit"
+
+added_then_removed block.ts "$(printf '/*\n  see %s\n*/' "$ticket")"
+check "history: a ticket id in a multi-line comment added by one commit and removed by the next" 1 \
+	"Board reference in the content of commit"
 
 reset_work
 printf 'ProbeNoop\n' >"$work/.privacy-patterns"
@@ -655,6 +802,13 @@ echo x >"$work/i.txt"
 git -C "$work" add i.txt
 commit_as GitHub noreply@github.com "feat: edited on github.com"
 check "identity: a commit made on github.com is fine" 0
+
+reset_work
+printf 'ProbeNoop\n' >"$work/.privacy-patterns"
+echo x >"$work/i.txt"
+git -C "$work" add i.txt
+commit_as Neutral neutral@users.noreply.github.com.example.com "feat: add i"
+check "identity: a noreply address with a suffix is not noreply" 1 "Non-noreply author or committer"
 
 # --- gitleaks: the token is generated at runtime, so no secret-like literal is committed ---
 
