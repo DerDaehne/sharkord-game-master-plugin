@@ -408,6 +408,33 @@ git -C "$work" mv "$slug.md" note.md
 commit_as Neutral neutral@users.noreply.github.com "docs: rename the note"
 check "board: note slug in a file name of an intermediate commit" 1 "Board reference in a file name of commit"
 
+umlaut_slug="concept-"'sharkord-übersicht'
+
+# C.UTF-8 as on the CI runner: there [a-z] holds no non-ASCII letter, other UTF-8 locales may sort one in.
+board_case "docs/$umlaut_slug.md" "neutral content"
+LC_ALL=C.UTF-8 check "board: note slug followed by a non-ASCII letter in a file name" 1 \
+	"Board reference in file name docs/$umlaut_slug.md"
+
+reset_work
+printf 'ProbeNoop\n' >"$work/.privacy-patterns"
+echo x >"$work/$umlaut_slug.md"
+git -C "$work" add "$umlaut_slug.md"
+commit_as Neutral neutral@users.noreply.github.com "docs: add a note"
+git -C "$work" mv "$umlaut_slug.md" note.md
+commit_as Neutral neutral@users.noreply.github.com "docs: rename the note"
+LC_ALL=C.UTF-8 check "board: note slug followed by a non-ASCII letter in a file name of an intermediate commit" 1 \
+	"Board reference in a file name of commit"
+
+# Only the text inside a /* */ comment counts, not the code around it or a /* inside a string.
+board_case src/q1.ts '/* tint */ const c = "#1234";'
+check "board: a colour in code after a closed /* */ comment is no ticket id" 0
+
+board_case src/q5.ts "$(printf 'export const glob = "src/*.ts";\nexport const accent = "#1234";')"
+check "board: /* inside a string opens no comment" 0
+
+board_case src/q6.ts "$(printf '/** Accent colour. */\nexport const accent = "#1234";')"
+check "board: code on the line after a one-line /** */ comment is not in it" 0
+
 reset_work
 printf 'ProbeNoop\n' >"$work/.privacy-patterns"
 echo x >"$work/s.txt"
@@ -462,6 +489,19 @@ check "language: quoted German product texts are fine" 0
 
 board_case src/label.test.ts 'it("shows the close label", () => expect(label).toBe("Schließen"));'
 check "language: a quoted German product text next to an English test name is fine" 0
+
+flake_line='  meta.license = lib.licenses.mit; # see LICENSE'
+update_line='  meta = old.meta // { license = lib.licenses.mit; };'
+
+board_case flake.nix "$(printf '{\n%s\n%s\n}' "$flake_line" "$update_line")"
+check "language: Nix code before an English comment and Nix's // update are no German" 0
+
+board_case flake.nix "  x = 1; # prüft den Wert"
+check "language: German comment after Nix code" 1 "German comment or test name in flake.nix:1"
+
+board_case src/t.test.ts "it(\"wird ohne Titel abgewiesen\", () => {}); // see the spec"
+check "language: a German test name is checked even with an English comment after it" 1 \
+	"German comment or test name in src/t.test.ts:1"
 
 board_case src/a.js "x(); // prüft den Wert"
 check "language: German comment in .js" 1 "German comment or test name in src/a.js:1"
@@ -546,6 +586,10 @@ untracked_check src/u.ts "const u = 1; // prüft den Wert" "untracked: a German 
 	"German comment or test name in src/u.ts:1"
 untracked_check docs/u.md "Clone it to $home_path first." "untracked: a home path in a file never added" \
 	"Local home path in docs/u.md:1"
+untracked_check src/ub.ts "$(printf '/*\n  prüft den Wert\n*/')" "untracked: German in a multi-line comment of a file never added" \
+	"German comment or test name in src/ub.ts:2"
+untracked_check "docs/$slug.md" "neutral content" "untracked: note slug in the name of a file never added" \
+	"Board reference in file name docs/$slug.md"
 
 # Merge commit messages are checked too; GitHub's test merge message passes.
 merge_with_message() {
@@ -682,6 +726,12 @@ check "history: German in a multi-line comment added by one commit and removed b
 added_then_removed block.ts "$(printf '/*\n  see %s\n*/' "$ticket")"
 check "history: a ticket id in a multi-line comment added by one commit and removed by the next" 1 \
 	"Board reference in the content of commit"
+
+added_then_removed q5.ts "$(printf 'export const glob = "src/*.ts";\nexport const accent = "#1234";')"
+check "history: /* inside a string of an added line opens no comment" 0
+
+added_then_removed flake.nix "$(printf '{\n%s\n%s\n}' "$flake_line" "$update_line")"
+check "history: Nix code before an English comment in an added line is no German" 0
 
 reset_work
 printf 'ProbeNoop\n' >"$work/.privacy-patterns"

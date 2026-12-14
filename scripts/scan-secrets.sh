@@ -45,7 +45,7 @@ IDENTITY_HINT="Commit with the repository's noreply identity (git config user.em
 
 # Generic board reference patterns. They are public on purpose and always run, also in CI.
 # Wikilinks alone are fine; only real board slug prefixes count.
-NOTE_SLUG='(^|[^a-z0-9-])(arch|adr|concept|guide|retro)-(sharkord|dragonbane)-[a-z0-9]'
+NOTE_SLUG='(^|[^a-z0-9-])(arch|adr|concept|guide|retro)-(sharkord|dragonbane)-[^-[:space:]]'
 # The bracket keeps this line from matching itself.
 HUB_SLUG='(^|[^a-z0-9-])sharkord-gm-[h]ub([^a-z0-9-]|$)'
 COMMENT_ID='(kommentare?|comments?) #?[0-9]{3,}'
@@ -73,19 +73,37 @@ HASH_CODE=('*.sh' '*.yml' '*.yaml' '*.nix')
 
 status=0
 
-# Prints "<file>:<line>:<text>" for every line that opens or lies in a /* */ comment; "-" reads stdin.
+# Prints "<file>:<line>:<text>" with only the text inside /* */ comments, for every line that has some; "-" reads
+# stdin. Outside a comment, quoted strings are skipped, so "src/*.ts" opens none.
 block_comment_lines() {
-	awk 'FNR == 1 { open = 0 }
-	{
+	awk '{
 		rest = $0
-		hit = open
-		while (at = index(rest, open ? "*/" : "/*")) {
-			open = !open
-			if (open) hit = 1
+		text = ""
+		while (rest != "") {
+			if (!open) gsub(/"[^"]*"|\047[^\047]*\047|`[^`]*`/, "", rest)
+			at = index(rest, open ? "*/" : "/*")
+			if (at == 0) at = length(rest) + 1
+			if (open) text = text substr(rest, 1, at - 1) " "
+			if (at <= length(rest)) open = !open
 			rest = substr(rest, at + 2)
 		}
-		if (hit) print FILENAME ":" FNR ":" $0
+		if (text ~ /[^ \t]/) print FILENAME ":" FNR ":" text
 	}' "$@"
+}
+
+# Cuts the code before the comment marker of a "<file>:<line>:<text>" line, so only comment text is checked;
+# a test-name line stays whole. In shell, YAML and Nix files only "#" starts a comment ("//" is Nix's update).
+comment_text() {
+	TEST_CALL="$TEST_CALL" awk '{
+		match($0, /^[^:]*:[0-9]+:/)
+		prefix = substr($0, 1, RLENGTH)
+		content = substr($0, RLENGTH + 1)
+		hash = prefix ~ /\.(sh|ya?ml|nix):[0-9]+:$/
+		if (!hash && content ~ ("^[ \t]*" ENVIRON["TEST_CALL"])) { print; next }
+		marker = hash ? "(^|[ \t])#" : "//|/\\*|<!--"
+		if (match(content, marker)) print prefix substr(content, RSTART)
+		else if (!hash) print
+	}'
 }
 
 # block_comment_lines for the tracked and untracked (not ignored) files with // and /* */ comments.
@@ -109,14 +127,14 @@ board_references_in_files() {
 
 # Prints "file name <file>" for every tracked and untracked (not ignored) file whose name references the board.
 board_references_in_file_names() {
-	git ls-files --cached --others --exclude-standard | { grep -iE -e "$NOTE_SLUG" -e "$HUB_SLUG" || true; } | sed 's/^/file name /'
+	git -c core.quotePath=false ls-files --cached --others --exclude-standard | { grep -iE -e "$NOTE_SLUG" -e "$HUB_SLUG" || true; } | sed 's/^/file name /'
 }
 
 # Prints the short sha of every unpushed commit that adds or changes a file whose name references the board.
 board_references_in_commit_file_names() {
 	local sha
 	for sha in $(git rev-list --no-merges origin/main..HEAD); do
-		if git diff-tree --no-commit-id --name-only -r --diff-filter=d "$sha" | grep -iE -e "$NOTE_SLUG" -e "$HUB_SLUG" >/dev/null; then
+		if git -c core.quotePath=false diff-tree --no-commit-id --name-only -r --diff-filter=d "$sha" | grep -iE -e "$NOTE_SLUG" -e "$HUB_SLUG" >/dev/null; then
 			echo "${sha:0:7}"
 		fi
 	done
@@ -150,9 +168,10 @@ unquote_test_names() {
 	sed -E 's/(^|[^[:alnum:]_$.])((it|test|describe)(\.[a-zA-Z]+(\([^)]*\))?)*\()"([^"]*)"/\1\2\6/g; s/(^|[^[:alnum:]_$.])((it|test|describe)(\.[a-zA-Z]+(\([^)]*\))?)*\()`([^`]*)`/\1\2\6/g'
 }
 
-# Keeps the comment and test-name lines that hold German (quoted text inside them skipped).
+# Keeps the "<file>:<line>:<text>" comment and test-name lines whose comment or test name holds German (quoted text
+# skipped).
 german_lines() {
-	unquote_test_names | strip_quotes | { grep -aE "$GERMAN" || true; }
+	unquote_test_names | strip_quotes | comment_text | { grep -aE "$GERMAN" || true; }
 }
 
 # Prints "<file>:<line>" for German comments and test names in code.
@@ -167,8 +186,9 @@ german_in_code() {
 german_in_added_lines() {
 	local sha
 	for sha in $(git rev-list --no-merges origin/main..HEAD); do
-		if {
-			added_lines "$sha" "" "${SLASH_CODE[@]}" "${HASH_CODE[@]}" | { grep -aE "$COMMENT_OR_TEST_LINE" || true; }
+		if { # the prefix names the file kind for comment_text
+			added_lines "$sha" "" "${SLASH_CODE[@]}" | { grep -aE "$COMMENT_OR_TEST_LINE" || true; } | sed 's/^/added.ts:0:/'
+			added_lines "$sha" "" "${HASH_CODE[@]}" | { grep -aE "$COMMENT_OR_TEST_LINE" || true; } | sed 's/^/added.sh:0:/'
 			added_lines "$sha" "" "${SLASH_CODE[@]}" | block_comment_lines -
 		} | german_lines | grep -a . >/dev/null; then
 			echo "${sha:0:7}"
