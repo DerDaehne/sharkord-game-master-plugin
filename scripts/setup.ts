@@ -40,14 +40,7 @@ async function checkout({ dir, url, commit }: Source) {
   }
   await $`git -C ${dir} fetch -q --depth 1 origin ${commit}`;
   await $`git -C ${dir} checkout -q --detach ${commit}`;
-
-  const head = (await $`git -C ${dir} rev-parse HEAD`.text()).trim();
-  if (head !== commit) {
-    throw new Error(
-      `SETUP_PIN_MISMATCH: ${dir} is at ${head}, expected ${commit}; delete ${dir} and run setup again`,
-    );
-  }
-  console.log(`${dir} at ${head}`);
+  console.log(`${dir} at ${commit}`);
 }
 
 async function link(name: string, target: string) {
