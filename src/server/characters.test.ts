@@ -12,6 +12,8 @@ const OWNER = 1;
 const ALICE = 7;
 const BOB = 8;
 const GM = 9;
+// Ids that start with the game master's digits, to catch a prefix without its separator.
+const NEIGHBOUR = 99;
 const BIG_ID = 9_999_999_999;
 const VOICE = 20;
 const USERS = [
@@ -19,6 +21,7 @@ const USERS = [
   { id: ALICE, roleIds: [PLAYER_ROLE] },
   { id: BOB, roleIds: [PLAYER_ROLE] },
   { id: GM, roleIds: [PLAYER_ROLE, GM_ROLE] },
+  { id: NEIGHBOUR, roleIds: [PLAYER_ROLE] },
   { id: BIG_ID, roleIds: [PLAYER_ROLE] },
 ];
 const MISSING_ID = `${ALICE}:00000000-0000-4000-8000-000000000000`;
@@ -352,4 +355,100 @@ test("a failed push is logged and the saved change stays", async () => {
   expect(updated.name).toBe("Renamed");
   expect(storedCharacter(alices.id)?.name).toBe("Renamed");
   expect(errors).toEqual(["Push failed, the change is saved: push refused"]);
+});
+
+test("a user's own list and character limit ignore users whose ids start with the same digits", async () => {
+  const { create, listMine } = await setup();
+  for (let index = 0; index < 10; index++) await create(NEIGHBOUR, `Neighbour ${index}`);
+  await create(BIG_ID, "Big");
+  expect(await listMine(GM)).toEqual([]);
+
+  const own = await create(GM, "Own");
+
+  expect((await listMine(GM)).map((character) => character.id)).toEqual([own.id]);
+});
+
+test("only a change to the active character reaches the voice channel", async () => {
+  const { call, create, pushes } = await setup();
+  const active = await create(ALICE, "Ylva");
+  const inactive = await create(ALICE, "Second");
+  const voicePushes = () => pushes.filter((push) => push.to === "voice");
+  pushes.length = 0;
+
+  await call("char.update", ALICE, { characterId: inactive.id, patch: { name: "Renamed" } });
+  expect(voicePushes()).toEqual([]);
+  await call("char.update", ALICE, { characterId: active.id, patch: { name: "Ylva Grünwald" } });
+
+  expect(voicePushes()).toMatchObject([{ channelId: VOICE, data: { type: "voiceState", state: { characterId: active.id } } }]);
+});
+
+test("an update racing a delete of the same character does not bring it back", async () => {
+  const { call, create, stored } = await setup({ slowStorage: true });
+  const alices = await create(ALICE, "Ylva");
+
+  const [deleted, updated] = await Promise.allSettled([
+    call("char.delete", ALICE, { characterId: alices.id }),
+    call("char.update", GM, { characterId: alices.id, patch: { notes: "too late" } }),
+  ]);
+
+  expect(deleted.status).toBe("fulfilled");
+  expect(updated.status === "rejected" && (updated.reason as Error).message).toStartWith(NOT_FOUND);
+  expect(stored.has(`char:${alices.id}`)).toBe(false);
+});
+
+test("choosing a character while it is being deleted keeps the previous active character", async () => {
+  const { call, create, stored } = await setup({ slowStorage: true });
+  const first = await create(ALICE, "Ylva");
+  const second = await create(ALICE, "Second");
+
+  const [deleted, chosen] = await Promise.allSettled([
+    call("char.delete", ALICE, { characterId: second.id }),
+    call("char.setActive", ALICE, { characterId: second.id }),
+  ]);
+
+  expect(deleted.status).toBe("fulfilled");
+  expect(chosen.status === "rejected" && (chosen.reason as Error).message).toStartWith(NOT_FOUND);
+  expect(stored.get(`active:${ALICE}`)).toBe(JSON.stringify(first.id));
+});
+
+test("a user without an active character joining voice pushes nothing", async () => {
+  const { events, pushes, errors } = await setup();
+
+  await events.get("user:joined_voice")!({ userId: BOB, channelId: 30 });
+
+  expect(pushes).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("deleting an own id without a stored character is rejected as not found and pushes nothing", async () => {
+  const { call, pushes } = await setup();
+
+  expect(await rejection(call("char.delete", ALICE, { characterId: MISSING_ID }))).toStartWith(NOT_FOUND);
+  expect(pushes).toEqual([]);
+});
+
+test("malformed character ids are rejected as not found before they reach storage", async () => {
+  const { call } = await setup();
+  const tooLong = `${ALICE}:${"a".repeat(300)}`;
+
+  for (const characterId of ["abc", `${ALICE}:x`, "", tooLong, [MISSING_ID]]) {
+    expect(await rejection(call("char.get", ALICE, { characterId }))).toStartWith(NOT_FOUND);
+    expect(await rejection(call("char.update", ALICE, { characterId, patch: {} }))).toStartWith(NOT_FOUND);
+    expect(await rejection(call("char.delete", ALICE, { characterId }))).toStartWith(NOT_FOUND);
+    expect(await rejection(call("char.setActive", ALICE, { characterId }))).toStartWith(NOT_FOUND);
+  }
+});
+
+test("an active pointer that names another user's character or no id counts as no active character", async () => {
+  const { call, create, stored } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  await call("char.setActive", ALICE, { characterId: null });
+  stored.set(`active:${BOB}`, JSON.stringify(alices.id));
+  stored.set(`active:${OWNER}`, JSON.stringify(42));
+
+  const party = (await call("char.listParty", GM, { voiceOnly: false })) as CharacterView[];
+  const states = await call("char.voiceState", ALICE, { channelId: VOICE }, { currentVoiceChannelId: VOICE });
+
+  expect(party.map(({ id, active }) => ({ id, active }))).toEqual([{ id: alices.id, active: false }]);
+  expect(states).toEqual([]);
 });
