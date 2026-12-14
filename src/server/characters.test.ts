@@ -1,0 +1,355 @@
+import { expect, test } from "bun:test";
+import type { TInvokerContext } from "@sharkord/plugin-sdk";
+import { ERROR_PREFIX, OWNER_ROLE_ID, type Character, type CharacterView, type VoiceStateEntry } from "../contract";
+import { applyPatch, newCharacter } from "./character-schema";
+import { registerCharacters } from "./characters";
+import { fakeContext, type FakeOptions } from "./fake-context";
+import { createWriteQueue } from "./write-queue";
+
+const GM_ROLE = 5;
+const PLAYER_ROLE = 2;
+const OWNER = 1;
+const ALICE = 7;
+const BOB = 8;
+const GM = 9;
+const BIG_ID = 9_999_999_999;
+const VOICE = 20;
+const USERS = [
+  { id: OWNER, roleIds: [OWNER_ROLE_ID] },
+  { id: ALICE, roleIds: [PLAYER_ROLE] },
+  { id: BOB, roleIds: [PLAYER_ROLE] },
+  { id: GM, roleIds: [PLAYER_ROLE, GM_ROLE] },
+  { id: BIG_ID, roleIds: [PLAYER_ROLE] },
+];
+const MISSING_ID = `${ALICE}:00000000-0000-4000-8000-000000000000`;
+const NOT_FOUND = `${ERROR_PREFIX.notFound}: `;
+const ACCESS = `${ERROR_PREFIX.access}: `;
+
+async function setup(options: Partial<FakeOptions> = {}) {
+  const fake = fakeContext({ users: USERS, gmRole: GM_ROLE, voice: new Map([[VOICE, [ALICE, BOB]]]), ...options });
+  await registerCharacters(fake.ctx, createWriteQueue());
+  const call = (name: string, userId: number, payload?: unknown, invoker: Partial<TInvokerContext> = {}) =>
+    fake.actions.get(name)!({ userId, source: "api", locale: "en", ...invoker }, payload);
+  const create = async (userId: number, name: string) => (await call("char.create", userId, { name })) as CharacterView;
+  const listMine = async (userId: number) => (await call("char.listMine", userId)) as CharacterView[];
+  const storedCharacter = (id: string) => JSON.parse(fake.stored.get(`char:${id}`) ?? "null") as Character | null;
+  return { ...fake, call, create, listMine, storedCharacter };
+}
+
+async function rejection(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("expected a rejection");
+}
+
+test("a player can neither read, change nor delete another player's character, and learns nothing about it", async () => {
+  const { call, create, storedCharacter, listMine } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  const before = storedCharacter(alices.id);
+  const missing = await rejection(call("char.get", BOB, { characterId: MISSING_ID }));
+  expect(missing.startsWith(NOT_FOUND)).toBe(true);
+
+  expect(await rejection(call("char.get", BOB, { characterId: alices.id }))).toBe(missing);
+  expect(await rejection(call("char.update", BOB, { characterId: alices.id, patch: { name: "Mine" } }))).toBe(missing);
+  expect(await rejection(call("char.delete", BOB, { characterId: alices.id }))).toBe(missing);
+  expect(storedCharacter(alices.id)).toEqual(before);
+  expect(await listMine(BOB)).toEqual([]);
+});
+
+test("a holder of the gmRole reads and changes every character", async () => {
+  const { call, create, storedCharacter } = await setup();
+  const alices = await create(ALICE, "Ylva");
+
+  const read = (await call("char.get", GM, { characterId: alices.id })) as CharacterView;
+  await call("char.update", GM, { characterId: alices.id, patch: { hp: { current: 4 } } });
+  const party = (await call("char.listParty", GM, { voiceOnly: false })) as CharacterView[];
+
+  expect(read.name).toBe("Ylva");
+  expect(storedCharacter(alices.id)?.hp).toEqual({ current: 4, max: 10 });
+  expect(party.map((character) => character.id)).toEqual([alices.id]);
+});
+
+test("with gmRole unset (0) only the server owner is game master", async () => {
+  const { call, create, settings } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  settings.gmRole = 0;
+
+  expect(await rejection(call("char.get", GM, { characterId: alices.id }))).toStartWith(NOT_FOUND);
+  expect(await rejection(call("char.listParty", GM, { voiceOnly: false }))).toStartWith(ACCESS);
+  expect(((await call("char.get", OWNER, { characterId: alices.id })) as CharacterView).name).toBe("Ylva");
+  expect(await call("char.listParty", OWNER, { voiceOnly: false })).toHaveLength(1);
+});
+
+test("an invalid update is rejected, the stored character stays unchanged and nothing is pushed", async () => {
+  const { call, create, storedCharacter, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  const before = storedCharacter(alices.id);
+  pushes.length = 0;
+
+  const message = await rejection(call("char.update", ALICE, { characterId: alices.id, patch: { hp: { max: 0 } } }));
+
+  expect(message).toStartWith("hp.max: ");
+  expect(storedCharacter(alices.id)).toEqual(before);
+  expect(pushes).toEqual([]);
+});
+
+test("an invalid create stores nothing", async () => {
+  const { call, stored } = await setup();
+
+  expect(await rejection(call("char.create", ALICE, { name: "" }))).toStartWith("name: ");
+  expect(await rejection(call("char.create", ALICE, null))).toStartWith("patch: ");
+  expect(stored.size).toBe(0);
+});
+
+test("rejections without a field start with characterId, access or characters", async () => {
+  const { call, create } = await setup();
+  for (let index = 0; index < 10; index++) await create(ALICE, `Hero ${index}`);
+
+  expect(await rejection(call("char.get", ALICE, { characterId: "not-an-id" }))).toStartWith(NOT_FOUND);
+  expect(await rejection(call("char.get", ALICE, { characterId: MISSING_ID }))).toStartWith(NOT_FOUND);
+  expect(await rejection(call("char.listParty", ALICE, { voiceOnly: false }))).toStartWith(ACCESS);
+  expect(await rejection(call("char.listMine", 404))).toStartWith(ACCESS);
+  expect(await rejection(call("char.voiceState", ALICE, { channelId: 21 }, { currentVoiceChannelId: VOICE }))).toStartWith(ACCESS);
+  expect(await rejection(call("char.create", ALICE, { name: "Eleventh" }))).toStartWith(`${ERROR_PREFIX.limit}: `);
+});
+
+test("malformed action payloads are rejected with the payload field's name", async () => {
+  const { call, create } = await setup();
+  const alices = await create(ALICE, "Ylva");
+
+  expect(await rejection(call("char.listParty", GM, { voiceOnly: "yes" }))).toStartWith("voiceOnly: ");
+  expect(await rejection(call("char.voiceState", ALICE, { channelId: "20" }, { currentVoiceChannelId: VOICE }))).toStartWith("channelId: ");
+  expect(await rejection(call("char.update", ALICE, { characterId: alices.id }))).toStartWith("patch: ");
+});
+
+test("voiceState returns only the public values of the active characters of users in the caller's channel", async () => {
+  const { call, create, voice } = await setup();
+  voice.set(VOICE, [ALICE, BOB, OWNER]);
+  const alices = await create(ALICE, "Ylva");
+  await call("char.update", ALICE, { characterId: alices.id, patch: { conditions: { dazed: true }, notes: "secret" } });
+  const bobs = await create(BOB, "Brann");
+  await create(GM, "Not at the table");
+
+  const states = (await call("char.voiceState", ALICE, { channelId: VOICE }, { currentVoiceChannelId: VOICE })) as VoiceStateEntry[];
+
+  expect(states).toEqual([
+    { userId: ALICE, state: { characterId: alices.id, name: "Ylva", hp: { current: 10, max: 10 }, wp: { current: 10, max: 10 }, conditions: ["dazed"] } },
+    { userId: BOB, state: { characterId: bobs.id, name: "Brann", hp: { current: 10, max: 10 }, wp: { current: 10, max: 10 }, conditions: [] } },
+  ]);
+});
+
+test("voiceState for a channel the caller is not connected to is rejected", async () => {
+  const { call } = await setup();
+
+  expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }))).toStartWith(ACCESS);
+  expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }, { currentVoiceChannelId: 21 }))).toStartWith(ACCESS);
+});
+
+test("without a voice runtime voiceState and listParty with voiceOnly return an empty list", async () => {
+  const { call, create } = await setup({ voice: new Map() });
+  await create(ALICE, "Ylva");
+  const inVoice = { currentVoiceChannelId: VOICE };
+
+  expect(await call("char.voiceState", ALICE, { channelId: VOICE }, inVoice)).toEqual([]);
+  expect(await call("char.listParty", GM, { voiceOnly: true }, inVoice)).toEqual([]);
+});
+
+test("listParty with voiceOnly lists the active character of each user in the game master's voice channel", async () => {
+  const { call, create, voice } = await setup();
+  voice.set(VOICE, [ALICE, BOB, GM]);
+  const alices = await create(ALICE, "Ylva");
+  await create(ALICE, "Second");
+  const bobs = await create(BOB, "Brann");
+  await create(OWNER, "Not at the table");
+
+  const party = (await call("char.listParty", GM, { voiceOnly: true }, { currentVoiceChannelId: VOICE })) as CharacterView[];
+
+  expect(party.map(({ id, active }) => ({ id, active }))).toEqual([
+    { id: alices.id, active: true },
+    { id: bobs.id, active: true },
+  ]);
+});
+
+test("setActive accepts only the caller's own characters, a game master's call included", async () => {
+  const { call, create, stored } = await setup();
+  const alices = await create(ALICE, "Ylva");
+
+  expect(await rejection(call("char.setActive", BOB, { characterId: alices.id }))).toStartWith(NOT_FOUND);
+  expect(await rejection(call("char.setActive", GM, { characterId: alices.id }))).toStartWith(NOT_FOUND);
+  expect(stored.has(`active:${BOB}`)).toBe(false);
+  expect(stored.has(`active:${GM}`)).toBe(false);
+});
+
+test("the first character becomes active and listMine marks exactly one character active", async () => {
+  const { call, create, listMine } = await setup();
+  const first = await create(ALICE, "Ylva");
+  const second = await create(ALICE, "Second");
+  const activeIds = async () => (await listMine(ALICE)).filter((c) => c.active).map((c) => c.id);
+
+  expect(first.active).toBe(true);
+  expect(second.active).toBe(false);
+  expect(await activeIds()).toEqual([first.id]);
+  await call("char.setActive", ALICE, { characterId: second.id });
+  expect(await activeIds()).toEqual([second.id]);
+  await call("char.setActive", ALICE, { characterId: null });
+  expect(await activeIds()).toEqual([]);
+});
+
+test("a game master deleting the active character clears the owner's pointer and activates no other", async () => {
+  const { call, create, listMine, stored } = await setup();
+  const gms = await create(GM, "Game master's own");
+  const active = await create(ALICE, "Ylva");
+  const other = await create(ALICE, "Second");
+
+  await call("char.delete", GM, { characterId: active.id });
+
+  expect(stored.has(`active:${ALICE}`)).toBe(false);
+  expect(await listMine(ALICE)).toEqual([{ ...other, active: false }]);
+  expect(stored.get(`active:${GM}`)).toBe(JSON.stringify(gms.id));
+});
+
+test("two concurrent updates of different fields of one character both persist", async () => {
+  const { call, create, storedCharacter } = await setup({ slowStorage: true });
+  const alices = await create(ALICE, "Ylva");
+
+  await Promise.all([
+    call("char.update", ALICE, { characterId: alices.id, patch: { notes: "from Alice" } }),
+    call("char.update", GM, { characterId: alices.id, patch: { kin: "Human" } }),
+    call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 3 } } }),
+    call("char.update", GM, { characterId: alices.id, patch: { wp: { current: 2 } } }),
+  ]);
+
+  const saved = storedCharacter(alices.id)!;
+  expect([saved.notes, saved.kin, saved.hp.current, saved.wp.current]).toEqual(["from Alice", "Human", 3, 2]);
+});
+
+test("listParty returns every character beyond one storage page", async () => {
+  const { call, stored } = await setup();
+  const count = 1005;
+  for (let index = 0; index < count; index++) {
+    const owner = 100 + Math.floor(index / 10);
+    const id = `${owner}:${crypto.randomUUID()}`;
+    stored.set(`char:${id}`, JSON.stringify({ ...newCharacter(id, owner), name: `Hero ${index}` }));
+    if (index % 10 === 0) stored.set(`active:${owner}`, JSON.stringify(id));
+  }
+
+  const party = (await call("char.listParty", GM, { voiceOnly: false })) as CharacterView[];
+
+  expect(party).toHaveLength(count);
+  expect(new Set(party.map((character) => character.id)).size).toBe(count);
+  expect(party.filter((character) => character.active)).toHaveLength(Math.ceil(count / 10));
+});
+
+function worstCaseCharacter(id: string, owner: number): Character {
+  const text = (length: number) => "€".repeat(length);
+  return applyPatch(newCharacter(id, owner), {
+    name: text(60),
+    kin: text(40),
+    profession: text(40),
+    age: text(20),
+    weakness: text(200),
+    memento: text(200),
+    notes: text(4000),
+    attributes: { STR: 18, CON: 18, AGL: 18, INT: 18, WIL: 18, CHA: 18 },
+    hp: { current: 30, max: 30 },
+    wp: { current: 30, max: 30 },
+    movement: 30,
+    skills: Array.from({ length: 60 }, () => ({ name: text(40), attribute: "STR", value: 20, trained: false, advancement: false })),
+    weapons: Array.from({ length: 10 }, () => ({ name: text(40), grip: "2h", range: text(20), damage: text(20), durability: 99, features: text(200) })),
+    armor: { name: text(40), rating: 20 },
+    helmet: { name: text(40), rating: 20 },
+    gear: Array.from({ length: 50 }, () => ({ name: text(60), quantity: 999 })),
+    coins: { gold: 99_999, silver: 99_999, copper: 99_999 },
+  });
+}
+
+test("a push of a fully filled character stays below 64 KB", async () => {
+  const { call, create, pushes } = await setup();
+  const big = await create(BIG_ID, "Big");
+  await call("char.setActive", BIG_ID, { characterId: null });
+  const { schemaVersion: _, id: __, ownerUserId: ___, ...patch } = worstCaseCharacter(big.id, BIG_ID);
+  pushes.length = 0;
+
+  await call("char.update", BIG_ID, { characterId: big.id, patch });
+
+  const [push] = pushes;
+  expect(push?.data.type).toBe("character");
+  // The data model's worst case: 45 934 bytes, limit 65 536.
+  expect(Buffer.byteLength(JSON.stringify(push!.data))).toBe(45_934);
+});
+
+test("an update pushes the full record only to the owner and the game masters, the voice channel gets public values", async () => {
+  const { call, create, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+
+  await call("char.update", GM, { characterId: alices.id, patch: { notes: "secret", conditions: { scared: true } } });
+
+  expect(pushes).toHaveLength(2);
+  const [toUsers, toVoice] = pushes;
+  expect(toUsers).toMatchObject({ to: "users", data: { type: "character", active: true, character: { notes: "secret" } } });
+  expect(toUsers!.to === "users" && [...toUsers!.userIds].sort()).toEqual([OWNER, ALICE, GM]);
+  expect(toVoice).toEqual({
+    to: "voice",
+    channelId: VOICE,
+    data: {
+      type: "voiceState",
+      userId: ALICE,
+      state: { characterId: alices.id, name: "Ylva", hp: { current: 10, max: 10 }, wp: { current: 10, max: 10 }, conditions: ["scared"] },
+    },
+  });
+});
+
+test("deleting the active character pushes the deletion, a cleared pointer and an empty voice state", async () => {
+  const { call, create, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+
+  await call("char.delete", ALICE, { characterId: alices.id });
+
+  expect(pushes.map(({ to, data }) => ({ to, data }))).toEqual([
+    { to: "users", data: { type: "characterDeleted", characterId: alices.id } },
+    { to: "users", data: { type: "activeCharacter", userId: ALICE, characterId: null } },
+    { to: "voice", data: { type: "voiceState", userId: ALICE, state: null } },
+  ]);
+});
+
+test("setActive pushes the pointer to the owner and the game masters and the public state to the voice channel", async () => {
+  const { call, create, pushes } = await setup();
+  await create(ALICE, "Ylva");
+  const second = await create(ALICE, "Second");
+  pushes.length = 0;
+
+  await call("char.setActive", ALICE, { characterId: second.id });
+
+  const [pointer, state] = pushes;
+  expect(pointer).toEqual({ to: "users", userIds: [ALICE, OWNER, GM], data: { type: "activeCharacter", userId: ALICE, characterId: second.id } });
+  expect(state).toMatchObject({ to: "voice", channelId: VOICE, data: { type: "voiceState", userId: ALICE, state: { characterId: second.id } } });
+});
+
+test("joining a voice channel pushes the joiner's public state to that channel", async () => {
+  const { create, events, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+
+  await events.get("user:joined_voice")!({ userId: ALICE, channelId: 30 });
+
+  expect(pushes).toMatchObject([{ to: "voice", channelId: 30, data: { type: "voiceState", userId: ALICE, state: { characterId: alices.id } } }]);
+});
+
+test("a failed push is logged and the saved change stays", async () => {
+  const { ctx, call, create, errors, storedCharacter } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  ctx.push.toUsers = () => {
+    throw new Error("push refused");
+  };
+
+  const updated = (await call("char.update", ALICE, { characterId: alices.id, patch: { name: "Renamed" } })) as CharacterView;
+
+  expect(updated.name).toBe("Renamed");
+  expect(storedCharacter(alices.id)?.name).toBe("Renamed");
+  expect(errors).toEqual(["Push failed, the change is saved: push refused"]);
+});

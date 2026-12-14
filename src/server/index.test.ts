@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import type { PluginContext, TInvokerContext } from "@sharkord/plugin-sdk";
 import type { GameMasterContract } from "../contract";
-import { onLoad } from "./index";
+import { fakeContext } from "./fake-context";
+import { onLoad, onUnload } from "./index";
 
 type ActionHandler = (invoker: TInvokerContext, payload: unknown) => Promise<unknown>;
 
-function fakeContext() {
+function fakeLoadContext() {
   const actions = new Map<string, ActionHandler>();
   const ui = { enabled: false };
   const ctx = {
@@ -13,6 +14,8 @@ function fakeContext() {
       register: (action: { name: string; executes: ActionHandler }) => actions.set(action.name, action.executes),
     },
     commands: { register: () => {} },
+    settings: { register: async () => ({ get: () => 0 }) },
+    events: { on: () => () => {} },
     ui: {
       enable: () => {
         ui.enabled = true;
@@ -28,7 +31,7 @@ function fakeContext() {
 const invoker: TInvokerContext = { userId: 7, source: "api", locale: "en" };
 
 test("ping action answers pong", async () => {
-  const { ctx, actions } = fakeContext();
+  const { ctx, actions } = fakeLoadContext();
   expect(actions.has("ping")).toBe(false);
 
   await onLoad(ctx);
@@ -39,10 +42,24 @@ test("ping action answers pong", async () => {
 });
 
 test("onLoad enables the plugin UI so its pages render", async () => {
-  const { ctx, ui } = fakeContext();
+  const { ctx, ui } = fakeLoadContext();
   expect(ui.enabled).toBe(false);
 
   await onLoad(ctx);
 
   expect(ui.enabled).toBe(true);
+});
+
+test("onUnload waits for character writes that are still running", async () => {
+  const fake = fakeContext({ users: [{ id: 7, roleIds: [2] }], gmRole: 0, slowStorage: true });
+  await onLoad(fake.ctx);
+  const create = fake.actions.get("char.create")!(invoker, { name: "Ylva" });
+  // Lets the action reach the write queue; its storage calls are still pending.
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(fake.stored.size).toBe(0);
+
+  await onUnload();
+
+  expect(fake.stored.size).toBe(2);
+  await create;
 });
