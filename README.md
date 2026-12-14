@@ -37,25 +37,31 @@ A plugin only loads on a server with the same SDK version, so the dev server
 runs from the same Sharkord checkout. Bump both pins in `scripts/setup.ts`
 together.
 
-```bash
-nix develop               # Bun and git; or bring your own Bun
-bun run setup             # pinned checkouts, links, and a .env pointing at the dev server
-bun run install-plugin    # builds dist/game-master/ and copies it into the dev server
-```
-
-Then start Sharkord's dev server and client in two terminals:
+Each command runs from the repository root in any terminal; `nix develop -c`
+provides Bun and git (with your own Bun, leave the prefix out):
 
 ```bash
-cd .repos/sharkord/apps/server && bun dev   # port 4991
-cd .repos/sharkord/apps/client && bun dev   # http://localhost:5173
+nix develop -c bun run setup            # pinned checkouts, links, and a .env pointing at the dev server
+nix develop -c bun run install-plugin   # builds dist/game-master/ and copies it into the dev server
+nix develop -c bun run dev              # dev server on port 4991, client on http://localhost:5173
 ```
 
-In the client, open Server Settings, turn on Plugins under General and save,
-then enable Game Master under Plugins. A Dragonbane page appears in the
-sidebar and shows the server's answer to the `ping` action. Load errors show up
-under Server Settings, Plugins, Logs, and in the server output.
+`bun run dev` keeps running; one Ctrl-C stops the server and the client.
 
-After every `bun run install-plugin`, restart the server to load the new build.
+Then, in the client at http://localhost:5173:
+
+1. Enter any identity and password on the login page; this creates your
+   account.
+2. Run `useToken("dev")` in the browser console. On a dev server this token
+   makes you the server owner.
+3. Open Server Settings, turn on Plugins under General and save, then enable
+   Game Master under Plugins.
+
+A Dragonbane page appears in the sidebar and shows the server's answer to the
+`ping` action. Load errors show up under Server Settings, Plugins, Logs, and in
+the server output.
+
+After every `bun run install-plugin`, restart `bun run dev` to load the new build.
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
 type-checks, `bun test` runs the tests.
@@ -63,10 +69,10 @@ type-checks, `bun test` runs the tests.
 ### Mock data
 
 For a server with users, channels and messages (every mock user logs in with
-the password printed by the script), stop the dev server and run:
+the password printed by the script), stop `bun run dev` and run:
 
 ```bash
-cd .repos/sharkord/apps/server && bun run seed:mock
+nix develop -c bun --cwd .repos/sharkord/apps/server run seed:mock
 ```
 
 It wipes `apps/server/data`, plugins included: run `bun run install-plugin`
