@@ -72,7 +72,7 @@ For a server with users, channels and messages (every mock user logs in with
 the password printed by the script), stop `bun run dev` and run:
 
 ```bash
-nix develop -c bun --cwd .repos/sharkord/apps/server run seed:mock
+nix develop -c bun run --cwd .repos/sharkord/apps/server seed:mock
 ```
 
 It wipes `apps/server/data`, plugins included: run `bun run install-plugin`
