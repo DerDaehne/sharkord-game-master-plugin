@@ -77,6 +77,7 @@ const voiceFilter = () =>
     .find((label) => label.textContent === "Only my voice channel")!
     .querySelector("input")!;
 const click = (target: HTMLElement) => act(async () => target.click());
+const sheetText = () => container.querySelector("[data-sheet]")?.textContent ?? "";
 const wait = (ms: number) => act(async () => Bun.sleep(ms));
 
 function typeInto(input: HTMLInputElement, value: string) {
@@ -259,4 +260,27 @@ test("a rejected save in the sheet shows the message at its field", async () => 
   const max = field("HP max");
   expect(max.getAttribute("aria-invalid")).toBe("true");
   expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("must be a whole number from 1 to 30");
+});
+
+test("a successful save in the sheet leaves nothing unsaved", async () => {
+  sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
+  await mount([brann]);
+  await click(button("Brann"));
+  typeInto(field("HP current"), "4");
+  expect(sheetText()).toContain("Unsaved changes");
+  await click(button("Save"));
+  expect(sheetText()).not.toContain("Unsaved changes");
+  expect(button("Save").disabled).toBe(true);
+});
+
+test("Discard changes after a rejected save clears the field's error and restores its value", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: must be a whole number from 1 to 30"));
+  await mount([brann]);
+  await click(button("Brann"));
+  typeInto(field("HP max"), "99");
+  await click(button("Save"));
+  expect(field("HP max").getAttribute("aria-invalid")).toBe("true");
+  await click(button("Discard changes"));
+  expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
+  expect(field("HP max").value).toBe("14");
 });

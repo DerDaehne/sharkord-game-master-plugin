@@ -4,10 +4,8 @@ import { Button } from "@sharkord/ui/src/components/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { useId, useState, type CSSProperties } from "react";
 import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type Pool } from "../contract";
-import { withPatch } from "./character-list";
-import { ACTIVE_MARK, useActionErrors } from "./dragonbane-page";
+import { ACTIVE_MARK, PatchEditor } from "./dragonbane-page";
 import { partyActions, useParty, type PartyState } from "./party-store";
-import { CharacterSheet } from "./sheet/blocks";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const pageStyle: CSSProperties = {
@@ -173,41 +171,15 @@ function Deleted() {
   );
 }
 
-// Edits collect in a patch over the live character, as on the Dragonbane
-// page, so a player's change to another field shows at once.
 function PartyEditor({ character, player }: { character: CharacterView; player: string }) {
-  const [pending, setPending] = useState<CharacterPatch>({});
-  const draft = withPatch(character, pending);
-  const { run, reset, busy, errors, formError } = useActionErrors(draft);
-  const unsaved = Object.keys(pending).length > 0;
-  const save = async () => {
-    if (await run(() => partyActions.update(character.id, pending))) setPending({});
-  };
-  const discard = () => {
-    setPending({});
-    reset();
-  };
+  const save = (patch: CharacterPatch) => partyActions.update(character.id, patch);
   return (
     <>
       <SheetHeader style={{ padding: 0 }}>
         <SheetTitle>{character.name}</SheetTitle>
         <SheetDescription>Played by {player}</SheetDescription>
       </SheetHeader>
-      <div style={toolbarStyle}>
-        <Button disabled={!unsaved || busy} onClick={save}>
-          Save
-        </Button>
-        <Button variant="outline" disabled={!unsaved || busy} onClick={discard}>
-          Discard changes
-        </Button>
-        {unsaved && <span>Unsaved changes</span>}
-      </div>
-      {formError && (
-        <p role="alert" style={errorStyle}>
-          {formError}
-        </p>
-      )}
-      <CharacterSheet character={draft} errors={errors} onChange={(patch) => setPending((current) => withPatch(current, patch))} />
+      <PatchEditor character={character} save={save} />
     </>
   );
 }

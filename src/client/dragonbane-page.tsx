@@ -13,7 +13,7 @@ import {
 } from "@sharkord/ui/src/components/alert-dialog";
 import { Button } from "@sharkord/ui/src/components/button";
 import { Input } from "@sharkord/ui/src/components/input";
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
 import { errorMessage, splitError, withPatch } from "./character-list";
 import { characterActions, useCharacters } from "./characters-store";
@@ -175,39 +175,46 @@ export function useActionErrors(draft: object) {
   return { run, reset, busy, errors, formError };
 }
 
-// Edits collect in a patch over the live character, so a game master's change
-// to another field shows at once and only the edited fields are sent.
-function CharacterEditor({ character, onDeleted }: { character: CharacterView; onDeleted: () => void }) {
+type Run = (work: () => Promise<boolean>) => Promise<boolean | undefined>;
+/** What the editor's own buttons get, so their actions share its busy state and error display. */
+export type EditorTools = { run: Run; busy: boolean };
+
+type PatchEditorProps = {
+  character: CharacterView;
+  /** rejects with the server's message */
+  save: (patch: CharacterPatch) => Promise<unknown>;
+  /** toolbar items before Save */
+  lead?: (tools: EditorTools) => ReactNode;
+  /** toolbar items after Discard changes */
+  trail?: (tools: EditorTools) => ReactNode;
+};
+
+// Edits collect in a patch over the live character, so another user's change
+// to a different field shows at once and only the edited fields are sent.
+export function PatchEditor({ character, save, lead, trail }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
   const draft = withPatch(character, pending);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const { run, reset, busy, errors, formError } = useActionErrors(draft);
+  const tools = { run, busy };
   const unsaved = Object.keys(pending).length > 0;
   const discard = () => {
     setPending({});
     reset();
   };
-  const save = async () => {
-    if (await run(() => characterActions.update(character.id, pending))) setPending({});
-  };
-  const remove = async () => {
-    const removed = await run(async () => characterActions.remove(character.id).then(() => true));
-    if (removed) onDeleted();
+  const savePending = async () => {
+    if (await run(() => save(pending).then(() => true))) setPending({});
   };
   return (
     <>
       <div style={toolbarStyle}>
-        <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>
-          {character.name}
-        </h2>
-        <ActiveMarker character={character} busy={busy} run={run} onActivated={() => headingRef.current?.focus()} />
-        <Button disabled={!unsaved || busy} onClick={save}>
+        {lead?.(tools)}
+        <Button disabled={!unsaved || busy} onClick={savePending}>
           Save
         </Button>
         <Button variant="outline" disabled={!unsaved || busy} onClick={discard}>
           Discard changes
         </Button>
-        <DeleteButton character={character} onConfirm={remove} />
+        {trail?.(tools)}
         {unsaved && <span>Unsaved changes</span>}
       </div>
       {formError && (
@@ -220,10 +227,32 @@ function CharacterEditor({ character, onDeleted }: { character: CharacterView; o
   );
 }
 
+function CharacterEditor({ character, onDeleted }: { character: CharacterView; onDeleted: () => void }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const remove = async ({ run }: EditorTools) => {
+    if (await run(() => characterActions.remove(character.id).then(() => true))) onDeleted();
+  };
+  return (
+    <PatchEditor
+      character={character}
+      save={(patch) => characterActions.update(character.id, patch)}
+      lead={({ run, busy }) => (
+        <>
+          <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>
+            {character.name}
+          </h2>
+          <ActiveMarker character={character} busy={busy} run={run} onActivated={() => headingRef.current?.focus()} />
+        </>
+      )}
+      trail={(tools) => <DeleteButton character={character} onConfirm={() => remove(tools)} />}
+    />
+  );
+}
+
 type ActiveMarkerProps = {
   character: CharacterView;
   busy: boolean;
-  run: (work: () => Promise<boolean>) => Promise<boolean | undefined>;
+  run: Run;
   onActivated: () => void;
 };
 
