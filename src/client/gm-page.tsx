@@ -22,6 +22,7 @@ const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)" };
 const cellStyle: CSSProperties = { padding: "6px 12px", borderBottom: "1px solid var(--border)", textAlign: "left" };
 const numberStyle: CSSProperties = { ...cellStyle, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
+const nameStyle: CSSProperties = { padding: 0, height: "auto", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" };
 const sheetStyle: CSSProperties = { width: "min(760px, 100vw)", maxWidth: "none", overflowY: "auto", padding: 16 };
 
 type Users = { id: number; name: string }[];
@@ -130,10 +131,11 @@ function PartyRow({ character, player, onOpen }: { character: CharacterView; pla
   return (
     <tr>
       <th scope="row" style={{ ...cellStyle, fontWeight: 600 }}>
-        <Button variant="link" style={{ padding: 0, height: "auto" }} onClick={() => onOpen(character.id)}>
+        {/* the ui button keeps its text on one line, which would push the table past the page for a long name */}
+        <Button variant="link" style={nameStyle} onClick={() => onOpen(character.id)}>
           {character.name}
         </Button>
-        {character.active && <span style={mutedStyle}> {ACTIVE_MARK} active</span>}
+        {character.active && <span style={{ ...mutedStyle, whiteSpace: "nowrap" }}> {ACTIVE_MARK} active</span>}
       </th>
       <td style={cellStyle}>{player}</td>
       <td style={numberStyle}>
