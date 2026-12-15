@@ -15,7 +15,7 @@ const ROLL_ARGS: TCommandArg[] = [
   { name: "part2", type: "string", description: "optional, e.g. + 1" },
   { name: "part3", type: "string", description: "optional, e.g. 1" },
   { name: "part4", type: "string", description: "optional" },
-  { name: "extra", type: "string", description: "leave empty: a roll has at most four parts" },
+  { name: "extra", type: "string", description: "Leave empty: a roll has at most four parts" },
 ];
 
 export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {

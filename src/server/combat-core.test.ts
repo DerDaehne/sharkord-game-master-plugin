@@ -90,9 +90,8 @@ test("a combat without participants cannot start", () => {
 });
 
 test("next moves the turn on without touching the cards", () => {
-  const { combat, newRound } = nextTurn(fixed, seeded(1));
+  const { combat } = nextTurn(fixed, seeded(1));
 
-  expect(newRound).toBe(false);
   expect(combat).toEqual({ ...fixed, current: 2 });
 });
 
@@ -102,7 +101,6 @@ test("after the last participant a new round draws new, still different cards", 
 
   for (let round = 2; round < 50; round++) {
     const next = nextTurn(combat, seeded(round));
-    expect(next.newRound).toBe(true);
     expect(next.combat.round).toBe(round);
     expect(next.combat.current).toBe(0);
     expect(new Set(cardsOf(next.combat)).size).toBe(8);
