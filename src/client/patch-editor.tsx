@@ -16,7 +16,7 @@ const floatingStyle: CSSProperties = {
 };
 const CARD_CLASS = "rounded-xl border bg-card px-4 py-3 shadow-lg";
 const BAR_CLASS = `${CARD_CLASS} mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4`;
-const SAVED_CLASS = `${CARD_CLASS} mx-auto w-fit text-sm font-medium`;
+const OUTCOME_CLASS = `${CARD_CLASS} mx-auto w-fit text-sm font-medium`;
 
 /** Runs an action and sorts its rejection to the field its prefix names in `draft`, or to the whole form. */
 export function useActionErrors(draft: object) {
@@ -58,10 +58,11 @@ type PatchEditorProps = {
 // to a different field shows at once and only the edited fields are sent.
 export function PatchEditor({ character, save, header }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
-  const [saved, setSaved] = useState(false);
+  /** what became of the last changes, shown where the bar was */
+  const [outcome, setOutcome] = useState<"Saved" | "Changes discarded">();
   const [failedSaves, setFailedSaves] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const savedRef = useRef<HTMLParagraphElement>(null);
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
   const draft = withPatch(character, pending);
   const { run, reset, busy, errors, formError } = useActionErrors(draft);
   const unsaved = Object.keys(pending).length > 0;
@@ -73,25 +74,26 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
     invalid?.scrollIntoView({ block: "center" });
     invalid?.focus({ preventScroll: true });
   }, [failedSaves]);
-  // The bar and its Save button are gone after saving; the focus moves to what
-  // replaced them, which leaves once the focus does.
+  // The bar and its buttons are gone after Save or Discard; the focus moves to
+  // what replaced them, which leaves once the focus does.
   useEffect(() => {
-    if (saved) savedRef.current?.focus({ preventScroll: true });
-  }, [saved]);
+    if (outcome) outcomeRef.current?.focus({ preventScroll: true });
+  }, [outcome]);
 
   const edit = (patch: CharacterPatch) => {
     setPending((current) => withPatch(current, patch));
-    setSaved(false);
+    setOutcome(undefined);
   };
   const discard = () => {
     setPending({});
     reset();
+    setOutcome("Changes discarded");
   };
   const savePending = async () => {
     if (busy) return;
     if (await run(() => save(pending).then(() => true))) {
       setPending({});
-      setSaved(true);
+      setOutcome("Saved");
     } else {
       setFailedSaves((count) => count + 1);
     }
@@ -125,17 +127,17 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
           </div>
         </div>
       )}
-      {!unsaved && saved && (
+      {!unsaved && outcome && (
         <div style={floatingStyle}>
           <p
-            ref={savedRef}
+            ref={outcomeRef}
             role="status"
             tabIndex={-1}
-            className={SAVED_CLASS}
+            className={OUTCOME_CLASS}
             style={{ pointerEvents: "auto" }}
-            onBlur={() => setSaved(false)}
+            onBlur={() => setOutcome(undefined)}
           >
-            Saved
+            {outcome}
           </p>
         </div>
       )}

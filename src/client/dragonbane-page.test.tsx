@@ -79,7 +79,7 @@ test("a character deleted elsewhere is reported instead of silently showing anot
   expect(container.querySelector("h2")).toBeNull();
 });
 
-test("the bar with Discard and Save shows only while there are unsaved changes", async () => {
+test("the bar with Discard and Save shows only while there are unsaved changes, and Discard hands the focus to its confirmation", async () => {
   answerSaves(asta);
   await mount([asta]);
   expect(hasBar()).toBe(false);
@@ -87,9 +87,10 @@ test("the bar with Discard and Save shows only while there are unsaved changes",
 
   typeInto(field("HP current"), "4");
   expect(hasBar()).toBe(true);
-  await click(button("Discard"));
+  await press(button("Discard"));
   expect(hasBar()).toBe(false);
   expect(field("HP current").value).toBe("9");
+  expect(hasFocus(status("Changes discarded"))).toBe(true);
 
   typeInto(field("HP current"), "4");
   await click(button("Save"));
