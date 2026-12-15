@@ -184,6 +184,8 @@ test("every subcommand answers the game master with what it did", async () => {
   const { run, stored } = await setup();
 
   expect(await run(gmInvoker, { sub: "start" })).toBe(`Combat started. Round 1: ${turnHolder(stored()!).name} is up`);
+  // The orc takes the lowest free card, so the goblin's card is not the first one in the order.
+  await run(gmInvoker, { sub: "add", who: "Orc" });
   const answerToAdd = await run(gmInvoker, { sub: "add", who: "Goblin_Chief" });
   const goblin = stored()!.participants.find((participant) => participant.name === "Goblin Chief")!;
   expect(answerToAdd).toBe(`Added Goblin Chief with card ${goblin.card}`);
