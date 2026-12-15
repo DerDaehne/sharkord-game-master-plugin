@@ -1,9 +1,11 @@
 import "../test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import type { CharacterPatch } from "../../contract";
+import type { CharacterPatch, CharacterView } from "../../contract";
 import { sampleCharacter } from "../sample-character";
 import { CharacterSheet, SheetAttributes, SheetEquipment, SheetHeader, SheetNotes, SheetPools, SheetSkills } from "./blocks";
 import type { SheetBlockProps } from "./fields";
@@ -154,4 +156,52 @@ test("renaming a skill sends the whole list with that entry changed", () => {
   const container = render(<SheetSkills character={character} onChange={(patch) => patches.push(patch)} />);
   typeInto(byLabel(container, "Skill"), "Hiding");
   expect(patches).toEqual([{ skills: [{ ...character.skills[0]!, name: "Hiding" }] }]);
+});
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourceFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
+}
+
+// The host's Tailwind generates only the classes that occur in its ui sources.
+test("every class on the sheet occurs in the host's ui sources", () => {
+  const uiDir = new URL("../../../.repos/sharkord/packages/ui/src", import.meta.url).pathname;
+  if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
+  const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
+  const errors = { name: "x", notes: "x", "hp.max": "x" };
+  const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} errors={errors} />);
+  const classes = Array.from(sheet.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
+  expect(classes.length).toBeGreaterThan(100);
+  expect([...new Set(classes)].filter((token) => !hostTokens.has(token))).toEqual([]);
+});
+
+test.each([
+  ["notes", "Notes", SheetNotes],
+  ["conditions.exhausted", "Exhausted", SheetAttributes],
+  ["skills[0].attribute", "Attribute", SheetSkills],
+  ["name", "Name", SheetHeader],
+] as const)("an error at %s shows at that field, marked invalid and linked by aria-describedby", (path, label, Block) => {
+  const errors = { [path]: "contains characters that are not allowed" };
+  const container = render(<Block character={sampleCharacter()} onChange={() => {}} errors={errors} />);
+  const field = byLabel(container, label);
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(errors[path]);
+});
+
+test.each([
+  ["Remove weapon", { weapons: [sampleCharacter().weapons[0]!, sampleCharacter().weapons[0]!] }],
+  ["Remove item", { gear: [sampleCharacter().gear[0]!, sampleCharacter().gear[0]!] }],
+] satisfies [string, Partial<CharacterView>][])("each %s button names its row for screen readers", (prefix, lists) => {
+  const container = render(<SheetEquipment character={sampleCharacter(lists)} onChange={() => {}} />);
+  const remove = Array.from(container.querySelectorAll("button")).filter((button) => button.getAttribute("aria-label")?.startsWith(prefix));
+  expect(remove.map((button) => [button.textContent, button.getAttribute("aria-label")])).toEqual([
+    ["Remove", `${prefix} 1`],
+    ["Remove", `${prefix} 2`],
+  ]);
+});
+
+test("every select of a read-only sheet is disabled", () => {
+  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} readOnly />);
+  const selects = Array.from(container.querySelectorAll("select"));
+  expect(selects.length).toBeGreaterThan(0);
+  expect(selects.every((select) => select.disabled)).toBe(true);
 });
