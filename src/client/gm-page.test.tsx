@@ -1,0 +1,188 @@
+import "./test-dom";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { act, StrictMode } from "react";
+import type { Root } from "react-dom/client";
+import type { CharacterView } from "../contract";
+import { sampleCharacter } from "./sample-character";
+import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
+
+// The page runs on the real party store with a stand-in SDK and plain-element ui components.
+installSdkMock();
+installUiMock();
+
+const { createRoot } = await import("react-dom/client");
+const { GmPage } = await import("./gm-page");
+const { RELOAD_INTERVAL_MS } = await import("./party-store");
+
+const asta = sampleCharacter({ active: true });
+const brann = sampleCharacter({
+  id: "8:00000000-0000-4000-8000-000000000002",
+  ownerUserId: 8,
+  name: "Brann",
+  active: true,
+  conditions: { exhausted: false, sickly: false, dazed: false, angry: false, scared: false, disheartened: false },
+  damageBonus: { STR: "none", AGL: "none" },
+});
+
+let root: Root | undefined;
+let container: HTMLElement;
+let answerParty: (list: CharacterView[]) => void;
+
+beforeEach(() => {
+  sdk.calls = [];
+  sdk.payloads = [];
+  sdk.users = [{ id: 7, name: "Mira" }];
+  sdk.currentVoiceChannelId = undefined;
+  sdk.answers = { "char.listParty": () => new Promise((resolve) => (answerParty = resolve)) };
+  container = document.createElement("div");
+  document.body.append(container);
+});
+
+afterEach(async () => {
+  act(() => root?.unmount());
+  root = undefined;
+  document.body.innerHTML = "";
+  // the store closes a tick after the last unmount
+  await Bun.sleep(1);
+});
+
+function open() {
+  root = createRoot(container);
+  act(() => root!.render(<GmPage />));
+}
+async function mount(party: CharacterView[]) {
+  open();
+  await act(async () => answerParty(party));
+}
+
+const partyRequests = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "char.listParty");
+const rejectParty = (message: string) => (sdk.answers["char.listParty"] = () => Promise.reject(new Error(message)));
+const rowOf = (name: string) =>
+  Array.from(container.querySelectorAll("tbody tr")).find((row) => row.querySelector("th")?.textContent?.startsWith(name));
+const cells = (name: string) => Array.from(rowOf(name)?.querySelectorAll("td") ?? []).map((cell) => cell.textContent);
+const button = (text: string) => Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent === text)!;
+const field = (text: string) => {
+  const label = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent === text);
+  return document.getElementById(label!.htmlFor) as HTMLInputElement;
+};
+const voiceFilter = () =>
+  Array.from(container.querySelectorAll("label"))
+    .find((label) => label.textContent === "Only my voice channel")!
+    .querySelector("input")!;
+const click = (target: HTMLElement) => act(async () => target.click());
+
+function typeInto(input: HTMLInputElement, value: string) {
+  // React tracks the value it set; the prototype's setter bypasses that, as typing does.
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  act(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+}
+
+test("opening the page asks for the whole party once, also when the host mounts it twice", async () => {
+  root = createRoot(container);
+  act(() =>
+    root!.render(
+      <StrictMode>
+        <GmPage />
+      </StrictMode>,
+    ),
+  );
+  await act(async () => answerParty([asta]));
+  expect(partyRequests()).toEqual([{ voiceOnly: false }]);
+  expect(rowOf("Asta")).toBeDefined();
+});
+
+test("each row shows player, pools, conditions in words, movement and damage bonus", async () => {
+  await mount([asta, brann]);
+  expect(cells("Asta")).toEqual(["Mira", "9 / 14", "11 / 11", "Dazed", "10", "AGL d4"]);
+  expect(cells("Brann")).toEqual(["Unknown user (#8)", "9 / 14", "11 / 11", "None", "10", "None"]);
+});
+
+test("a player's change shows in the row without another request", async () => {
+  await mount([asta, brann]);
+  act(() => sdk.push({ type: "character", character: { ...brann, hp: { current: 2, max: 14 } }, active: true }));
+  expect(cells("Brann")[1]).toBe("2 / 14");
+  expect(partyRequests()).toHaveLength(1);
+});
+
+test("a push that arrives while the party loads wins over the loaded entry", async () => {
+  open();
+  act(() => sdk.push({ type: "character", character: { ...brann, hp: { current: 2, max: 14 } }, active: true }));
+  await act(async () => answerParty([asta, brann]));
+  expect(cells("Brann")[1]).toBe("2 / 14");
+});
+
+test("a character deleted elsewhere leaves the table, and its open sheet says so", async () => {
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  act(() => sdk.push({ type: "characterDeleted", characterId: brann.id }));
+  expect(rowOf("Brann")).toBeUndefined();
+  expect(rowOf("Asta")).toBeDefined();
+  expect(container.querySelector("[data-sheet]")?.textContent).toContain("Character deleted");
+});
+
+test("a player without the game master role sees No access instead of the party", async () => {
+  rejectParty("access: only the game master sees the whole party");
+  open();
+  await act(async () => {});
+  expect(container.querySelector("h1")?.textContent).toBe("No access");
+  expect(container.querySelector("table")).toBeNull();
+});
+
+test("a host rejection without the access prefix shows as a load error, not as No access", async () => {
+  rejectParty("You do not have access to this action.");
+  open();
+  await act(async () => {});
+  expect(container.querySelector("h1")?.textContent).toBe("Party");
+  expect(container.textContent).toContain("Could not load the party: You do not have access to this action.");
+});
+
+test("the voice filter asks for the voice party and explains an empty one without a voice channel", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  await act(async () => answerParty([]));
+  expect(partyRequests().at(-1)).toEqual({ voiceOnly: true });
+  expect(rowOf("Asta")).toBeUndefined();
+  expect(container.textContent).toContain("You are not in a voice channel.");
+});
+
+test("an empty voice party in a voice channel says no one there has an active character", async () => {
+  sdk.currentVoiceChannelId = 3;
+  await mount([asta]);
+  await click(voiceFilter());
+  await act(async () => answerParty([]));
+  expect(container.textContent).toContain("No one in your voice channel has an active character.");
+});
+
+test("ten pushes the voice party cannot place reload it once, after the reload interval", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  await act(async () => answerParty([asta]));
+  const before = partyRequests().length;
+  for (let i = 0; i < 10; i++) act(() => sdk.push({ type: "activeCharacter", userId: 8, characterId: brann.id }));
+  expect(partyRequests()).toHaveLength(before);
+  await act(async () => Bun.sleep(RELOAD_INTERVAL_MS + 50));
+  await act(async () => answerParty([asta, brann]));
+  expect(partyRequests().slice(before)).toEqual([{ voiceOnly: true }]);
+  expect(rowOf("Brann")).toBeDefined();
+});
+
+test("saving in the sheet sends only the edited field and the row shows the saved value", async () => {
+  sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  typeInto(field("HP current"), "4");
+  await click(button("Save"));
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: brann.id, patch: { hp: { current: 4 } } });
+  expect(cells("Brann")[1]).toBe("4 / 14");
+});
+
+test("a rejected save in the sheet shows the message at its field", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: must be a whole number from 1 to 30"));
+  await mount([brann]);
+  await click(button("Brann"));
+  typeInto(field("HP max"), "99");
+  await click(button("Save"));
+  const max = field("HP max");
+  expect(max.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("must be a whole number from 1 to 30");
+});

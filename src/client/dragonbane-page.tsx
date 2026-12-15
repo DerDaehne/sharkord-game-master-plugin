@@ -32,7 +32,7 @@ const pageStyle: CSSProperties = {
 const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 12 };
 const toolbarStyle: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" };
 const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
-const ACTIVE_MARK = "★";
+export const ACTIVE_MARK = "★";
 
 export function DragonbanePage() {
   const { status, characters, error } = useCharacters();
@@ -148,7 +148,7 @@ function NewCharacterForm({ onCreated }: { onCreated: (id: string) => void }) {
 }
 
 /** Runs an action and sorts its rejection to the field its prefix names in `draft`, or to the whole form. */
-function useActionErrors(draft: object) {
+export function useActionErrors(draft: object) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string>();

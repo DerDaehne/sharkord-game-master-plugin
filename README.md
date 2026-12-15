@@ -9,8 +9,8 @@ The first rule set it targets is the Dragonbane RPG.
 
 ## Status
 
-Exploration. So far the plugin has a character sheet page, `/roll` and the
-character actions behind them. Sharkord and its plugin SDK are in
+Exploration. So far the plugin has a character sheet page, a game master page
+with the party, `/roll` and the character actions behind them. Sharkord and its plugin SDK are in
 alpha, and a plugin only loads on a server whose SDK version matches exactly, so
 expect breakage between Sharkord releases.
 
@@ -77,6 +77,13 @@ master, pick a role under Server Settings, Plugins, Game Master, Settings,
 "Game master role". With no role picked, only the server owner is game master.
 The server checks this on every character action, so hiding a page from a
 player is only cosmetic.
+
+The GM page lists the party: every character with its player, hit points,
+willpower, conditions, movement and damage bonus, updated live as players
+change their sheets. Click a name to open and edit the full sheet. "Only my
+voice channel" narrows the list to the active characters of the people in your
+voice channel; someone joining or leaving shows after Refresh. Players who open
+the page see "No access".
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
 type-checks, `bun test` runs the tests. Client component tests render into a

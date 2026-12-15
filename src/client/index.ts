@@ -3,11 +3,15 @@ import type { TPluginComponentsMapBySlotId, TPluginMessageComponentsMap, TPlugin
 import { DICE_ROLL_COMPONENT, INITIATIVE_COMPONENT } from "../contract";
 import { DiceRoll } from "./dice-roll";
 import { DragonbanePage } from "./dragonbane-page";
+import { GmPage } from "./gm-page";
 import { InitiativeTracker } from "./initiative-tracker";
 import { TurnNotifier } from "./turn-notifier";
 import { VoiceCardBadge, VoiceRowHp } from "./voice-badges";
 
-export const pages: TPluginPages = [{ id: "dragonbane", label: "Dragonbane", component: DragonbanePage }];
+export const pages: TPluginPages = [
+  { id: "dragonbane", label: "Dragonbane", component: DragonbanePage },
+  { id: "gm", label: "GM", component: GmPage },
+];
 
 export const messageComponents: TPluginMessageComponentsMap = {
   [DICE_ROLL_COMPONENT]: DiceRoll,
