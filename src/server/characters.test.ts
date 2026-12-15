@@ -411,12 +411,13 @@ test("choosing a character while it is being deleted keeps the previous active c
   expect(stored.get(`active:${ALICE}`)).toBe(JSON.stringify(first.id));
 });
 
-test("a user without an active character joining voice pushes nothing", async () => {
+// Leaving a channel pushes nothing, so the others may still hold the joiner's state from an earlier visit.
+test("a user without an active character joining voice pushes that the joiner has no state", async () => {
   const { events, pushes, errors } = await setup();
 
   await events.get("user:joined_voice")!({ userId: BOB, channelId: 30 });
 
-  expect(pushes).toEqual([]);
+  expect(pushes).toEqual([{ to: "voice", channelId: 30, data: { type: "voiceState", userId: BOB, state: null } }]);
   expect(errors).toEqual([]);
 });
 

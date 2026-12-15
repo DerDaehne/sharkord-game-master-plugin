@@ -180,7 +180,7 @@ class CharacterActions {
 
   onJoinedVoice = async ({ userId, channelId }: { userId: number; channelId: number }): Promise<void> => {
     const character = await this.store.activeCharacterOf(userId);
-    if (character) await this.announce.voiceState(channelId, userId, publicState(character));
+    await this.announce.voiceState(channelId, userId, character ? publicState(character) : null);
   };
 
   private async caller(invoker: TInvokerContext): Promise<Caller> {
@@ -311,7 +311,7 @@ class Announcer {
     });
   }
 
-  voiceState(channelId: number, userId: number, state: PublicCharacterState) {
+  voiceState(channelId: number, userId: number, state: PublicCharacterState | null) {
     return this.safely(async () => this.sendVoiceState(channelId, userId, state));
   }
 
