@@ -1,32 +1,14 @@
 import "./test-dom";
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
-import { act, type ComponentProps, type ReactNode } from "react";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CharacterView } from "../contract";
 import { sampleCharacter } from "./sample-character";
-import { installSdkMock, sdk } from "./sdk-mock";
+import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
 
-// The page runs on the real store with a stand-in SDK, and on ui components of plain
-// elements: the real ones need the host (the ui components bring their own React copy).
+// The page runs on the real store with a stand-in SDK and plain-element ui components.
 installSdkMock();
-mock.module("@sharkord/ui/src/components/button", () => ({
-  Button: ({ variant: _variant, ...props }: ComponentProps<"button"> & { variant?: string }) => <button {...props} />,
-}));
-mock.module("@sharkord/ui/src/components/input", () => ({
-  Input: ({ onEnter: _onEnter, ...props }: ComponentProps<"input"> & { onEnter?: () => void }) => <input {...props} />,
-}));
-const passThrough = ({ children }: { children?: ReactNode }) => <>{children}</>;
-mock.module("@sharkord/ui/src/components/alert-dialog", () => ({
-  AlertDialog: passThrough,
-  AlertDialogTrigger: passThrough,
-  AlertDialogContent: passThrough,
-  AlertDialogHeader: passThrough,
-  AlertDialogFooter: passThrough,
-  AlertDialogTitle: passThrough,
-  AlertDialogDescription: passThrough,
-  AlertDialogCancel: (props: ComponentProps<"button">) => <button {...props} />,
-  AlertDialogAction: (props: ComponentProps<"button">) => <button data-confirm {...props} />,
-}));
+installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { DragonbanePage } = await import("./dragonbane-page");

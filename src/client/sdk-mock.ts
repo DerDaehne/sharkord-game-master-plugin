@@ -1,13 +1,18 @@
 import { mock } from "bun:test";
-import type { CharacterPush, CharacterView } from "../contract";
+import { createElement, Fragment, type ReactNode } from "react";
+import type { CharacterPush, CharacterView, CombatPush } from "../contract";
 
 /** Stands in for the plugin SDK in client tests; bun test shares this module, so every test file drives the same one. */
 export const sdk = {
   ownUserId: 7,
+  /** what `useStoreSelector` reads besides `ownUserId` */
+  users: [] as { id: number; name: string }[],
   currentVoiceChannelId: undefined as number | undefined,
   calls: [] as string[],
+  /** each call's payload, in the order of `calls` */
+  payloads: [] as unknown[],
   /** the handler the most recently rendered component passed to usePush */
-  push: (_push: CharacterPush) => {},
+  push: (_push: CharacterPush | CombatPush) => {},
   /** settles the pending char.listMine request */
   resolveList: (_list: CharacterView[]) => {},
   /** answers by action name; an action without an entry succeeds with no value */
@@ -17,14 +22,47 @@ export const sdk = {
 // The host's plugin store only exists in the running client.
 export function installSdkMock() {
   mock.module("@sharkord/plugin-sdk/client", () => ({
-    createCallAction: () => (name: string, payload: unknown) => {
+    createCallAction: () => (name: string, payload?: unknown) => {
       sdk.calls.push(name);
+      sdk.payloads.push(payload);
       if (name === "char.listMine") return new Promise((resolve) => (sdk.resolveList = resolve));
       return sdk.answers[name]?.(payload) ?? Promise.resolve();
     },
-    usePush: (handler: (push: CharacterPush) => void) => {
+    usePush: (handler: (push: CharacterPush | CombatPush) => void) => {
       sdk.push = handler;
     },
-    useStoreSelector: <T,>(select: (state: Pick<typeof sdk, "ownUserId" | "currentVoiceChannelId">) => T) => select(sdk),
+    useStoreSelector: <T,>(select: (state: Pick<typeof sdk, "ownUserId" | "users" | "currentVoiceChannelId">) => T) => select(sdk),
+  }));
+}
+
+type Props = { children?: ReactNode } & Record<string, unknown>;
+const passThrough = ({ children }: Props) => createElement(Fragment, null, children);
+const plain =
+  (tag: string, extra: object = {}) =>
+  ({ variant: _variant, onEnter: _onEnter, close: _close, ...props }: Props) =>
+    createElement(tag, { ...props, ...extra });
+
+// The ui components need the host (they bring their own React copy), so pages
+// render on plain elements in tests.
+export function installUiMock() {
+  mock.module("@sharkord/ui/src/components/button", () => ({ Button: plain("button") }));
+  mock.module("@sharkord/ui/src/components/input", () => ({ Input: plain("input") }));
+  mock.module("@sharkord/ui/src/components/alert-dialog", () => ({
+    AlertDialog: passThrough,
+    AlertDialogTrigger: passThrough,
+    AlertDialogContent: passThrough,
+    AlertDialogHeader: passThrough,
+    AlertDialogFooter: passThrough,
+    AlertDialogTitle: passThrough,
+    AlertDialogDescription: passThrough,
+    AlertDialogCancel: plain("button"),
+    AlertDialogAction: plain("button", { "data-confirm": true }),
+  }));
+  mock.module("@sharkord/ui/src/components/sheet", () => ({
+    Sheet: ({ open, children }: Props) => (open ? createElement(Fragment, null, children) : null),
+    SheetContent: plain("div", { "data-sheet": true }),
+    SheetHeader: plain("div"),
+    SheetTitle: plain("h2"),
+    SheetDescription: plain("p"),
   }));
 }
