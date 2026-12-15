@@ -1,5 +1,6 @@
 import type { TPluginMessageComponentProps } from "@sharkord/plugin-sdk/client";
 import type { RolledTerm, RollResult } from "../dice/dice";
+import { chatCardStyle } from "./chat-card";
 
 const dieStyle = {
   display: "inline-flex",
@@ -8,25 +9,26 @@ const dieStyle = {
   minWidth: 28,
   height: 28,
   padding: "0 4px",
-  borderRadius: 6,
-  border: "2px solid var(--border)",
-  background: "var(--muted)",
+  borderRadius: "calc(var(--radius) - 2px)",
+  border: "1px solid var(--border)",
+  background: "var(--background)",
   fontWeight: 600,
+  fontVariantNumeric: "tabular-nums",
 };
 
-// The message text says the same, so screen readers skip the drawing.
+// The message text names the roller, the notation and the total, so screen readers skip the drawing.
 export function DiceRoll({ props }: TPluginMessageComponentProps) {
   const result = props as RollResult;
   return (
     <div
       aria-hidden
-      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 4, color: "var(--foreground)" }}
+      style={{ ...chatCardStyle, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, width: "fit-content", maxWidth: "100%", padding: "6px 12px" }}
     >
       {result.terms.map((term, index) => (
         <Term key={index} term={term} first={index === 0} />
       ))}
       <span>=</span>
-      <strong style={{ fontSize: 20 }}>{result.total}</strong>
+      <strong style={{ fontSize: 20, fontVariantNumeric: "tabular-nums" }}>{result.total}</strong>
     </div>
   );
 }

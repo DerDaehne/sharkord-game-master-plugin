@@ -1,28 +1,67 @@
 import { useStoreSelector, type TPluginMessageComponentProps } from "@sharkord/plugin-sdk/client";
+import type { CSSProperties } from "react";
 import type { InitiativeProps } from "../contract";
+import { chatCardStyle } from "./chat-card";
 
-// The message text lists the same order without the current turn, so this
-// component is the only place that says whose turn it is.
+// U+25B8 has no emoji form; U+25B6 has one, and browsers drew it as a coloured emoji box.
+const TURN_MARKER = "▸";
+
+const rowStyle: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "10px 18px minmax(0, 1fr) auto",
+  alignItems: "center",
+  columnGap: 6,
+  minHeight: 28,
+  padding: "0 8px",
+  borderRadius: "calc(var(--radius) - 2px)",
+};
+// --accent equals --muted in the host themes, so the current row is tinted with --primary instead.
+const currentRowStyle: CSSProperties = { ...rowStyle, background: "color-mix(in oklch, var(--primary) 12%, transparent)" };
+const smallNumberStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 12, fontVariantNumeric: "tabular-nums", textAlign: "right" };
+const badgeStyle: CSSProperties = {
+  borderRadius: 9999,
+  padding: "0 8px",
+  fontSize: 12,
+  lineHeight: "20px",
+  fontWeight: 500,
+  whiteSpace: "nowrap",
+  background: "var(--primary)",
+  color: "var(--primary-foreground)",
+};
+
+/** The whole initiative order; the message text only names the round and whose turn it is. */
 export function InitiativeTracker({ props }: TPluginMessageComponentProps) {
   const { round, current, participants } = props as InitiativeProps;
   const ownUserId = useStoreSelector((state) => state.ownUserId);
 
   return (
-    <div style={{ marginTop: 4, color: "var(--foreground)" }}>
-      <strong>Round {round}</strong>
+    <div style={{ ...chatCardStyle, width: "100%", maxWidth: 360, padding: "6px 4px", fontSize: 14 }}>
+      <div style={{ ...rowStyle, minHeight: 24 }}>
+        <strong style={{ gridColumn: "1 / 4" }}>Round {round}</strong>
+        <span aria-hidden style={smallNumberStyle}>
+          Card
+        </span>
+      </div>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {participants.map((participant, index) => {
           const onTurn = index === current;
-          const own = onTurn && participant.userId !== undefined && participant.userId === ownUserId;
+          const own = participant.userId !== undefined && participant.userId === ownUserId;
           return (
-            <li key={index} style={{ display: "flex", gap: 8, fontWeight: onTurn ? 700 : 400 }}>
-              <span aria-hidden style={{ width: 16 }}>
-                {onTurn ? "▶" : ""}
+            <li key={index} aria-current={onTurn ? "step" : undefined} style={onTurn ? currentRowStyle : rowStyle}>
+              <span aria-hidden style={{ color: "var(--primary)" }}>
+                {onTurn ? TURN_MARKER : ""}
               </span>
-              <span>{index + 1}.</span>
-              <span>{participant.name}</span>
-              <span title="Initiative card">(card {participant.card})</span>
-              {onTurn && <span>{own ? "Your turn" : "on turn"}</span>}
+              <span style={smallNumberStyle}>{index + 1}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: onTurn ? 600 : 400 }}>
+                  {participant.name}
+                </span>
+                {onTurn && <span style={badgeStyle}>{own ? "Your turn" : "On turn"}</span>}
+              </span>
+              <span style={smallNumberStyle}>
+                <span className="sr-only">card </span>
+                {participant.card}
+              </span>
             </li>
           );
         })}
