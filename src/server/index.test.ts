@@ -50,6 +50,14 @@ test("onLoad enables the plugin UI so its pages render", async () => {
   expect(ui.enabled).toBe(true);
 });
 
+test("onLoad registers the help-gamemaster command", async () => {
+  const fake = fakeContext({ users: [], gmRole: 0 });
+
+  await onLoad(fake.ctx);
+
+  expect(fake.commands.has("help-gamemaster")).toBe(true);
+});
+
 test("onUnload waits for character writes that are still running", async () => {
   const fake = fakeContext({ users: [{ id: 7, roleIds: [2] }], gmRole: 0, slowStorage: true });
   await onLoad(fake.ctx);

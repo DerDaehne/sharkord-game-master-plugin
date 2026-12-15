@@ -16,6 +16,7 @@ export type GameMasterContract = {
   commands: {
     roll: { args: RollArgs; response: void };
     combat: { args: CombatArgs; response: void };
+    "help-gamemaster": { args: void; response: string };
   };
   push: CharacterPush | CombatPush;
 };
