@@ -1,10 +1,10 @@
 // Deep imports, as on the Dragonbane page: the ui barrel breaks the type check.
 import { useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { useId, useState, type CSSProperties } from "react";
 import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type Pool } from "../contract";
-import { ACTIVE_MARK } from "./dragonbane-page";
 import { partyActions, useParty, type PartyState } from "./party-store";
 import { PatchEditor } from "./patch-editor";
 
@@ -136,7 +136,12 @@ function PartyRow({ character, player, onOpen }: { character: CharacterView; pla
         <Button variant="link" style={nameStyle} onClick={() => onOpen(character.id)}>
           {character.name}
         </Button>
-        {character.active && <span style={{ ...mutedStyle, whiteSpace: "nowrap" }}> {ACTIVE_MARK} active</span>}
+        {character.active && (
+          <>
+            {" "}
+            <Badge variant="outline">Active</Badge>
+          </>
+        )}
       </th>
       <td style={cellStyle}>{player}</td>
       <td style={numberStyle}>

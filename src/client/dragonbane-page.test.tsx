@@ -1,5 +1,7 @@
 import "./test-dom";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CharacterView } from "../contract";
@@ -15,6 +17,7 @@ const { DragonbanePage } = await import("./dragonbane-page");
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false });
+const kira = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000003", name: "Kira", active: false });
 
 let root: Root | undefined;
 let container: HTMLElement;
@@ -39,12 +42,28 @@ async function mount(characters: CharacterView[]) {
 }
 const reject = (action: string, message: string) => (sdk.answers[action] = () => Promise.reject(new Error(message)));
 
-const button = (text: string) => Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent === text)!;
+const button = (text: string) => Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent === text);
 const field = (text: string) => {
   const label = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent === text);
   return document.getElementById(label!.htmlFor) as HTMLInputElement;
 };
-const click = (target: HTMLElement) => act(async () => target.click());
+const statuses = () => Array.from(container.querySelectorAll<HTMLElement>('[role="status"]'));
+const status = (text: string) => statuses().find((element) => element.textContent === text);
+const alertText = () => container.querySelector('[role="alert"]')?.textContent;
+const hasBar = () => container.textContent!.includes("You have unsaved changes");
+// a boolean: a failed match on an element prints the whole document
+const hasFocus = (element: Element | undefined) => element !== undefined && document.activeElement === element;
+const click = (target: HTMLElement | undefined) => act(async () => target!.click());
+/** clicks as a user does: the target takes the focus first */
+const press = (target: HTMLElement | undefined) => {
+  target!.focus();
+  return click(target);
+};
+const answerSaves = (view: CharacterView) => (sdk.answers["char.update"] = async () => view);
+async function deleteShown() {
+  await click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === "Delete character"));
+  await press(container.querySelector<HTMLButtonElement>("button[data-confirm]")!);
+}
 
 function typeInto(input: HTMLInputElement, value: string) {
   // React tracks the value it set; the prototype's setter bypasses that, as typing does.
@@ -60,53 +79,204 @@ test("a character deleted elsewhere is reported instead of silently showing anot
   expect(container.querySelector("h2")).toBeNull();
 });
 
-test("a rejected save shows the message without its prefix at the field and not above the sheet", async () => {
-  reject("char.update", "hp.max: must be a whole number from 1 to 30");
+test("the bar with Discard and Save shows only while there are unsaved changes", async () => {
+  answerSaves(asta);
   await mount([asta]);
-  typeInto(field("HP max"), "99");
+  expect(hasBar()).toBe(false);
+  expect(button("Save")).toBeUndefined();
+
+  typeInto(field("HP current"), "4");
+  expect(hasBar()).toBe(true);
+  await click(button("Discard"));
+  expect(hasBar()).toBe(false);
+  expect(field("HP current").value).toBe("9");
+
+  typeInto(field("HP current"), "4");
   await click(button("Save"));
+  expect(hasBar()).toBe(false);
+});
+
+test("a rejected save focuses its field, scrolled into view, and says Not saved at the bar", async () => {
+  reject("char.update", "hp.max: Must be a whole number from 1 to 30.");
+  await mount([asta]);
+  const scrolled: Element[] = [];
+  const realScroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolled.push(this);
+  };
+  try {
+    typeInto(field("HP max"), "99");
+    await press(button("Save"));
+  } finally {
+    HTMLElement.prototype.scrollIntoView = realScroll;
+  }
   const max = field("HP max");
   expect(max.getAttribute("aria-invalid")).toBe("true");
-  expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("must be a whole number from 1 to 30");
-  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("Must be a whole number from 1 to 30.");
+  expect(hasFocus(max)).toBe(true);
+  expect(scrolled.length).toBe(1);
+  expect(scrolled[0] === max).toBe(true);
+  expect(alertText()).toBe("Not saved: Must be a whole number from 1 to 30.");
 });
 
 test("a rejection of a skill that is not saved yet lands at that skill's field", async () => {
-  reject("char.update", "skills[1].name: must not be empty");
+  reject("char.update", "skills[1].name: Must be 1 to 40 characters long.");
   await mount([asta]);
   await click(button("Add skill"));
-  await click(button("Save"));
+  await press(button("Save"));
   const names = Array.from(container.querySelectorAll("label"))
     .filter((label) => label.textContent === "Skill")
     .map((label) => document.getElementById(label.htmlFor)!);
-  expect(names).toHaveLength(2);
+  expect(names.length).toBe(2);
   expect(names[1]!.getAttribute("aria-invalid")).toBe("true");
-  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(hasFocus(names[1])).toBe(true);
 });
 
-test("a rejection that names no field shows above the sheet", async () => {
+test("a rejected save that names no field says so at the bar", async () => {
   reject("char.update", "access: not your character");
   await mount([asta]);
   typeInto(field("HP max"), "12");
   await click(button("Save"));
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe("access: not your character");
+  expect(alertText()).toBe("Not saved: access: not your character");
 });
 
-test("after setting a character active the focus is on its heading, not lost", async () => {
+test("while saving, Save keeps the focus, says Saving and sends no second save", async () => {
+  let finish = () => {};
+  sdk.answers["char.update"] = () => new Promise((resolve) => (finish = () => resolve(asta)));
+  await mount([asta]);
+  typeInto(field("HP current"), "4");
+  const save = button("Save")!;
+  await press(save);
+  expect(save.textContent).toBe("Saving…");
+  expect(save.getAttribute("aria-disabled")).toBe("true");
+  expect(hasFocus(save)).toBe(true);
+  await click(save);
+  expect(sdk.calls.filter((call) => call === "char.update")).toHaveLength(1);
+  await act(async () => finish());
+});
+
+test("after Save a status says Saved and holds the focus until the focus moves on", async () => {
+  answerSaves(asta);
+  await mount([asta]);
+  typeInto(field("HP current"), "4");
+  await press(button("Save"));
+  expect(hasFocus(status("Saved"))).toBe(true);
+  act(() => field("HP current").focus());
+  expect(status("Saved")).toBeUndefined();
+});
+
+test("creating a character from the list announces it and opens its sheet", async () => {
+  sdk.answers["char.create"] = async () => kira;
+  await mount([asta]);
+  typeInto(field("New character's name"), "Kira");
+  await click(button("Create character"));
+  expect(status("Kira created.")).toBeDefined();
+  expect(container.querySelector("h2")?.textContent).toBe("Kira");
+});
+
+test("after setting a character active the focus is on its heading, its badge says Active and a status says so", async () => {
   await mount([brann]);
-  const trigger = button("Set as active");
-  trigger.focus();
-  expect(document.activeElement).toBe(trigger);
-  await click(trigger);
+  await press(button("Set as active"));
   expect(sdk.calls).toContain("char.setActive");
-  expect(document.activeElement).toBe(container.querySelector("h2"));
+  const heading = container.querySelector("h2")!;
+  expect(hasFocus(heading)).toBe(true);
+  expect(heading.parentElement!.querySelector("[data-badge]")?.textContent).toBe("Active");
+  expect(status("Brann is now your active character.")).toBeDefined();
 });
 
-test("after deleting a character the focus is on the page heading, not lost", async () => {
+test("after deleting a character a status says so and holds the focus", async () => {
   await mount([asta, brann]);
-  const confirm = container.querySelector<HTMLButtonElement>("button[data-confirm]")!;
-  confirm.focus();
-  await click(confirm);
+  await deleteShown();
   expect(sdk.calls).toContain("char.delete");
-  expect(document.activeElement).toBe(container.querySelector("h1"));
+  expect(hasFocus(status("Asta deleted."))).toBe(true);
+});
+
+test("Delete is only in the menu, and its confirmation is destructive", async () => {
+  await mount([asta]);
+  const item = Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((entry) => entry.textContent === "Delete character")!;
+  expect(item.dataset.variant).toBe("destructive");
+  expect(Array.from(container.querySelectorAll("button")).filter((candidate) => candidate.textContent === "Delete").length).toBe(0);
+  await click(item);
+  const confirm = container.querySelector<HTMLButtonElement>("button[data-confirm]")!;
+  expect(confirm.textContent).toBe("Delete");
+  expect(confirm.className.split(" ")).toContain("bg-destructive");
+});
+
+function unmountPage() {
+  act(() => root!.unmount());
+  root = undefined;
+}
+
+test("Create character is the primary action only while there is no character", async () => {
+  await mount([]);
+  expect(button("Create character")!.dataset.variant).toBe("default");
+  // the store loads afresh once the last component is gone
+  unmountPage();
+  await mount([asta]);
+  expect(button("Create character")!.dataset.variant).toBe("outline");
+});
+
+test("without a character the page explains itself, asks for a name and repeats no page title", async () => {
+  await mount([]);
+  const panel = container.querySelector("section")!;
+  expect(panel.textContent).toContain("This page keeps your Dragonbane character sheets.");
+  expect(panel.contains(field("New character's name"))).toBe(true);
+  expect(panel.contains(button("Create character")!)).toBe(true);
+  const headings = Array.from(container.querySelectorAll("h1, h2, h3")).map((heading) => heading.textContent);
+  expect(headings).toEqual(["Your first character"]);
+});
+
+test("creating the first character moves the focus to its announcement, not to the page body", async () => {
+  sdk.answers["char.create"] = async () => kira;
+  await mount([]);
+  typeInto(field("New character's name"), "Kira");
+  await press(button("Create character"));
+  expect(hasFocus(status("Kira created."))).toBe(true);
+});
+
+test("the sheet explains what active means, and deleting the active character says none is active", async () => {
+  await mount([asta, brann]);
+  expect(container.textContent).toContain("Your active character's name is used in combat.");
+  expect(container.textContent).not.toContain("No active character");
+  await deleteShown();
+  expect(container.textContent).toContain("No active character");
+});
+
+test("a long name in the list keeps its whole text as a tooltip and its badge", async () => {
+  const name = "Kira Ashwind of the Northern Reaches beyond the Grey Mountains".slice(0, 60);
+  await mount([{ ...asta, name }]);
+  const entry = container.querySelector("nav button")!;
+  expect(entry.getAttribute("title")).toBe(name);
+  expect(entry.querySelector("[data-badge]")?.textContent).toBe("Active");
+});
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourceFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
+}
+
+// The host's Tailwind generates only the classes that occur in its ui sources.
+test("every class on the page occurs in the host's ui sources", async () => {
+  const uiDir = new URL("../../.repos/sharkord/packages/ui/src", import.meta.url).pathname;
+  if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
+  const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
+  const seen = new Set<string>();
+  const collect = () => container.querySelectorAll("[class]").forEach((element) => element.classList.forEach((token) => seen.add(token)));
+
+  await mount([]);
+  collect();
+  unmountPage();
+  reject("char.update", "access: not your character");
+  await mount([asta]);
+  typeInto(field("HP max"), "12");
+  await click(button("Save"));
+  await click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]'))[0]);
+  collect();
+  answerSaves(asta);
+  await click(button("Save"));
+  expect(status("Saved")).toBeDefined();
+  collect();
+
+  // the bar, its error, the Saved card, the first-character panel and the destructive confirmation
+  for (const token of ["shadow-lg", "text-destructive", "w-fit", "rounded-xl", "bg-destructive"]) expect(seen).toContain(token);
+  expect([...seen].filter((token) => !hostTokens.has(token))).toEqual([]);
 });

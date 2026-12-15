@@ -9,32 +9,41 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@sharkord/ui/src/components/alert-dialog";
-import { Button } from "@sharkord/ui/src/components/button";
+import { Badge } from "@sharkord/ui/src/components/badge";
+import { Button, buttonVariants } from "@sharkord/ui/src/components/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@sharkord/ui/src/components/dropdown-menu";
 import { Input } from "@sharkord/ui/src/components/input";
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { CharacterView } from "../contract";
 import { characterActions, useCharacters } from "./characters-store";
-import { PatchEditor, useActionErrors, type EditorTools } from "./patch-editor";
+import { PatchEditor, useActionErrors } from "./patch-editor";
 
+// The list sits beside the sheet while both fit (240 + 16 + 440 px) and above it
+// otherwise: flex wrapping needs no media query, which inline styles cannot have.
 const pageStyle: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "240px minmax(0, 1fr)",
+  display: "flex",
+  flexWrap: "wrap",
+  alignContent: "flex-start",
   gap: 16,
   padding: 16,
   height: "100%",
   overflowY: "auto",
   color: "var(--foreground)",
 };
-const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 12 };
+const listColumnStyle: CSSProperties = { flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 };
+const sheetColumnStyle: CSSProperties = { flex: "999 1 440px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 };
+const rowStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
-export const ACTIVE_MARK = "★";
+const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
+// One line kept free, so a message appearing moves nothing below it.
+const noticeStyle: CSSProperties = { margin: 0, minHeight: "1.5em", fontWeight: 600 };
 
 export function DragonbanePage() {
   const { status, characters, error } = useCharacters();
   const [selectedId, setSelectedId] = useState<string>();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [notice, setNotice] = useState<{ text: string }>();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const fallback = characters.find((character) => character.active) ?? characters[0];
   const selected = selectedId === undefined ? fallback : characters.find((character) => character.id === selectedId);
 
@@ -42,60 +51,106 @@ export function DragonbanePage() {
   useEffect(() => {
     if (selectedId === undefined && selected) setSelectedId(selected.id);
   }, [selectedId, selected]);
+  // Deleting a character or creating the first one removes the control that had the focus.
+  useEffect(() => {
+    if (notice && document.activeElement === document.body) noticeRef.current?.focus();
+  }, [notice]);
 
+  const announce = (text: string) => setNotice({ text });
+  const created = (character: CharacterView) => {
+    setSelectedId(character.id);
+    announce(`${character.name} created.`);
+  };
+  const deleted = (name: string) => {
+    setSelectedId(undefined);
+    announce(`${name} deleted.`);
+  };
+  const deletedElsewhere = selectedId !== undefined && !selected;
+  const pickAnother = characters.length > 0 ? "; pick another one from the list" : "";
+  const noticeText = deletedElsewhere ? `Character deleted. It no longer exists${pickAnother}.` : notice?.text;
+  const noticeLine = (
+    <p ref={noticeRef} role="status" tabIndex={-1} style={noticeStyle}>
+      {noticeText}
+    </p>
+  );
+
+  if (status === "loading") return <Page>Loading your characters…</Page>;
+  if (status === "failed") return <Page>Could not load your characters: {error}</Page>;
+  if (characters.length === 0) {
+    return (
+      <div style={pageStyle}>
+        <FirstCharacter notice={noticeText && noticeLine} onCreated={created} />
+      </div>
+    );
+  }
+  const noneActive = !characters.some((character) => character.active);
   return (
     <div style={pageStyle}>
-      <div style={columnStyle}>
-        <h1 ref={headingRef} tabIndex={-1} style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>
-          Dragonbane
-        </h1>
-        {status === "loading" && <p>Loading your characters…</p>}
-        {status === "failed" && <p style={errorStyle}>Could not load your characters: {error}</p>}
+      <div style={listColumnStyle}>
         <CharacterList characters={characters} selectedId={selected?.id} onSelect={setSelectedId} />
-        <NewCharacterForm onCreated={setSelectedId} />
+        {noneActive && <p style={mutedStyle}>No active character. Open one and choose Set as active.</p>}
+        <NewCharacterForm primary={false} onCreated={created} />
       </div>
-      <div style={columnStyle}>
+      <div style={sheetColumnStyle}>
         {selected ? (
-          <CharacterEditor key={selected.id} character={selected} 
-            onDeleted={() => {
-              setSelectedId(undefined);
-              headingRef.current?.focus();
-            }}
-          />
+          <CharacterEditor key={selected.id} character={selected} notice={noticeLine} announce={announce} onDeleted={deleted} />
         ) : (
-          <EmptyState deleted={status === "ready" && selectedId !== undefined} />
+          noticeLine
         )}
       </div>
     </div>
   );
 }
 
-function EmptyState({ deleted }: { deleted: boolean }) {
-  if (!deleted) return <p>No character yet. Create one with a name to start its sheet.</p>;
+function Page({ children }: { children: ReactNode }) {
   return (
-    <p role="status" style={{ fontWeight: 600 }}>
-      Character deleted. It no longer exists; pick another one from the list.
-    </p>
+    <div style={pageStyle}>
+      <p style={{ margin: 0 }}>{children}</p>
+    </div>
+  );
+}
+
+function FirstCharacter({ notice, onCreated }: { notice: ReactNode; onCreated: (character: CharacterView) => void }) {
+  const headingId = useId();
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="rounded-xl border bg-card"
+      style={{ width: "100%", maxWidth: 420, margin: "32px auto 0", padding: 24, display: "flex", flexDirection: "column", gap: 12 }}
+    >
+      {notice}
+      <h2 id={headingId} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>
+        Your first character
+      </h2>
+      <p style={{ margin: 0 }}>This page keeps your Dragonbane character sheets. Start with a name; you fill in the rest of the sheet afterwards.</p>
+      <NewCharacterForm primary onCreated={onCreated} />
+    </section>
   );
 }
 
 type ListProps = { characters: CharacterView[]; selectedId: string | undefined; onSelect: (id: string) => void };
 
 function CharacterList({ characters, selectedId, onSelect }: ListProps) {
-  if (characters.length === 0) return null;
   return (
     <nav aria-label="Your characters">
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {characters.map((character) => (
           <li key={character.id}>
+            {/* the ui button keeps its text on one line, so a long name ends in an ellipsis and shows whole as a tooltip */}
             <Button
               variant={character.id === selectedId ? "secondary" : "ghost"}
               aria-current={character.id === selectedId ? "true" : undefined}
+              title={character.name}
               style={{ width: "100%", justifyContent: "flex-start" }}
               onClick={() => onSelect(character.id)}
             >
-              {character.name}
-              {character.active && ` ${ACTIVE_MARK} active`}
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{character.name}</span>
+              {character.active && (
+                <>
+                  {" "}
+                  <Badge variant="outline">Active</Badge>
+                </>
+              )}
             </Button>
           </li>
         ))}
@@ -104,15 +159,16 @@ function CharacterList({ characters, selectedId, onSelect }: ListProps) {
   );
 }
 
-function NewCharacterForm({ onCreated }: { onCreated: (id: string) => void }) {
+function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated: (character: CharacterView) => void }) {
   const [name, setName] = useState("");
   const { run, busy, errors, formError } = useActionErrors({ name });
   const id = useId();
   const create = async () => {
+    if (busy) return;
     const created = await run(() => characterActions.create(name));
     if (!created) return;
     setName("");
-    onCreated(created.id);
+    onCreated(created);
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -137,71 +193,95 @@ function NewCharacterForm({ onCreated }: { onCreated: (id: string) => void }) {
         </p>
       )}
       {formError && <p style={errorStyle}>{formError}</p>}
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" variant={primary ? "default" : "outline"} aria-disabled={busy || undefined}>
         Create character
       </Button>
     </form>
   );
 }
 
-function CharacterEditor({ character, onDeleted }: { character: CharacterView; onDeleted: () => void }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const remove = async ({ run }: EditorTools) => {
-    if (await run(() => characterActions.remove(character.id).then(() => true))) onDeleted();
-  };
-  return (
-    <PatchEditor
-      character={character}
-      save={(patch) => characterActions.update(character.id, patch)}
-      lead={({ run, busy }) => (
-        <>
-          <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>
-            {character.name}
-          </h2>
-          <ActiveMarker character={character} busy={busy} run={run} onActivated={() => headingRef.current?.focus()} />
-        </>
-      )}
-      trail={(tools) => <DeleteButton character={character} onConfirm={() => remove(tools)} />}
-    />
-  );
-}
-
-type ActiveMarkerProps = {
+type EditorProps = {
   character: CharacterView;
-  busy: boolean;
-  run: EditorTools["run"];
-  onActivated: () => void;
+  /** the page's status line, below the actions it reports on */
+  notice: ReactNode;
+  announce: (text: string) => void;
+  onDeleted: (name: string) => void;
 };
 
-// The button is replaced by text once the character is active, so the focus moves on to the heading.
-function ActiveMarker({ character, busy, run, onActivated }: ActiveMarkerProps) {
-  if (character.active) return <span>{ACTIVE_MARK} Active character</span>;
+function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { run, busy, formError } = useActionErrors({});
+  // The button is gone once the character is active, so the focus moves on to the heading.
   const activate = async () => {
-    if (await run(() => characterActions.setActive(character.id).then(() => true))) onActivated();
+    if (busy) return;
+    if (!(await run(() => characterActions.setActive(character.id).then(() => true)))) return;
+    headingRef.current?.focus();
+    announce(`${character.name} is now your active character.`);
   };
-  return (
-    <Button variant="outline" disabled={busy} onClick={activate}>
-      Set as active
-    </Button>
+  const remove = async () => {
+    if (await run(() => characterActions.remove(character.id).then(() => true))) onDeleted(character.name);
+  };
+  // Name, actions, help and status each keep their own line, and all that can
+  // appear or grow sits below the actions, so no button moves.
+  const header = (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0, overflowWrap: "anywhere" }}>
+        {character.name}
+      </h2>
+      {/* the badge takes the button's place; the menu keeps the row's height */}
+      <div style={rowStyle}>
+        {character.active ? (
+          <Badge variant="outline">Active</Badge>
+        ) : (
+          <Button variant="outline" aria-disabled={busy || undefined} onClick={activate}>
+            Set as active
+          </Button>
+        )}
+        <DeleteMenu character={character} onConfirm={remove} />
+      </div>
+      <p style={mutedStyle}>Your active character's name is used in combat.</p>
+      {notice}
+      {formError && (
+        <p role="alert" style={errorStyle}>
+          {formError}
+        </p>
+      )}
+    </div>
   );
+  return <PatchEditor character={character} save={(patch) => characterActions.update(character.id, patch)} header={header} />;
 }
 
-function DeleteButton({ character, onConfirm }: { character: CharacterView; onConfirm: () => void }) {
+// The dialog sits beside the menu, not in it: the menu closes when an item is chosen.
+function DeleteMenu({ character, onConfirm }: { character: CharacterView; onConfirm: () => void }) {
+  const [confirming, setConfirming] = useState(false);
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="destructive">Delete</Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete {character.name}?</AlertDialogTitle>
-          <AlertDialogDescription>The character and its whole sheet are gone for good.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Delete</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`More actions for ${character.name}`} style={{ marginLeft: "auto" }}>
+            …
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+            Delete character
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {character.name}?</AlertDialogTitle>
+            <AlertDialogDescription>The character and its whole sheet are gone for good.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={onConfirm}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

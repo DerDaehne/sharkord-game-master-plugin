@@ -45,10 +45,26 @@ const plain =
 // The ui components need the host (they bring their own React copy), so pages
 // render on plain elements in tests.
 export function installUiMock() {
-  mock.module("@sharkord/ui/src/components/button", () => ({ Button: plain("button") }));
+  mock.module("@sharkord/ui/src/components/button", () => ({
+    // the variant stays readable as data-variant
+    Button: ({ variant, size: _size, ...props }: Props) => createElement("button", { ...props, "data-variant": variant ?? "default" }),
+    // the host's colour classes of the variant
+    buttonVariants: ({ variant }: { variant?: string } = {}) =>
+      variant === "destructive" ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
+  }));
   mock.module("@sharkord/ui/src/components/input", () => ({ Input: plain("input") }));
+  mock.module("@sharkord/ui/src/components/badge", () => ({ Badge: plain("span", { "data-badge": true }) }));
+  // The menu is always open; an item's onSelect runs on click.
+  mock.module("@sharkord/ui/src/components/dropdown-menu", () => ({
+    DropdownMenu: passThrough,
+    DropdownMenuTrigger: passThrough,
+    DropdownMenuContent: plain("div", { role: "menu" }),
+    DropdownMenuItem: ({ onSelect, variant, ...props }: Props) =>
+      createElement("button", { ...props, role: "menuitem", "data-variant": variant ?? "default", onClick: onSelect }),
+  }));
   mock.module("@sharkord/ui/src/components/alert-dialog", () => ({
-    AlertDialog: passThrough,
+    // shown unless it is controlled and closed
+    AlertDialog: ({ open, children }: Props) => (open === false ? null : createElement(Fragment, null, children)),
     AlertDialogTrigger: passThrough,
     AlertDialogContent: passThrough,
     AlertDialogHeader: passThrough,

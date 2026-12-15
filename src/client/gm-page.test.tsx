@@ -116,6 +116,13 @@ test("each row shows player, pools, conditions in words, movement and damage bon
   expect(cells("Brann")).toEqual(["Unknown user (#8)", "9 / 14", "11 / 11", "None", "10", "None"]);
 });
 
+test("an active character's name carries an Active badge, another one's none", async () => {
+  await mount([asta, { ...brann, active: false }]);
+  const badge = (name: string) => rowOf(name)?.querySelector("th [data-badge]")?.textContent;
+  expect(badge("Asta")).toBe("Active");
+  expect(badge("Brann")).toBeUndefined();
+});
+
 test("a player's change shows in the row without another request", async () => {
   await mount([asta, brann]);
   act(() => sdk.push({ type: "character", character: { ...brann, hp: { current: 2, max: 14 } }, active: true }));
@@ -282,7 +289,7 @@ test("saving a character that left the list shows the saved values in its sheet"
   typeInto(field("HP current"), "4");
   await click(button("Save"));
   expect(field("HP current").value).toBe("4");
-  expect(sheetText()).not.toContain("Unsaved changes");
+  expect(sheetText()).not.toContain("You have unsaved changes");
 });
 
 test("saving in the sheet sends only the edited field and the row shows the saved value", async () => {
@@ -311,20 +318,20 @@ test("a successful save in the sheet leaves nothing unsaved", async () => {
   await mount([brann]);
   await click(button("Brann"));
   typeInto(field("HP current"), "4");
-  expect(sheetText()).toContain("Unsaved changes");
+  expect(sheetText()).toContain("You have unsaved changes");
   await click(button("Save"));
-  expect(sheetText()).not.toContain("Unsaved changes");
-  expect(button("Save").disabled).toBe(true);
+  expect(sheetText()).not.toContain("You have unsaved changes");
+  expect(button("Save")).toBeUndefined();
 });
 
-test("Discard changes after a rejected save clears the field's error and restores its value", async () => {
+test("Discard after a rejected save clears the field's error and restores its value", async () => {
   sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: must be a whole number from 1 to 30"));
   await mount([brann]);
   await click(button("Brann"));
   typeInto(field("HP max"), "99");
   await click(button("Save"));
   expect(field("HP max").getAttribute("aria-invalid")).toBe("true");
-  await click(button("Discard changes"));
+  await click(button("Discard"));
   expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
   expect(field("HP max").value).toBe("14");
 });

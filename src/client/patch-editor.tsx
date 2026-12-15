@@ -1,13 +1,22 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
 import { errorMessage, splitError, withPatch } from "./character-list";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
 
-const toolbarStyle: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" };
-const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
+// The host's SaveBar (server settings): it floats at the bottom of the scrolled view
+// while the sheet is in it. The host's CSS lacks its sticky classes, so those are inline.
+const floatingStyle: CSSProperties = {
+  position: "sticky",
+  bottom: "calc(1rem + env(safe-area-inset-bottom))",
+  zIndex: 20,
+  pointerEvents: "none",
+};
+const CARD_CLASS = "rounded-xl border bg-card px-4 py-3 shadow-lg";
+const BAR_CLASS = `${CARD_CLASS} mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4`;
+const SAVED_CLASS = `${CARD_CLASS} mx-auto w-fit text-sm font-medium`;
 
 /** Runs an action and sorts its rejection to the field its prefix names in `draft`, or to the whole form. */
 export function useActionErrors(draft: object) {
@@ -37,54 +46,99 @@ export function useActionErrors(draft: object) {
   return { run, reset, busy, errors, formError };
 }
 
-type Run = (work: () => Promise<boolean>) => Promise<boolean | undefined>;
-/** What the editor's own buttons get, so their actions share its busy state and error display. */
-export type EditorTools = { run: Run; busy: boolean };
-
 type PatchEditorProps = {
   character: CharacterView;
   /** rejects with the server's message */
   save: (patch: CharacterPatch) => Promise<unknown>;
-  /** toolbar items before Save */
-  lead?: (tools: EditorTools) => ReactNode;
-  /** toolbar items after Discard changes */
-  trail?: (tools: EditorTools) => ReactNode;
+  /** shown above the sheet */
+  header?: ReactNode;
 };
 
 // Edits collect in a patch over the live character, so another user's change
 // to a different field shows at once and only the edited fields are sent.
-export function PatchEditor({ character, save, lead, trail }: PatchEditorProps) {
+export function PatchEditor({ character, save, header }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
+  const [saved, setSaved] = useState(false);
+  const [failedSaves, setFailedSaves] = useState(0);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const savedRef = useRef<HTMLParagraphElement>(null);
   const draft = withPatch(character, pending);
   const { run, reset, busy, errors, formError } = useActionErrors(draft);
-  const tools = { run, busy };
   const unsaved = Object.keys(pending).length > 0;
+
+  // The invalid field can be far off; centred, it is not under the bar either.
+  useEffect(() => {
+    if (failedSaves === 0) return;
+    const invalid = sheetRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    invalid?.scrollIntoView({ block: "center" });
+    invalid?.focus({ preventScroll: true });
+  }, [failedSaves]);
+  // The bar and its Save button are gone after saving; the focus moves to what
+  // replaced them, which leaves once the focus does.
+  useEffect(() => {
+    if (saved) savedRef.current?.focus({ preventScroll: true });
+  }, [saved]);
+
+  const edit = (patch: CharacterPatch) => {
+    setPending((current) => withPatch(current, patch));
+    setSaved(false);
+  };
   const discard = () => {
     setPending({});
     reset();
   };
   const savePending = async () => {
-    if (await run(() => save(pending).then(() => true))) setPending({});
+    if (busy) return;
+    if (await run(() => save(pending).then(() => true))) {
+      setPending({});
+      setSaved(true);
+    } else {
+      setFailedSaves((count) => count + 1);
+    }
   };
+  const saveError = formError ?? Object.values(errors)[0];
+
   return (
     <>
-      <div style={toolbarStyle}>
-        {lead?.(tools)}
-        <Button disabled={!unsaved || busy} onClick={savePending}>
-          Save
-        </Button>
-        <Button variant="outline" disabled={!unsaved || busy} onClick={discard}>
-          Discard changes
-        </Button>
-        {trail?.(tools)}
-        {unsaved && <span>Unsaved changes</span>}
+      {header}
+      <div ref={sheetRef}>
+        <CharacterSheet character={draft} errors={errors} onChange={edit} />
       </div>
-      {formError && (
-        <p role="alert" style={errorStyle}>
-          {formError}
-        </p>
+      {unsaved && (
+        <div style={floatingStyle}>
+          <div className={BAR_CLASS} style={{ pointerEvents: "auto" }}>
+            <span className="text-sm font-medium">You have unsaved changes</span>
+            <span style={{ display: "flex", gap: 8 }}>
+              <Button variant="outline" onClick={discard}>
+                Discard
+              </Button>
+              {/* aria-disabled, not disabled: a disabled button would drop the focus while saving */}
+              <Button aria-disabled={busy || undefined} onClick={savePending}>
+                {busy ? "Saving…" : "Save"}
+              </Button>
+            </span>
+            {saveError && (
+              <p role="alert" className="text-sm text-destructive" style={{ flexBasis: "100%" }}>
+                Not saved: {saveError}
+              </p>
+            )}
+          </div>
+        </div>
       )}
-      <CharacterSheet character={draft} errors={errors} onChange={(patch) => setPending((current) => withPatch(current, patch))} />
+      {!unsaved && saved && (
+        <div style={floatingStyle}>
+          <p
+            ref={savedRef}
+            role="status"
+            tabIndex={-1}
+            className={SAVED_CLASS}
+            style={{ pointerEvents: "auto" }}
+            onBlur={() => setSaved(false)}
+          >
+            Saved
+          </p>
+        </div>
+      )}
     </>
   );
 }
