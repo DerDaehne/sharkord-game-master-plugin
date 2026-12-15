@@ -322,6 +322,44 @@ test("an unknown subcommand and too many words are refused with help", async () 
   await expect(run(gmInvoker, { sub: "add", a: "Goblin", b: "Chief" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
   await expect(run(gmInvoker, { sub: "swap", a: "1", b: "2", extra: "3" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
   await expect(run(gmInvoker, { sub: "next", a: "1" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "end", a: "now" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+});
+
+test("start with names is refused with the voice channel and add hint, and changes nothing", async () => {
+  const { fake, run, stored } = await setup();
+
+  for (const args of [{ sub: "start", a: "Goblin" }, { sub: "start", a: "Goblin", b: "Chief", extra: "Orc" }, { sub: "start", extra: "Orc" }]) {
+    const error = (await run(gmInvoker, args).catch((thrown) => thrown)) as Error;
+    expect(error.message).toMatch(/^COMBAT_START_TAKES_NO_NAMES/);
+    expect(error.message).toMatch(/voice channel/);
+    expect(error.message).toMatch(/game master does not count/);
+    expect(error.message).toMatch(/\/combat add <name>/);
+  }
+
+  expect(fake.messages.size).toBe(0);
+  expect(stored()).toBeNull();
+});
+
+test("start with nobody but the game master in voice says the game master does not count and add comes after start", async () => {
+  const { fake, run, stored } = await setup();
+  fake.voice.set(VOICE, [GM_ID]);
+
+  const error = (await run(gmInvoker, { sub: "start" }).catch((thrown) => thrown)) as Error;
+
+  expect(error.message).toMatch(/^COMBAT_NO_PARTICIPANTS/);
+  expect(error.message).toMatch(/game master does not count/);
+  expect(error.message).toMatch(/\/combat add <name>.*after/);
+  expect(fake.messages.size).toBe(0);
+  expect(stored()).toBeNull();
+});
+
+test("the combat arguments tell that start takes no names", async () => {
+  const { fake } = await setup();
+
+  const args = (fake.commands.get("combat") as unknown as { args: { name: string; description: string }[] }).args;
+
+  expect(args.find((arg) => arg.name === "sub")!.description).toMatch(/start takes no names/);
+  expect(args.find((arg) => arg.name === "a")!.description).toMatch(/add: the name.*only after start/);
 });
 
 test("the combat survives a plugin reload and next keeps working", async () => {

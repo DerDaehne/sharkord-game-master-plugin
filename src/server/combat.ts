@@ -27,8 +27,8 @@ const HELP = "use /combat start, add <name>, next, swap <nr> <nr> or end";
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so a fourth slot is declared only to notice that more was typed.
 const COMBAT_ARGS: TCommandArg[] = [
-  { name: "sub", type: "string", required: true, description: "start, add, next, swap or end" },
-  { name: "a", type: "string", description: "add: the name (underscore for a space); swap: first position" },
+  { name: "sub", type: "string", required: true, description: "start takes no names (it uses your voice channel), add, next, swap or end" },
+  { name: "a", type: "string", description: "add: the name (underscore for a space), only after start; swap: first position" },
   { name: "b", type: "string", description: "swap: second position" },
   { name: "extra", type: "string", description: "Leave empty: a combat command has at most three words" },
 ];
@@ -77,6 +77,12 @@ class CombatCommand {
   private readSubcommand({ sub, a, b, extra }: CombatArgs): Subcommand {
     if (!sub || !Object.hasOwn(ARGUMENT_COUNT, sub)) return fail("COMBAT_BAD_SUBCOMMAND", `unknown subcommand; ${HELP}`);
     const given = [a, b].filter((word) => word !== undefined).length;
+    if (sub === "start" && (given > 0 || extra !== undefined)) {
+      fail(
+        "COMBAT_START_TAKES_NO_NAMES",
+        "start takes no names: it adds everyone in your voice channel (the game master does not count); add opponents and NPCs afterwards with /combat add <name>",
+      );
+    }
     if (extra !== undefined || given > ARGUMENT_COUNT[sub as Subcommand]) {
       fail("COMBAT_TOO_MANY_WORDS", `too many words for ${sub}; ${HELP}, and write a name with spaces using underscores`);
     }
