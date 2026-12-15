@@ -74,6 +74,19 @@ test("a load that settles after the last unmount shows nothing on the next mount
   expect(seen!.characters.map((character) => character.name)).toEqual(["Brann"]);
 });
 
+test("the remaining consumer keeps its list when another one unmounts", async () => {
+  root = createRoot(document.createElement("div"));
+  act(() => root!.render([<Probe key="a" />, <Probe key="b" />]));
+  await load([asta, brann]);
+
+  act(() => root!.render([<Probe key="a" />]));
+
+  expect(seen!.status).toBe("ready");
+  expect(seen!.characters.map((character) => character.name)).toEqual(["Asta", "Brann"]);
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  expect(seen!.characters.map((character) => character.name)).toEqual(["Brann"]);
+});
+
 test("a push after the load updates the shared list", async () => {
   mount();
   await load([asta, brann]);

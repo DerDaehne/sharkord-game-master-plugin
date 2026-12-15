@@ -239,6 +239,15 @@ test("a failing push does not undo the turn", async () => {
   expect(fake.errors.join()).toContain("push down");
 });
 
+test("the answers after a new round name that round and the end counts every round", async () => {
+  const { run, stored } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  await run(gmInvoker, { sub: "next" });
+
+  expect(await run(gmInvoker, { sub: "next" })).toBe(`Round 2: ${turnHolder(stored()!).name} is up`);
+  expect(await run(gmInvoker, { sub: "end" })).toBe("Combat over after 2 rounds");
+});
+
 test("a new round after the last participant redraws and counts up in the text", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });

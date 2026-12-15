@@ -139,6 +139,39 @@ test("pushes other than voice states leave the badges as they are", async () => 
   expect(slot("row", ASTA).textContent).toBe("HP 9/14");
 });
 
+test("a snapshot that fails leaves the badges empty and the pushes still show", async () => {
+  const warn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    sdk.answers["char.voiceState"] = () => Promise.reject(new Error("no snapshot"));
+    render(tableOf([ASTA]));
+    await act(async () => {});
+
+    expect(slot("row", ASTA).innerHTML).toBe("");
+    expect(warnings).toHaveLength(1);
+
+    push(ASTA, asta);
+    expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("the states stay while some badges unmount and others remain", async () => {
+  render(tableOf([ASTA, BRANN]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  render(tableOf([ASTA]));
+  await act(async () => {});
+
+  // any push makes the remaining badges read the store again
+  push(BRANN, brann);
+
+  expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+  expect(snapshotRequests).toHaveLength(1);
+});
+
 test("a push that arrives while the snapshot loads wins over its entry", async () => {
   render(tableOf([ASTA, BRANN]));
   push(ASTA, { ...asta, hp: { current: 1, max: 14 } });
