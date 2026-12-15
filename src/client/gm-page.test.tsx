@@ -175,6 +175,31 @@ test("ten pushes the voice party cannot place reload it once, one second after t
   expect(rowOf("Brann")).toBeDefined();
 });
 
+test("reopening the page within a second of a requested reload asks for the party once", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  await act(async () => answerParty([asta]));
+  act(() => sdk.push({ type: "activeCharacter", userId: 8, characterId: brann.id }));
+  act(() => root!.unmount());
+  await Bun.sleep(5);
+  const before = partyRequests().length;
+  await mount([asta]);
+  await wait(1100);
+  expect(partyRequests().slice(before)).toEqual([{ voiceOnly: false }]);
+});
+
+test("closing the page drops a reload it had requested", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  await act(async () => answerParty([asta]));
+  act(() => sdk.push({ type: "activeCharacter", userId: 8, characterId: brann.id }));
+  act(() => root!.unmount());
+  root = undefined;
+  const before = partyRequests().length;
+  await Bun.sleep(1100);
+  expect(partyRequests()).toHaveLength(before);
+});
+
 test("Refresh keeps the voice filter", async () => {
   await mount([asta]);
   await click(voiceFilter());

@@ -5,7 +5,7 @@ import { errorMessage } from "./character-list";
 import { applyPartyPush, createReloadThrottle } from "./party";
 
 const callAction = createCallAction<GameMasterContract>();
-export const RELOAD_INTERVAL_MS = 1000;
+const RELOAD_INTERVAL_MS = 1000;
 
 export type PartyState = {
   status: "loading" | "ready" | "noAccess" | "failed";
@@ -21,10 +21,13 @@ const listeners = new Set<() => void>();
 let open = false;
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
 let loadRun = 0;
+let reloadAfterRun = 0;
 let pushesDuringLoad: (CharacterPush | CombatPush)[] | undefined;
 
+// A load that started after the request (an opening, Refresh, the filter)
+// already answers it; closing the page ends the request's run as well.
 const requestReload = createReloadThrottle(async () => {
-  if (open) await load();
+  if (reloadAfterRun === loadRun) await load();
 }, RELOAD_INTERVAL_MS);
 
 function setState(next: PartyState) {
@@ -83,7 +86,9 @@ function receive(push: CharacterPush | CombatPush) {
   if (state.status !== "ready") return;
   const update = applyPartyPush(state.characters, push, state.voiceOnly);
   if (update.characters !== state.characters) setState({ ...state, characters: update.characters });
-  if (update.reload) requestReload();
+  if (!update.reload) return;
+  reloadAfterRun = loadRun;
+  requestReload();
 }
 
 /** The party as the game master sees it, loaded once per opening and kept current by the server's pushes. */
