@@ -75,7 +75,7 @@ export function DragonbanePage() {
   );
 
   if (status === "loading") return <Page>Loading your characters…</Page>;
-  if (status === "failed") return <Page>Could not load your characters: {error}</Page>;
+  if (status === "failed") return <Page><span style={errorStyle}>Could not load your characters: {error}</span></Page>;
   if (characters.length === 0) {
     return (
       <div style={pageStyle}>
