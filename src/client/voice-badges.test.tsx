@@ -130,6 +130,15 @@ test("a changed or cleared active character changes or removes the badge", async
   expect(slot("row", ASTA).innerHTML).toBe("");
 });
 
+test("pushes other than voice states leave the badges as they are", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  act(() => sdk.push({ type: "activeCharacter", userId: ASTA, characterId: null }));
+
+  expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+});
+
 test("a push that arrives while the snapshot loads wins over its entry", async () => {
   render(tableOf([ASTA, BRANN]));
   push(ASTA, { ...asta, hp: { current: 1, max: 14 } });
