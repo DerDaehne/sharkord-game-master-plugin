@@ -90,7 +90,7 @@ test("a combat without participants cannot start", () => {
 });
 
 test("next moves the turn on without touching the cards", () => {
-  const { combat } = nextTurn(fixed, seeded(1));
+  const combat = nextTurn(fixed, seeded(1));
 
   expect(combat).toEqual({ ...fixed, current: 2 });
 });
@@ -101,17 +101,17 @@ test("after the last participant a new round draws new, still different cards", 
 
   for (let round = 2; round < 50; round++) {
     const next = nextTurn(combat, seeded(round));
-    expect(next.combat.round).toBe(round);
-    expect(next.combat.current).toBe(0);
-    expect(new Set(cardsOf(next.combat)).size).toBe(8);
-    expect(cardsOf(next.combat)).toEqual([...cardsOf(next.combat)].sort((a, b) => a - b));
-    combat = { ...next.combat, current: 7 };
+    expect(next.round).toBe(round);
+    expect(next.current).toBe(0);
+    expect(new Set(cardsOf(next)).size).toBe(8);
+    expect(cardsOf(next)).toEqual([...cardsOf(next)].sort((a, b) => a - b));
+    combat = { ...next, current: 7 };
   }
   expect(cardsOf(combat)).not.toEqual(cardsOf(start));
 });
 
 test("a new round keeps every participant", () => {
-  const next = nextTurn({ ...fixed, current: 2 }, seeded(2)).combat;
+  const next = nextTurn({ ...fixed, current: 2 }, seeded(2));
 
   expect(next.participants.map((participant) => participant.name).sort()).toEqual(["Ann", "Bo", "Cy"]);
 });

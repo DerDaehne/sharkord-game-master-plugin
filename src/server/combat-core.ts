@@ -56,12 +56,12 @@ export function startCombat(entries: Entry[], randomBelow: RandomBelow): Combat 
 }
 
 /** Moves to the next participant; after the last one a new round begins. */
-export function nextTurn(combat: Combat, randomBelow: RandomBelow): { combat: Combat } {
-  if (combat.current + 1 < combat.participants.length) return { combat: { ...combat, current: combat.current + 1 } };
+export function nextTurn(combat: Combat, randomBelow: RandomBelow): Combat {
+  if (combat.current + 1 < combat.participants.length) return { ...combat, current: combat.current + 1 };
   const round = combat.round + 1;
-  if (!REDRAW_EACH_ROUND) return { combat: { ...combat, round, current: 0 } };
+  if (!REDRAW_EACH_ROUND) return { ...combat, round, current: 0 };
   const redrawn = startCombat(combat.participants, randomBelow);
-  return { combat: { ...redrawn, round } };
+  return { ...redrawn, round };
 }
 
 /** Sorts `participants`, which keep the old order so far; the turn stays with whoever has it. */

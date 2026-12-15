@@ -114,7 +114,7 @@ class CombatCommand {
 
   private async next(channelId: number): Promise<string> {
     const stored = await this.loadRunning(channelId);
-    const { combat } = nextTurn(stored, this.randomBelow);
+    const combat = nextTurn(stored, this.randomBelow);
     await this.save(channelId, stored, combat);
     this.announceTurn(channelId, combat);
     return turnLine(combat);
