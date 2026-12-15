@@ -91,7 +91,8 @@ test("the roll arguments after the first say they are optional or to be left emp
   const args = (commands.get("roll") as unknown as { args: { name: string; description: string }[] }).args;
 
   expect(args.map((arg) => arg.name)).toEqual(["term", "part2", "part3", "part4", "extra"]);
-  for (const arg of args.slice(1, 4)) expect(arg.description).toStartWith("optional");
+  expect(args[0]!.description).toStartWith("Dice");
+  for (const arg of args.slice(1, 4)) expect(arg.description).toStartWith("Optional");
   expect(args[4]!.description).toStartWith("Leave empty");
 });
 

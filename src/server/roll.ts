@@ -12,9 +12,9 @@ export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 // notice that more was typed.
 const ROLL_ARGS: TCommandArg[] = [
   { name: "term", type: "string", required: true, description: "Dice, e.g. 2d6+1" },
-  { name: "part2", type: "string", description: "optional, e.g. + 1" },
-  { name: "part3", type: "string", description: "optional, e.g. 1" },
-  { name: "part4", type: "string", description: "optional" },
+  { name: "part2", type: "string", description: "Optional, e.g. + 1" },
+  { name: "part3", type: "string", description: "Optional, e.g. 1" },
+  { name: "part4", type: "string", description: "Optional" },
   { name: "extra", type: "string", description: "Leave empty: a roll has at most four parts" },
 ];
 

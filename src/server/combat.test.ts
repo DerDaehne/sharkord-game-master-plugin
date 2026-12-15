@@ -384,6 +384,7 @@ test("the combat arguments are named for what goes in them and tell that start t
   expect(args.map((arg) => arg.name)).toEqual(["sub", "who", "with", "extra"]);
   expect(args.find((arg) => arg.name === "sub")!.description).toMatch(/start takes no names/);
   expect(args.find((arg) => arg.name === "who")!.description).toMatch(/add: the name.*only after start/);
+  expect(args.find((arg) => arg.name === "extra")!.description).toStartWith("Leave empty");
 });
 
 test("the combat survives a plugin reload and next keeps working", async () => {
