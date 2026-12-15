@@ -35,11 +35,14 @@ function playerName(users: Users, userId: number): string {
 export function GmPage() {
   const party = useParty();
   const users = useStoreSelector((store) => store.users);
-  const [openId, setOpenId] = useState<string>();
+  // the character as last listed: a reload of the voice party can drop it while it still exists
+  const [opened, setOpened] = useState<CharacterView>();
+  const listed = party.characters.find((character) => character.id === opened?.id);
+  if (listed && listed !== opened) setOpened(listed);
   const headingId = useId();
   if (party.status === "noAccess") return <NoAccess />;
-  const opened = party.characters.find((character) => character.id === openId);
-  const close = () => setOpenId(undefined);
+  const openId = (id: string) => setOpened(party.characters.find((character) => character.id === id));
+  const close = () => setOpened(undefined);
   return (
     <div style={pageStyle}>
       <div style={toolbarStyle}>
@@ -60,11 +63,20 @@ export function GmPage() {
       </div>
       <PartyStatus party={party} />
       {party.characters.length > 0 && (
-        <PartyTable labelledBy={headingId} characters={party.characters} users={users} onOpen={setOpenId} />
+        <PartyTable labelledBy={headingId} characters={party.characters} users={users} onOpen={openId} />
       )}
-      <Sheet open={openId !== undefined} onOpenChange={(isOpen) => isOpen || close()}>
+      <Sheet open={opened !== undefined} onOpenChange={(isOpen) => isOpen || close()}>
         <SheetContent close={close} style={sheetStyle}>
-          {opened ? <PartyEditor key={opened.id} character={opened} player={playerName(users, opened.ownerUserId)} /> : <Deleted />}
+          {opened && party.deletedIds.includes(opened.id) && <Deleted />}
+          {opened && !party.deletedIds.includes(opened.id) && (
+            <PartyEditor
+              key={opened.id}
+              character={opened}
+              player={playerName(users, opened.ownerUserId)}
+              listed={listed !== undefined}
+              onSaved={setOpened}
+            />
+          )}
         </SheetContent>
       </Sheet>
     </div>
@@ -171,14 +183,22 @@ function Deleted() {
   );
 }
 
-function PartyEditor({ character, player }: { character: CharacterView; player: string }) {
-  const save = (patch: CharacterPatch) => partyActions.update(character.id, patch);
+type EditorProps = { character: CharacterView; player: string; listed: boolean; onSaved: (view: CharacterView) => void };
+
+// An unlisted character gets no pushes here, so the sheet says its values may be out of date.
+function PartyEditor({ character, player, listed, onSaved }: EditorProps) {
+  const save = async (patch: CharacterPatch) => onSaved(await partyActions.update(character.id, patch));
   return (
     <>
       <SheetHeader style={{ padding: 0 }}>
         <SheetTitle>{character.name}</SheetTitle>
         <SheetDescription>Played by {player}</SheetDescription>
       </SheetHeader>
+      {!listed && (
+        <p role="status" style={{ margin: 0, fontWeight: 600 }}>
+          No longer in the party list. This shows the sheet as last loaded; you can still save changes.
+        </p>
+      )}
       <PatchEditor character={character} save={save} />
     </>
   );

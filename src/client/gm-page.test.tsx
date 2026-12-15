@@ -80,6 +80,16 @@ const click = (target: HTMLElement) => act(async () => target.click());
 const sheetText = () => container.querySelector("[data-sheet]")?.textContent ?? "";
 const wait = (ms: number) => act(async () => Bun.sleep(ms));
 
+// Brann's sheet is open over the voice party, and his owner just picked no active character.
+async function openBrannInVoicePartyThenDropHim() {
+  await mount([asta, brann]);
+  await click(voiceFilter());
+  await act(async () => answerParty([asta, brann]));
+  await click(button("Brann"));
+  act(() => sdk.push({ type: "activeCharacter", userId: 8, characterId: null }));
+  await wait(1100);
+}
+
 function typeInto(input: HTMLInputElement, value: string) {
   // React tracks the value it set; the prototype's setter bypasses that, as typing does.
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
@@ -239,6 +249,32 @@ test("a push after a failed load adds no row to the error", async () => {
   act(() => sdk.push({ type: "character", character: brann, active: true }));
   expect(container.querySelector("table")).toBeNull();
   expect(container.textContent).toContain("Could not load the party: network down");
+});
+
+test("a character that only left the voice party stays open with a note, not called deleted", async () => {
+  await openBrannInVoicePartyThenDropHim();
+  await act(async () => answerParty([asta]));
+  expect(rowOf("Brann")).toBeUndefined();
+  expect(sheetText()).not.toContain("Character deleted");
+  expect(sheetText()).toContain("No longer in the party list.");
+  expect(field("HP current").value).toBe("9");
+});
+
+test("a failed reload does not call the open character deleted", async () => {
+  await openBrannInVoicePartyThenDropHim();
+  await act(async () => failParty(new Error("network down")));
+  expect(sheetText()).not.toContain("Character deleted");
+  expect(sheetText()).toContain("No longer in the party list.");
+});
+
+test("saving a character that left the list shows the saved values in its sheet", async () => {
+  sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
+  await openBrannInVoicePartyThenDropHim();
+  await act(async () => answerParty([asta]));
+  typeInto(field("HP current"), "4");
+  await click(button("Save"));
+  expect(field("HP current").value).toBe("4");
+  expect(sheetText()).not.toContain("Unsaved changes");
 });
 
 test("saving in the sheet sends only the edited field and the row shows the saved value", async () => {
