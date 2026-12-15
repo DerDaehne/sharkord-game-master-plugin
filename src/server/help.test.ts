@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
 import { roll } from "../dice/dice";
 import { fakeContext } from "./fake-context";
-import { HELP_LINES, registerHelp } from "./help";
+import { HELP_LINES, HELP_SHORT, registerHelp, ROLL_EXAMPLES } from "./help";
 
 const invoker: TInvokerContext = { userId: 4, source: "chat", locale: "en", channelId: 3 };
+const SHORT_LIMIT = 160;
 
 function setup() {
   const fake = fakeContext({ users: [{ id: 4, roleIds: [2] }], gmRole: 5 });
@@ -20,19 +21,32 @@ test("help-gamemaster is ephemeral and takes no arguments", () => {
   expect((help as { args?: unknown }).args).toBeUndefined();
 });
 
-test("help-gamemaster answers any plugin user with the text and posts nothing", async () => {
+test("help-gamemaster describes itself so the composer shows what it does", () => {
+  const { help } = setup();
+
+  expect((help as { description?: string }).description).toMatch(/plugin/);
+});
+
+test("help-gamemaster answers any plugin user with the short text and posts nothing", async () => {
   const { fake, run } = setup();
 
   const answer = await run();
 
-  expect(answer).toBe(HELP_LINES.join("\n"));
+  expect(answer).toBe(HELP_SHORT);
   expect(fake.messages.size).toBe(0);
   expect(fake.pushes).toEqual([]);
   expect(fake.stored.size).toBe(0);
 });
 
-test("the help text names the page, roll, combat with its prerequisites, the game master role and notifications", async () => {
-  const text = (await setup().run()) as string;
+test("the short answer fits the host's four-second toast and names the page, roll and combat start", () => {
+  expect(HELP_SHORT.length).toBeLessThanOrEqual(SHORT_LIMIT);
+  expect(HELP_SHORT).toMatch(/"Dragonbane" page/);
+  expect(HELP_SHORT).toMatch(/\/roll 2d6\+1/);
+  expect(HELP_SHORT).toMatch(/voice.*\/combat start/);
+});
+
+test("the full text names the page, roll, combat with its prerequisites, the game master role and notifications", () => {
+  const text = HELP_LINES.join("\n");
 
   expect(text).toMatch(/"Dragonbane"/);
   expect(text).toMatch(/\/roll d20/);
@@ -43,9 +57,16 @@ test("the help text names the page, roll, combat with its prerequisites, the gam
   expect(text).toMatch(/plugin notifications switched on/);
 });
 
-test("the roll examples in the help text are valid dice notation", () => {
-  const examples = HELP_LINES.join("\n").match(/\/roll (\S+)/g)!.map((example) => example.slice(6).replace(/[,.]$/, ""));
+test("every roll example is in the full text and rolls once typed as the roll command takes it", () => {
+  const text = HELP_LINES.join("\n");
 
-  expect(examples).toEqual(["d20", "2d6+1", "3d6"]);
-  for (const notation of examples) expect(() => roll(notation, () => 1)).not.toThrow();
+  expect(ROLL_EXAMPLES).toContain("3d6 + 2");
+  for (const example of ROLL_EXAMPLES) {
+    expect(text).toContain(`/roll ${example}`);
+    expect(() => roll(example.split(" ").join(""), () => 1)).not.toThrow();
+  }
+});
+
+test("the short roll example is valid dice notation", () => {
+  expect(() => roll(HELP_SHORT.match(/\/roll (\S+?)\./)![1]!, () => 1)).not.toThrow();
 });
