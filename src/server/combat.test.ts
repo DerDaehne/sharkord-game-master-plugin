@@ -54,7 +54,7 @@ test("a player cannot run any subcommand and nothing changes", async () => {
   const before = fake.stored.get(`combat:${CHANNEL}`);
   const messagesBefore = JSON.stringify([...fake.messages]);
 
-  for (const args of [{ sub: "start" }, { sub: "add", a: "Orc" }, { sub: "next" }, { sub: "swap", a: "1", b: "2" }, { sub: "end" }]) {
+  for (const args of [{ sub: "start" }, { sub: "add", who: "Orc" }, { sub: "next" }, { sub: "swap", who: "1", with: "2" }, { sub: "end" }]) {
     await expect(run(playerInvoker, args)).rejects.toThrow(/COMBAT_NOT_GM/);
   }
 
@@ -148,31 +148,49 @@ test("exactly 10 participants start, and add then refuses the 11th without chang
   expect(stored()!.participants).toHaveLength(10);
   const before = fake.stored.get(`combat:${CHANNEL}`);
 
-  await expect(run(gmInvoker, { sub: "add", a: "Orc" })).rejects.toThrow(/COMBAT_TOO_MANY/);
+  await expect(run(gmInvoker, { sub: "add", who: "Orc" })).rejects.toThrow(/COMBAT_TOO_MANY/);
 
   expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
 });
 
-test("next changes only the components: no edit, so no edited mark", async () => {
+test("next edits the text to name whose turn it is now and moves the tracker on", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });
-  const text = fake.messages.get(1)!.content;
+  const [first, second] = stored()!.participants;
+  expect(fake.messages.get(1)!.content).toContain(`${first!.name} is up`);
 
   await run(gmInvoker, { sub: "next" });
 
   const message = fake.messages.get(1)!;
-  expect(message.edits).toBe(0);
-  expect(message.content).toBe(text);
+  expect(message.edits).toBe(1);
+  expect(message.content).toBe(`<p><strong>Initiative</strong>, round 1: ${second!.name} is up</p>`);
   expect((message.components as { props: { current: number } }[])[0]!.props.current).toBe(1);
   expect(stored()!.current).toBe(1);
 });
 
-test("the message text never names whose turn it is", async () => {
-  const { fake, run } = await setup();
-  await run(gmInvoker, { sub: "start" });
-  const combat = JSON.parse(fake.stored.get(`combat:${CHANNEL}`)!) as Combat;
+test("the message text is one line with the round and whose turn it is", () => {
+  const combat: Combat = { round: 2, current: 1, participants: [{ name: "Asta", card: 3 }, { name: "Brann", card: 8 }] };
 
-  expect(trackerText({ ...combat, current: 0 })).toBe(trackerText({ ...combat, current: 1 }));
+  expect(trackerText(combat)).toBe("<p><strong>Initiative</strong>, round 2: Brann is up</p>");
+});
+
+test("a name with markup is escaped in the message text", () => {
+  const combat: Combat = { round: 1, current: 0, participants: [{ name: "<b>Orc", card: 3 }] };
+
+  expect(trackerText(combat)).toContain("&lt;b&gt;Orc is up");
+});
+
+test("every subcommand answers the game master with what it did", async () => {
+  const { run, stored } = await setup();
+
+  expect(await run(gmInvoker, { sub: "start" })).toBe(`Combat started. Round 1: ${turnHolder(stored()!).name} is up`);
+  const answerToAdd = await run(gmInvoker, { sub: "add", who: "Goblin_Chief" });
+  const goblin = stored()!.participants.find((participant) => participant.name === "Goblin Chief")!;
+  expect(answerToAdd).toBe(`Added Goblin Chief with card ${goblin.card}`);
+  const [first, second] = stored()!.participants;
+  expect(await run(gmInvoker, { sub: "swap", who: "1", with: "2" })).toBe(`Swapped the cards of ${first!.name} and ${second!.name}`);
+  expect(await run(gmInvoker, { sub: "next" })).toBe(`Round 1: ${turnHolder(stored()!).name} is up`);
+  expect(await run(gmInvoker, { sub: "end" })).toBe("Combat over after 1 round");
 });
 
 test("next pushes only to the player whose turn it is, never to the other one", async () => {
@@ -194,7 +212,7 @@ test("next pushes only to the player whose turn it is, never to the other one", 
 test("next onto an NPC pushes to nobody", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });
-  await run(gmInvoker, { sub: "add", a: "Orc" });
+  await run(gmInvoker, { sub: "add", who: "Orc" });
   const turns = stored()!.participants.length;
   const before = fake.pushes.length;
 
@@ -219,7 +237,7 @@ test("a failing push does not undo the turn", async () => {
   expect(fake.errors.join()).toContain("push down");
 });
 
-test("a new round after the last participant redraws, counts up and edits the text once", async () => {
+test("a new round after the last participant redraws and counts up in the text", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });
 
@@ -231,48 +249,42 @@ test("a new round after the last participant redraws, counts up and edits the te
   expect(combat.current).toBe(0);
   expect(new Set(combat.participants.map((participant) => participant.card)).size).toBe(2);
   const message = fake.messages.get(1)!;
-  expect(message.edits).toBe(1);
+  expect(message.edits).toBe(2);
   expect(message.content).toContain("round 2");
 });
 
-test("swap exchanges two cards, sorts again and edits the text; bad numbers change nothing", async () => {
+test("swap exchanges two cards and sorts again, the text stays as the turn does; bad numbers change nothing", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });
   const [first, second] = stored()!.participants;
   const before = fake.stored.get(`combat:${CHANNEL}`);
 
-  for (const args of [{ a: "0", b: "1" }, { a: "1", b: "3" }, { a: "x", b: "1" }, { a: "1", b: "1" }, { a: "1" }]) {
+  for (const args of [{ who: "0", with: "1" }, { who: "1", with: "3" }, { who: "x", with: "1" }, { who: "1", with: "1" }, { who: "1" }]) {
     await expect(run(gmInvoker, { sub: "swap", ...args })).rejects.toThrow(/COMBAT_/);
   }
   expect(fake.stored.get(`combat:${CHANNEL}`)).toBe(before);
 
-  await run(gmInvoker, { sub: "swap", a: "1", b: "2" });
+  await run(gmInvoker, { sub: "swap", who: "1", with: "2" });
 
   const swapped = stored()!.participants;
   expect(swapped.map((participant) => participant.userId)).toEqual([second!.userId, first!.userId]);
   expect(swapped.map((participant) => participant.card)).toEqual([first!.card, second!.card]);
-  expect(fake.messages.get(1)!.edits).toBe(1);
+  expect(fake.messages.get(1)!.edits).toBe(0);
 });
 
-test("add puts a named NPC into the order, with underscores read as spaces", async () => {
+test("add puts a named NPC into the order, with underscores read as spaces, and leaves the text as the turn stays", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });
 
-  await run(gmInvoker, { sub: "add", a: "Goblin_Chief" });
+  await run(gmInvoker, { sub: "add", who: "Goblin_Chief" });
 
   const npc = stored()!.participants.find((participant) => participant.userId === undefined)!;
   expect(npc.name).toBe("Goblin Chief");
   expect(stored()!.participants).toHaveLength(3);
-  expect(fake.messages.get(1)!.content).toContain("Goblin Chief");
-});
-
-test("an NPC name is escaped in the message text", async () => {
-  const { fake, run } = await setup();
-  await run(gmInvoker, { sub: "start" });
-
-  await run(gmInvoker, { sub: "add", a: "<b>Orc" });
-
-  expect(fake.messages.get(1)!.content).toContain("&lt;b&gt;Orc");
+  const message = fake.messages.get(1)!;
+  const shown = (message.components as { props: { participants: { name: string }[] } }[])[0]!.props.participants;
+  expect(shown.map((participant) => participant.name)).toContain("Goblin Chief");
+  expect(message.edits).toBe(0);
 });
 
 test("add refuses an empty or overlong name", async () => {
@@ -280,7 +292,7 @@ test("add refuses an empty or overlong name", async () => {
   await run(gmInvoker, { sub: "start" });
 
   await expect(run(gmInvoker, { sub: "add" })).rejects.toThrow(/COMBAT_BAD_NAME/);
-  await expect(run(gmInvoker, { sub: "add", a: "x".repeat(41) })).rejects.toThrow(/COMBAT_BAD_NAME/);
+  await expect(run(gmInvoker, { sub: "add", who: "x".repeat(41) })).rejects.toThrow(/COMBAT_BAD_NAME/);
 });
 
 test("add and swap in a running combat push to nobody", async () => {
@@ -288,10 +300,10 @@ test("add and swap in a running combat push to nobody", async () => {
   await run(gmInvoker, { sub: "start" });
   expect(fake.pushes).toEqual([]);
 
-  await run(gmInvoker, { sub: "add", a: "Orc" });
+  await run(gmInvoker, { sub: "add", who: "Orc" });
   expect(fake.pushes).toEqual([]);
 
-  await run(gmInvoker, { sub: "swap", a: "1", b: "2" });
+  await run(gmInvoker, { sub: "swap", who: "1", with: "2" });
   expect(fake.pushes).toEqual([]);
 });
 
@@ -300,16 +312,16 @@ test("add accepts a name of exactly the maximum length and refuses one character
   await run(gmInvoker, { sub: "start" });
   const longest = "x".repeat(MAX_NAME_LENGTH);
 
-  await run(gmInvoker, { sub: "add", a: longest });
+  await run(gmInvoker, { sub: "add", who: longest });
   expect(stored()!.participants.map((participant) => participant.name)).toContain(longest);
 
-  await expect(run(gmInvoker, { sub: "add", a: longest + "x" })).rejects.toThrow(/COMBAT_BAD_NAME/);
+  await expect(run(gmInvoker, { sub: "add", who: longest + "x" })).rejects.toThrow(/COMBAT_BAD_NAME/);
 });
 
 test("subcommands other than start say that no combat runs when none does", async () => {
   const { run } = await setup();
 
-  for (const args of [{ sub: "add", a: "Orc" }, { sub: "next" }, { sub: "swap", a: "1", b: "2" }, { sub: "end" }]) {
+  for (const args of [{ sub: "add", who: "Orc" }, { sub: "next" }, { sub: "swap", who: "1", with: "2" }, { sub: "end" }]) {
     await expect(run(gmInvoker, args)).rejects.toThrow(/COMBAT_NOT_RUNNING/);
   }
 });
@@ -319,16 +331,16 @@ test("an unknown subcommand and too many words are refused with help", async () 
 
   await expect(run(gmInvoker, { sub: "fight" })).rejects.toThrow(/COMBAT_BAD_SUBCOMMAND/);
   await expect(run(gmInvoker, { sub: "toString" })).rejects.toThrow(/COMBAT_BAD_SUBCOMMAND/);
-  await expect(run(gmInvoker, { sub: "add", a: "Goblin", b: "Chief" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
-  await expect(run(gmInvoker, { sub: "swap", a: "1", b: "2", extra: "3" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
-  await expect(run(gmInvoker, { sub: "next", a: "1" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
-  await expect(run(gmInvoker, { sub: "end", a: "now" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "add", who: "Goblin", with: "Chief" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "swap", who: "1", with: "2", extra: "3" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "next", who: "1" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
+  await expect(run(gmInvoker, { sub: "end", who: "now" })).rejects.toThrow(/COMBAT_TOO_MANY_WORDS/);
 });
 
 test("start with names is refused with the voice channel and add hint, and changes nothing", async () => {
   const { fake, run, stored } = await setup();
 
-  for (const args of [{ sub: "start", a: "Goblin" }, { sub: "start", a: "Goblin", b: "Chief", extra: "Orc" }, { sub: "start", extra: "Orc" }]) {
+  for (const args of [{ sub: "start", who: "Goblin" }, { sub: "start", who: "Goblin", with: "Chief", extra: "Orc" }, { sub: "start", extra: "Orc" }]) {
     const error = (await run(gmInvoker, args).catch((thrown) => thrown)) as Error;
     expect(error.message).toMatch(/^COMBAT_START_TAKES_NO_NAMES/);
     expect(error.message).toMatch(/voice channel/);
@@ -353,13 +365,14 @@ test("start with nobody but the game master in voice says the game master does n
   expect(stored()).toBeNull();
 });
 
-test("the combat arguments tell that start takes no names", async () => {
+test("the combat arguments are named for what goes in them and tell that start takes no names", async () => {
   const { fake } = await setup();
 
   const args = (fake.commands.get("combat") as unknown as { args: { name: string; description: string }[] }).args;
 
+  expect(args.map((arg) => arg.name)).toEqual(["sub", "who", "with", "extra"]);
   expect(args.find((arg) => arg.name === "sub")!.description).toMatch(/start takes no names/);
-  expect(args.find((arg) => arg.name === "a")!.description).toMatch(/add: the name.*only after start/);
+  expect(args.find((arg) => arg.name === "who")!.description).toMatch(/add: the name.*only after start/);
 });
 
 test("the combat survives a plugin reload and next keeps working", async () => {

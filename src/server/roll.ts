@@ -1,7 +1,7 @@
 import type { PluginContext, TCommandArg, TInvokerContext } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import { DICE_ROLL_COMPONENT, type GameMasterContract, type RollArgs } from "../contract";
-import { DiceNotationError, roll, ROLL_HELP, type RolledTerm, type RollDie, type RollResult } from "../dice/dice";
+import { DiceNotationError, roll, ROLL_HELP, type RollDie, type RollResult } from "../dice/dice";
 
 type Context = PluginContext<GameMasterContract>;
 
@@ -12,10 +12,10 @@ export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 // notice that more was typed.
 const ROLL_ARGS: TCommandArg[] = [
   { name: "term", type: "string", required: true, description: "Dice, e.g. 2d6+1" },
-  { name: "part2", type: "string", description: "More of the roll, e.g. + 1" },
-  { name: "part3", type: "string", description: "More of the roll" },
-  { name: "part4", type: "string", description: "More of the roll" },
-  { name: "extra", type: "string", description: "Leave empty: a roll has at most four parts" },
+  { name: "part2", type: "string", description: "optional, e.g. + 1" },
+  { name: "part3", type: "string", description: "optional, e.g. 1" },
+  { name: "part4", type: "string", description: "optional" },
+  { name: "extra", type: "string", description: "leave empty: a roll has at most four parts" },
 ];
 
 export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
@@ -23,15 +23,17 @@ export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
     name: "roll",
     description: "Roll dice for everyone in the channel, e.g. /roll 2d6+1",
     args: ROLL_ARGS,
-    // Errors and help reach only the caller; the roll itself is a plugin message.
+    // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,
-    executes: async (invoker, args) => postRoll(ctx, invoker, joinParts(args), rollDie),
+    executes: async (invoker, args) => rollAnswer(await postRoll(ctx, invoker, joinParts(args), rollDie)),
   });
 
   ctx.actions.register({
     name: "roll",
     description: "Rolls dice notation into the caller's open channel.",
-    executes: async (invoker, payload) => postRoll(ctx, invoker, readNotation(payload), rollDie),
+    executes: async (invoker, payload) => {
+      await postRoll(ctx, invoker, readNotation(payload), rollDie);
+    },
   });
 }
 
@@ -50,7 +52,7 @@ function readNotation(payload: unknown): string {
   return notation;
 }
 
-async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie) {
+async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie): Promise<RollResult> {
   if (invoker.channelId === undefined) {
     throw new Error("ROLL_NO_CHANNEL: no channel is open; open a text channel and roll again");
   }
@@ -63,17 +65,15 @@ async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string
     previews: false,
     components: [{ name: DICE_ROLL_COMPONENT, props: result }],
   });
+  return result;
 }
 
-/** The roll as message text, readable without the dice component. */
+/** Who rolled what and the total; the single dice are only in the dice component. */
 export function describeRoll(name: string, result: RollResult): string {
-  const terms = result.terms.map((term, index) => describeTerm(term, index === 0)).join(" ");
-  return `<p><strong>${Bun.escapeHTML(name)}</strong> rolled ${result.notation}: ${terms} = <strong>${result.total}</strong></p>`;
+  return `<p><strong>${Bun.escapeHTML(name)}</strong> rolled ${result.notation} = <strong>${result.total}</strong></p>`;
 }
 
-function describeTerm(term: RolledTerm, first: boolean): string {
-  const negative = term.kind === "dice" ? term.sign < 0 : term.value < 0;
-  const body = term.kind === "dice" ? `[${term.rolls.join(", ")}]` : String(Math.abs(term.value));
-  if (negative) return `- ${body}`;
-  return first ? body : `+ ${body}`;
+/** The caller's toast, plain text. */
+export function rollAnswer(result: RollResult): string {
+  return `Rolled ${result.notation} = ${result.total}`;
 }

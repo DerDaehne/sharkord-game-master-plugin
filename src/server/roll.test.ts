@@ -51,7 +51,7 @@ test("the roll command is ephemeral so errors and help stay with the caller", ()
   expect(commands.get("roll")?.ephemeral).toBe(true);
 });
 
-test("/roll 2d6+1 posts the roller, notation, dice and total with the dice component", async () => {
+test("/roll 2d6+1 posts one line with roller, notation and total, and the single dice only in the component", async () => {
   const { commands, sent } = freshSetup();
   expect(sent).toHaveLength(0);
 
@@ -60,7 +60,7 @@ test("/roll 2d6+1 posts the roller, notation, dice and total with the dice compo
   expect(sent).toHaveLength(1);
   const [message] = sent;
   expect(message!.channelId).toBe(5);
-  expect(message!.content).toBe("<p><strong>Alice</strong> rolled 2d6+1: [3, 4] + 1 = <strong>8</strong></p>");
+  expect(message!.content).toBe("<p><strong>Alice</strong> rolled 2d6+1 = <strong>8</strong></p>");
   expect(message!.options.parentMessageId).toBeUndefined();
   expect(message!.options.components).toEqual([
     {
@@ -75,6 +75,24 @@ test("/roll 2d6+1 posts the roller, notation, dice and total with the dice compo
       },
     },
   ]);
+});
+
+test("/roll answers the caller with the notation and total", async () => {
+  const { commands } = freshSetup();
+
+  const answer = await commands.get("roll")!.executes(inChannel, { term: "2d6", part2: "+1" });
+
+  expect(answer).toBe("Rolled 2d6+1 = 8");
+});
+
+test("the roll arguments after the first say they are optional or to be left empty", () => {
+  const { commands } = freshSetup();
+
+  const args = (commands.get("roll") as unknown as { args: { name: string; description: string }[] }).args;
+
+  expect(args.map((arg) => arg.name)).toEqual(["term", "part2", "part3", "part4", "extra"]);
+  for (const arg of args.slice(1, 4)) expect(arg.description).toStartWith("optional");
+  expect(args[4]!.description).toStartWith("leave empty");
 });
 
 test("the roll message is sent without link previews", async () => {
@@ -107,15 +125,15 @@ test("/roll joins its parts, so 2d6 + 1 rolls 2d6+1", async () => {
 
   await commands.get("roll")!.executes(inChannel, { term: "2d6", part2: "+", part3: "1" });
 
-  expect(sent[0]!.content).toContain("rolled 2d6+1: [3, 4] + 1 = <strong>8</strong>");
+  expect(sent[0]!.content).toContain("rolled 2d6+1 = <strong>8</strong>");
 });
 
-test("/roll with a subtracted modifier shows it as subtracted", async () => {
+test("/roll with a subtracted modifier totals it as subtracted", async () => {
   const { commands, sent } = freshSetup();
 
   await commands.get("roll")!.executes(inChannel, { term: "3d6-2+1d4" });
 
-  expect(sent[0]!.content).toContain("rolled 3d6-2+1d4: [3, 4, 3] - 2 + [4] = <strong>12</strong>");
+  expect(sent[0]!.content).toContain("rolled 3d6-2+1d4 = <strong>12</strong>");
 });
 
 test("/roll with invalid notation answers only the caller and posts nothing", async () => {

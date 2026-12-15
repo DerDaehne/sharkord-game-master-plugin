@@ -14,15 +14,15 @@ export type GameMasterContract = {
     "char.voiceState": { payload: { channelId: number }; response: VoiceStateEntry[] };
   };
   commands: {
-    roll: { args: RollArgs; response: void };
-    combat: { args: CombatArgs; response: void };
+    roll: { args: RollArgs; response: string };
+    combat: { args: CombatArgs; response: string };
     "help-gamemaster": { args: void; response: string };
   };
   push: CharacterPush | CombatPush;
 };
 
-/** `combat <sub> [a] [b]`; `extra` only catches a fourth token, which is refused. */
-export type CombatArgs = { sub?: string; a?: string; b?: string; extra?: string };
+/** `combat <sub> [who] [with]`; `extra` only catches a fourth token, which is refused. */
+export type CombatArgs = { sub?: string; who?: string; with?: string; extra?: string };
 
 /** Name of the message component that draws the initiative order. */
 export const INITIATIVE_COMPONENT = "initiative-tracker";
