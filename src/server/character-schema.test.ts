@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { errorField, splitError } from "../client/character-list";
 import { ERROR_PREFIX, type Character } from "../contract";
 import { applyPatch, CharacterError, newCharacter, publicState, readStoredCharacter } from "./character-schema";
 
@@ -103,6 +104,38 @@ for (const [path, wrong, patch] of invalidPatches) {
     expect(character).toEqual(before);
   });
 }
+
+function rejection(attempt: () => unknown): string {
+  try {
+    attempt();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  throw new Error("NOT_REJECTED: the attempt was accepted");
+}
+
+const SENTENCE = /^[A-Z][^]*\.$/;
+/** a path like "hp.max" or "skills[0].name" inside the text */
+const FIELD_PATH = /\w[.[]\w/;
+
+for (const [path, wrong, patch] of invalidPatches) {
+  test(`${path}: the message for ${wrong} is a sentence without a field path, shown as is at its field`, () => {
+    const message = rejection(() => applyPatch(base(), patch));
+    const text = message.slice(`${path}: `.length);
+
+    expect(text).toMatch(SENTENCE);
+    expect(text).not.toMatch(FIELD_PATH);
+    expect(text).not.toContain(path);
+    if (errorField(message, base())) expect(splitError(message, base())).toEqual({ errors: { [path]: text } });
+  });
+}
+
+test("the refusals of a stored character are sentences", () => {
+  const newer = rejection(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID));
+  const invalid = rejection(() => readStoredCharacter({ ...base(), name: "" }, ID));
+
+  for (const message of [newer, invalid]) expect(message.slice(`${ERROR_PREFIX.notFound}: `.length)).toMatch(SENTENCE);
+});
 
 test("a valid patch replaces lists and texts and merges pools one level deep", () => {
   const patched = applyPatch(base(), {
