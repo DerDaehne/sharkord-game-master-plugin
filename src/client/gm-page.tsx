@@ -4,8 +4,9 @@ import { Button } from "@sharkord/ui/src/components/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { useId, useState, type CSSProperties } from "react";
 import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type Pool } from "../contract";
-import { ACTIVE_MARK, PatchEditor } from "./dragonbane-page";
+import { ACTIVE_MARK } from "./dragonbane-page";
 import { partyActions, useParty, type PartyState } from "./party-store";
+import { PatchEditor } from "./patch-editor";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const pageStyle: CSSProperties = {
