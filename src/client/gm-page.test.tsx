@@ -251,6 +251,14 @@ test("a push after a failed load adds no row to the error", async () => {
   expect(container.textContent).toContain("Could not load the party: network down");
 });
 
+test("the open sheet shows a player's change to its character at once", async () => {
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  act(() => sdk.push({ type: "character", character: { ...brann, hp: { current: 2, max: 14 } }, active: true }));
+  expect(field("HP current").value).toBe("2");
+  expect(sheetText()).not.toContain("No longer in the party list.");
+});
+
 test("a character that only left the voice party stays open with a note, not called deleted", async () => {
   await openBrannInVoicePartyThenDropHim();
   await act(async () => answerParty([asta]));
