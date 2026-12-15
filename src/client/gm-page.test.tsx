@@ -12,7 +12,6 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { GmPage } = await import("./gm-page");
-const { RELOAD_INTERVAL_MS } = await import("./party-store");
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({
@@ -26,14 +25,22 @@ const brann = sampleCharacter({
 
 let root: Root | undefined;
 let container: HTMLElement;
+// settle the most recent char.listParty request
 let answerParty: (list: CharacterView[]) => void;
+let failParty: (error: Error) => void;
 
 beforeEach(() => {
   sdk.calls = [];
   sdk.payloads = [];
   sdk.users = [{ id: 7, name: "Mira" }];
   sdk.currentVoiceChannelId = undefined;
-  sdk.answers = { "char.listParty": () => new Promise((resolve) => (answerParty = resolve)) };
+  sdk.answers = {
+    "char.listParty": () =>
+      new Promise((resolve, reject) => {
+        answerParty = resolve;
+        failParty = reject;
+      }),
+  };
   container = document.createElement("div");
   document.body.append(container);
 });
@@ -70,6 +77,7 @@ const voiceFilter = () =>
     .find((label) => label.textContent === "Only my voice channel")!
     .querySelector("input")!;
 const click = (target: HTMLElement) => act(async () => target.click());
+const wait = (ms: number) => act(async () => Bun.sleep(ms));
 
 function typeInto(input: HTMLInputElement, value: string) {
   // React tracks the value it set; the prototype's setter bypasses that, as typing does.
@@ -153,17 +161,58 @@ test("an empty voice party in a voice channel says no one there has an active ch
   expect(container.textContent).toContain("No one in your voice channel has an active character.");
 });
 
-test("ten pushes the voice party cannot place reload it once, after the reload interval", async () => {
+test("ten pushes the voice party cannot place reload it once, one second after the first", async () => {
   await mount([asta]);
   await click(voiceFilter());
   await act(async () => answerParty([asta]));
   const before = partyRequests().length;
   for (let i = 0; i < 10; i++) act(() => sdk.push({ type: "activeCharacter", userId: 8, characterId: brann.id }));
+  await wait(900);
   expect(partyRequests()).toHaveLength(before);
-  await act(async () => Bun.sleep(RELOAD_INTERVAL_MS + 50));
+  await wait(200);
   await act(async () => answerParty([asta, brann]));
   expect(partyRequests().slice(before)).toEqual([{ voiceOnly: true }]);
   expect(rowOf("Brann")).toBeDefined();
+});
+
+test("Refresh keeps the voice filter", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  await act(async () => answerParty([asta]));
+  await click(button("Refresh"));
+  expect(partyRequests().at(-1)).toEqual({ voiceOnly: true });
+  expect(voiceFilter().checked).toBe(true);
+});
+
+test("the answer to an older request does not replace a newer one", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  const first = answerParty;
+  await click(voiceFilter());
+  await act(async () => answerParty([asta, brann]));
+  await act(async () => first([]));
+  expect(voiceFilter().checked).toBe(false);
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+});
+
+test("the rejection of an older request does not replace a newer answer", async () => {
+  await mount([asta]);
+  await click(voiceFilter());
+  const first = failParty;
+  await click(voiceFilter());
+  await act(async () => answerParty([asta, brann]));
+  await act(async () => first(new Error("network down")));
+  expect(container.textContent).not.toContain("Could not load the party");
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+});
+
+test("a push after a failed load adds no row to the error", async () => {
+  rejectParty("network down");
+  open();
+  await act(async () => {});
+  act(() => sdk.push({ type: "character", character: brann, active: true }));
+  expect(container.querySelector("table")).toBeNull();
+  expect(container.textContent).toContain("Could not load the party: network down");
 });
 
 test("saving in the sheet sends only the edited field and the row shows the saved value", async () => {

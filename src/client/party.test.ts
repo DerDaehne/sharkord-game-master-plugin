@@ -20,14 +20,15 @@ test("a push about an unlisted character is added to the full party", () => {
 });
 
 test("a push about an unlisted character reloads the voice party instead of guessing whether it belongs", () => {
-  const result = applyPartyPush([asta], { type: "character", character: ylva, active: false }, true);
-  expect(result).toEqual({ characters: [asta], reload: true });
+  // brann has the same owner as ylva, so only the character id tells them apart
+  const result = applyPartyPush([asta, brann], { type: "character", character: ylva, active: false }, true);
+  expect(result).toEqual({ characters: [asta, brann], reload: true });
 });
 
-test("a deleted character leaves the list without a reload", () => {
+test("a deleted character leaves the list without a reload, and its owner's other characters stay", () => {
   for (const voiceOnly of [false, true]) {
-    const result = applyPartyPush([asta, brann], { type: "characterDeleted", characterId: asta.id }, voiceOnly);
-    expect(result).toEqual({ characters: [brann], reload: false });
+    const result = applyPartyPush([asta, brann, ylva], { type: "characterDeleted", characterId: brann.id }, voiceOnly);
+    expect(result).toEqual({ characters: [asta, ylva], reload: false });
   }
 });
 
@@ -55,17 +56,22 @@ test("pushes that are not about characters leave the list as it is", () => {
   expect([voiceState.reload, turn.reload]).toEqual([false, false]);
 });
 
-// The wait resolves only when the test says the interval has passed.
+// The wait resolves only when the test says the interval has passed, and records how long it was asked to be.
 function manualClock() {
   const pending: (() => void)[] = [];
+  const requestedMs: number[] = [];
   return {
-    wait: () => new Promise<void>((resolve) => pending.push(resolve)),
+    wait: (ms: number) => {
+      requestedMs.push(ms);
+      return new Promise<void>((resolve) => pending.push(resolve));
+    },
     elapse: async () => {
       await Bun.sleep(0);
       pending.shift()?.();
       await Bun.sleep(0);
     },
     waiting: () => pending.length,
+    requestedMs,
   };
 }
 
@@ -76,6 +82,7 @@ test("ten reload requests within one interval end in one reload, after the inter
   for (let i = 0; i < 10; i++) request();
   await Bun.sleep(0);
   expect(reloads).toBe(0);
+  expect(clock.requestedMs).toEqual([1000]);
   await clock.elapse();
   expect(reloads).toBe(1);
   expect(clock.waiting()).toBe(0);
@@ -108,6 +115,7 @@ test("a request while a reload runs waits for it and a further interval, so two 
   await Bun.sleep(0);
   expect(running).toBe(0);
   expect(overlapped).toBe(false);
+  expect(clock.requestedMs).toEqual([1000, 1000]);
 });
 
 test("a failed reload does not stop later requests from reloading", async () => {
