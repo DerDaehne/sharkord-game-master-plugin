@@ -5,6 +5,7 @@ import { DiceRoll } from "./dice-roll";
 import { DragonbanePage } from "./dragonbane-page";
 import { InitiativeTracker } from "./initiative-tracker";
 import { TurnNotifier } from "./turn-notifier";
+import { VoiceCardBadge, VoiceRowHp } from "./voice-badges";
 
 export const pages: TPluginPages = [{ id: "dragonbane", label: "Dragonbane", component: DragonbanePage }];
 
@@ -13,4 +14,8 @@ export const messageComponents: TPluginMessageComponentsMap = {
   [INITIATIVE_COMPONENT]: InitiativeTracker,
 };
 
-export const components: TPluginComponentsMapBySlotId = { [PluginSlot.TOPBAR_RIGHT]: [TurnNotifier] };
+export const components: TPluginComponentsMapBySlotId = {
+  [PluginSlot.TOPBAR_RIGHT]: [TurnNotifier],
+  [PluginSlot.VOICE_USER_CARD]: [VoiceCardBadge],
+  [PluginSlot.VOICE_USER_ROW]: [VoiceRowHp],
+};

@@ -1,0 +1,201 @@
+import "./test-dom";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import type { PublicCharacterState, VoiceStateEntry } from "../contract";
+import { installSdkMock, sdk } from "./sdk-mock";
+
+installSdkMock();
+const { createRoot } = await import("react-dom/client");
+const { VoiceCardBadge, VoiceRowHp } = await import("./voice-badges");
+
+const VOICE = 20;
+const OTHER_VOICE = 21;
+const ASTA = 7;
+const BRANN = 8;
+const asta: PublicCharacterState = { characterId: "7:a", name: "Asta", hp: { current: 9, max: 14 }, wp: { current: 11, max: 11 }, conditions: ["dazed", "scared"] };
+const brann: PublicCharacterState = { characterId: "8:b", name: "Brann", hp: { current: 12, max: 12 }, wp: { current: 4, max: 8 }, conditions: [] };
+
+let root: Root | undefined;
+let container: HTMLElement;
+let snapshotRequests: unknown[];
+let settleSnapshot: (entries: VoiceStateEntry[]) => void;
+
+beforeEach(() => {
+  sdk.calls = [];
+  sdk.currentVoiceChannelId = VOICE;
+  snapshotRequests = [];
+  sdk.answers = {
+    "char.voiceState": (payload) => {
+      snapshotRequests.push(payload);
+      return new Promise((resolve) => (settleSnapshot = resolve));
+    },
+  };
+  container = document.createElement("div");
+});
+
+afterEach(async () => {
+  act(() => root?.unmount());
+  root = undefined;
+  // lets the store notice that no badge is mounted any more
+  await act(async () => {});
+});
+
+type Slot = { kind: "card" | "row"; channelId: number; userId: number };
+
+function render(slots: Slot[]) {
+  root ??= createRoot(container);
+  act(() =>
+    root!.render(
+      slots.map(({ kind, channelId, userId }, index) => {
+        const Component = kind === "card" ? VoiceCardBadge : VoiceRowHp;
+        return (
+          <div key={index} data-slot={`${kind}-${channelId}-${userId}`}>
+            <Component channelId={channelId} userId={userId} />
+          </div>
+        );
+      }),
+    ),
+  );
+}
+
+const slot = (kind: Slot["kind"], userId: number, channelId = VOICE) => container.querySelector(`[data-slot="${kind}-${channelId}-${userId}"]`)!;
+const snapshot = async (entries: VoiceStateEntry[]) => act(async () => settleSnapshot(entries));
+const push = (userId: number, state: PublicCharacterState | null) => act(() => sdk.push({ type: "voiceState", userId, state }));
+const tableOf = (userIds: number[]): Slot[] =>
+  userIds.flatMap((userId) => [
+    { kind: "card", channelId: VOICE, userId },
+    { kind: "row", channelId: VOICE, userId },
+  ]);
+
+test("six cards and six rows of the own channel load its states with one request", async () => {
+  render(tableOf([1, 2, 3, 4, 5, ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  expect(snapshotRequests).toEqual([{ channelId: VOICE }]);
+  expect(sdk.calls).toEqual(["char.voiceState"]);
+  expect(slot("card", ASTA).textContent).toContain("HP 9/14");
+  expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+});
+
+test("a pushed state shows on card and row without a request", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  push(ASTA, { ...asta, hp: { current: 3, max: 14 } });
+
+  expect(slot("card", ASTA).textContent).toContain("HP 3/14");
+  expect(slot("row", ASTA).textContent).toBe("HP 3/14");
+  expect(sdk.calls).toEqual(["char.voiceState"]);
+});
+
+test("a user without an active character shows nothing on card and row", async () => {
+  render(tableOf([ASTA, BRANN]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  expect(slot("card", ASTA).textContent).not.toBe("");
+  expect(slot("card", BRANN).innerHTML).toBe("");
+  expect(slot("row", BRANN).innerHTML).toBe("");
+});
+
+test("rows of a channel the viewer is not connected to show nothing, not even a known state", async () => {
+  render([...tableOf([ASTA]), { kind: "row", channelId: OTHER_VOICE, userId: ASTA }]);
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+  expect(slot("row", ASTA, OTHER_VOICE).innerHTML).toBe("");
+});
+
+test("the badge names HP, WP and every active condition in its text, title and label and takes no focus", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+  const badge = slot("card", ASTA).firstElementChild as HTMLElement;
+
+  expect(badge.getAttribute("role")).toBe("img");
+  expect(badge.getAttribute("aria-label")).toBe("Asta, HP 9/14, WP 11/11, dazed, scared");
+  expect(badge.title).toBe("Asta, HP 9/14, WP 11/11, dazed, scared");
+  expect(badge.textContent).toBe("HP 9/14 WP 11/11dazedscared");
+  expect(badge.tabIndex).toBe(-1);
+});
+
+test("a changed or cleared active character changes or removes the badge", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  push(ASTA, { ...brann, characterId: "7:c", name: "Ylva" });
+  expect(slot("card", ASTA).firstElementChild!.getAttribute("aria-label")).toStartWith("Ylva, HP 12/12");
+
+  push(ASTA, null);
+  expect(slot("card", ASTA).innerHTML).toBe("");
+  expect(slot("row", ASTA).innerHTML).toBe("");
+});
+
+test("a push that arrives while the snapshot loads wins over its entry", async () => {
+  render(tableOf([ASTA, BRANN]));
+  push(ASTA, { ...asta, hp: { current: 1, max: 14 } });
+  push(BRANN, null);
+
+  await snapshot([
+    { userId: ASTA, state: asta },
+    { userId: BRANN, state: brann },
+  ]);
+
+  expect(slot("row", ASTA).textContent).toBe("HP 1/14");
+  expect(slot("row", BRANN).innerHTML).toBe("");
+});
+
+test("moving to another voice channel drops the old states and loads the new channel's", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  sdk.currentVoiceChannelId = OTHER_VOICE;
+  render([{ kind: "row", channelId: OTHER_VOICE, userId: ASTA }, { kind: "row", channelId: OTHER_VOICE, userId: BRANN }]);
+  expect(slot("row", ASTA, OTHER_VOICE).innerHTML).toBe("");
+  await snapshot([{ userId: BRANN, state: brann }]);
+
+  expect(snapshotRequests).toEqual([{ channelId: VOICE }, { channelId: OTHER_VOICE }]);
+  expect(slot("row", ASTA, OTHER_VOICE).innerHTML).toBe("");
+  expect(slot("row", BRANN, OTHER_VOICE).textContent).toBe("HP 12/12");
+});
+
+test("leaving voice shows nothing and requests nothing", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  sdk.currentVoiceChannelId = undefined;
+  render([{ kind: "row", channelId: VOICE, userId: ASTA }]);
+
+  expect(slot("row", ASTA).innerHTML).toBe("");
+  expect(snapshotRequests).toHaveLength(1);
+});
+
+test("unmounting and mounting again in the same task keeps the states without a second request", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+
+  act(() => {
+    root!.unmount();
+    root = createRoot(container);
+    root.render(<VoiceRowHp channelId={VOICE} userId={ASTA} />);
+  });
+  await act(async () => {});
+
+  expect(container.textContent).toBe("HP 9/14");
+  expect(snapshotRequests).toHaveLength(1);
+});
+
+test("after the last badge unmounts, the next mount loads afresh and shows nothing from before", async () => {
+  render(tableOf([ASTA]));
+  const settleFirst = settleSnapshot;
+  act(() => root!.unmount());
+  root = undefined;
+  await act(async () => {});
+  await act(async () => settleFirst([{ userId: ASTA, state: asta }]));
+
+  render(tableOf([ASTA]));
+  expect(slot("row", ASTA).innerHTML).toBe("");
+  await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 5, max: 14 } } }]);
+
+  expect(snapshotRequests).toHaveLength(2);
+  expect(slot("row", ASTA).textContent).toBe("HP 5/14");
+});
