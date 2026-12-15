@@ -11,7 +11,9 @@ import {
 } from "../../contract";
 import {
   CheckField,
+  controlLineStyle,
   NumberField,
+  RemoveButton,
   rowStyle,
   Section,
   SelectField,
@@ -158,7 +160,7 @@ export function SheetSkills(props: SheetBlockProps) {
             options={ATTRIBUTE_KEYS}
             onChange={(attribute) => change(index, { attribute })}
           />
-          <span style={{ fontSize: 13, paddingBottom: 6 }}>
+          <span style={{ ...controlLineStyle, fontSize: 13 }}>
             ({skill.attribute} {character.attributes[skill.attribute]})
           </span>
           <NumberField path={`skills[${index}].value`} label="Value" value={skill.value} min={0} max={20} onChange={(value) => change(index, { value })} />
@@ -169,7 +171,7 @@ export function SheetSkills(props: SheetBlockProps) {
             checked={skill.advancement}
             onChange={(advancement) => change(index, { advancement })}
           />
-          <SheetButton label={`Remove skill ${index + 1}`} onClick={() => onChange({ skills: skills.toSpliced(index, 1) })} />
+          <RemoveButton label={`Remove skill ${index + 1}`} onClick={() => onChange({ skills: skills.toSpliced(index, 1) })} />
         </div>
       ))}
       <SheetButton label="Add skill" onClick={() => onChange({ skills: [...skills, NEW_SKILL] })} />
@@ -234,7 +236,7 @@ function WeaponRows({ character, onChange }: SheetBlockProps) {
             width={220}
             onChange={(features) => change(index, { features })}
           />
-          <SheetButton label={`Remove weapon ${index + 1}`} onClick={() => onChange({ weapons: weapons.toSpliced(index, 1) })} />
+          <RemoveButton label={`Remove weapon ${index + 1}`} onClick={() => onChange({ weapons: weapons.toSpliced(index, 1) })} />
         </div>
       ))}
       <SheetButton label="Add weapon" onClick={() => onChange({ weapons: [...weapons, NEW_WEAPON] })} />
@@ -287,7 +289,7 @@ function GearRows({ character, onChange }: SheetBlockProps) {
             max={999}
             onChange={(quantity) => change(index, { quantity })}
           />
-          <SheetButton label={`Remove item ${index + 1}`} onClick={() => onChange({ gear: gear.toSpliced(index, 1) })} />
+          <RemoveButton label={`Remove item ${index + 1}`} onClick={() => onChange({ gear: gear.toSpliced(index, 1) })} />
         </div>
       ))}
       <SheetButton label="Add item" onClick={() => onChange({ gear: [...gear, NEW_GEAR] })} />
@@ -299,7 +301,7 @@ export function SheetNotes(props: SheetBlockProps) {
   const { character, onChange } = props;
   return (
     <Section title="Notes" props={props}>
-      <TextAreaField path="notes" label="Notes" value={character.notes} maxLength={4000} onChange={(notes) => onChange({ notes })} />
+      <TextAreaField path="notes" value={character.notes} maxLength={4000} onChange={(notes) => onChange({ notes })} />
     </Section>
   );
 }

@@ -26,9 +26,20 @@ function render(node: ReactNode): HTMLElement {
 }
 
 const controls = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLInputElement>("input, select, textarea"));
+
+/** The visible text that names a control: its label's, or that of the elements aria-labelledby points to. */
+function nameOf(control: HTMLElement): string {
+  const labelledBy = control.getAttribute("aria-labelledby");
+  if (labelledBy !== null) return labelledBy.split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+  const label = Array.from(document.querySelectorAll("label")).find((candidate) => candidate.htmlFor === control.id);
+  return label?.textContent ?? "";
+}
+
+/** The one control named by the text, like Testing Library's getByLabelText. */
 const byLabel = (container: HTMLElement, text: string) => {
-  const label = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent === text);
-  return container.ownerDocument.getElementById(label!.htmlFor) as HTMLInputElement;
+  const named = controls(container).filter((control) => nameOf(control) === text);
+  expect(named).toHaveLength(1);
+  return named[0]!;
 };
 
 function typeInto(input: HTMLInputElement, value: string) {
@@ -81,13 +92,43 @@ test("the armor rating can be edited once the armor has a name", () => {
   expect(byLabel(container, "Armor rating").readOnly).toBe(false);
 });
 
-test("every control of the whole sheet has a visible label linked by id", () => {
+test("every control of the whole sheet is named by visible text linked by id", () => {
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
-  const labelled = controls(container).filter((control) =>
-    Array.from(container.querySelectorAll("label")).some((label) => label.htmlFor === control.id && label.textContent !== ""),
-  );
+  const named = controls(container).filter((control) => nameOf(control) !== "");
   expect(controls(container).length).toBeGreaterThan(40);
-  expect(labelled).toHaveLength(controls(container).length);
+  expect(named).toHaveLength(controls(container).length);
+});
+
+test("Notes shows once and names the notes field", () => {
+  const container = render(<SheetNotes character={sampleCharacter()} onChange={() => {}} />);
+  const shown = Array.from(container.querySelectorAll("h2, label")).filter((element) => element.textContent === "Notes");
+  expect(shown).toHaveLength(1);
+  expect(byLabel(container, "Notes").value).toBe("Owes the ferryman a favour.");
+});
+
+test("a remove button shows a short text and names its row for screen readers", () => {
+  const patches: CharacterPatch[] = [];
+  const character = sampleCharacter({ skills: [{ ...sampleCharacter().skills[0]!, name: "Hiding" }, sampleCharacter().skills[0]!] });
+  const container = render(<SheetSkills character={character} onChange={(patch) => patches.push(patch)} />);
+  const remove = Array.from(container.querySelectorAll("button")).filter((button) => button.textContent === "Remove");
+  expect(remove.map((button) => button.getAttribute("aria-label"))).toEqual(["Remove skill 1", "Remove skill 2"]);
+  act(() => remove[0]!.click());
+  expect(patches).toEqual([{ skills: [character.skills[1]!] }]);
+});
+
+test("every control of a read-only sheet is dimmed and marked aria-readonly", () => {
+  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} readOnly />);
+  const locked = controls(container).filter((control) => control.getAttribute("aria-readonly") === "true" && control.style.opacity === "0.5");
+  expect(controls(container).length).toBeGreaterThan(40);
+  expect(locked).toHaveLength(controls(container).length);
+});
+
+test("an empty armor slot dims its rating and marks it aria-readonly, a named one does not", () => {
+  const container = render(<CharacterSheet character={sampleCharacter({ armor: { name: "Vest", rating: 1 }, helmet: null })} onChange={() => {}} />);
+  const helmet = byLabel(container, "Helmet rating");
+  const armor = byLabel(container, "Armor rating");
+  expect([helmet.getAttribute("aria-readonly"), helmet.style.opacity]).toEqual(["true", "0.5"]);
+  expect([armor.hasAttribute("aria-readonly"), armor.style.opacity]).toEqual([false, ""]);
 });
 
 test("a field error shows at its field, marked invalid and linked by aria-describedby", () => {
