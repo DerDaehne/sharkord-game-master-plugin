@@ -26,8 +26,10 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    // What was listed misses every push from now on, so the next mount must not show it.
-    if (listeners.size === 0) state = { status: "loading", characters: [] };
+    // What was listed, or is still loading, misses every push from now on, so the next mount must not show it.
+    if (listeners.size > 0) return;
+    state = { status: "loading", characters: [] };
+    loadRun++;
   };
 }
 

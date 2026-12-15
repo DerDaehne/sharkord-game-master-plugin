@@ -62,6 +62,18 @@ test("a remount shows no list from before the unmount while it loads afresh", as
   expect(seen!.characters).toEqual([]);
 });
 
+test("a load that settles after the last unmount shows nothing on the next mount", async () => {
+  mount();
+  const settleFirstLoad = sdk.resolveList;
+  act(() => root!.unmount());
+  await act(async () => settleFirstLoad([asta, brann]));
+  mount();
+  expect(seen!.status).toBe("loading");
+  expect(seen!.characters).toEqual([]);
+  await load([brann]);
+  expect(seen!.characters.map((character) => character.name)).toEqual(["Brann"]);
+});
+
 test("a push after the load updates the shared list", async () => {
   mount();
   await load([asta, brann]);

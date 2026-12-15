@@ -52,6 +52,12 @@ describe("applyPush", () => {
     const list = applyPush([first, second], { type: "activeCharacter", userId: 9, characterId: null }, OWN);
     expect(list.map((character) => character.active)).toEqual([true, false]);
   });
+
+  test("pushes about other things than the own characters leave the list as it is", () => {
+    const list = [first, second];
+    expect(applyPush(list, { type: "yourTurn", channelId: 20, name: "Asta" }, OWN)).toBe(list);
+    expect(applyPush(list, { type: "voiceState", userId: OWN, state: null }, OWN)).toBe(list);
+  });
 });
 
 describe("withPatch", () => {
