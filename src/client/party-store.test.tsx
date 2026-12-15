@@ -42,3 +42,16 @@ test("a reload keeps the ids a push reported deleted", async () => {
   expect(seen!.status).toBe("ready");
   expect(seen!.deletedIds).toEqual([asta.id]);
 });
+
+test("a failed reload keeps the ids a push reported deleted", async () => {
+  sdk.answers["char.listParty"] = () => Promise.resolve([asta, brann]);
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<Probe />));
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+
+  sdk.answers["char.listParty"] = () => Promise.reject(new Error("party down"));
+  await act(() => partyActions.refresh());
+
+  expect(seen!.status).toBe("failed");
+  expect(seen!.deletedIds).toEqual([asta.id]);
+});

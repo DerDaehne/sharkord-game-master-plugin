@@ -87,6 +87,17 @@ test("the remaining consumer keeps its list when another one unmounts", async ()
   expect(seen!.characters.map((character) => character.name)).toEqual(["Brann"]);
 });
 
+test("the remaining consumer gets the list that was loading when another one unmounts", async () => {
+  root = createRoot(document.createElement("div"));
+  act(() => root!.render([<Probe key="a" />, <Probe key="b" />]));
+
+  act(() => root!.render([<Probe key="a" />]));
+  await load([asta, brann]);
+
+  expect(seen!.status).toBe("ready");
+  expect(seen!.characters.map((character) => character.name)).toEqual(["Asta", "Brann"]);
+});
+
 test("a push after the load updates the shared list", async () => {
   mount();
   await load([asta, brann]);

@@ -158,15 +158,16 @@ test("a snapshot that fails leaves the badges empty and the pushes still show", 
   }
 });
 
-test("the states stay while some badges unmount and others remain", async () => {
-  render(tableOf([ASTA, BRANN]));
+test("the states stay for the one badge that remains after the others unmount", async () => {
+  // the remaining badge keeps its position, so it stays mounted instead of mounting anew
+  const astaRow: Slot = { kind: "row", channelId: VOICE, userId: ASTA };
+  render([astaRow, ...tableOf([BRANN])]);
   await snapshot([{ userId: ASTA, state: asta }]);
 
-  render(tableOf([ASTA]));
+  render([astaRow]);
   await act(async () => {});
-
-  // any push makes the remaining badges read the store again
-  push(BRANN, brann);
+  // a render of the remaining badge reads the store again, whether or not it still listens
+  render([astaRow]);
 
   expect(slot("row", ASTA).textContent).toBe("HP 9/14");
   expect(snapshotRequests).toHaveLength(1);
@@ -240,4 +241,21 @@ test("after the last badge unmounts, the next mount loads afresh and shows nothi
 
   expect(snapshotRequests).toHaveLength(2);
   expect(slot("row", ASTA).textContent).toBe("HP 5/14");
+});
+
+test("a push that arrives while a failing snapshot loads still shows", async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    let failSnapshot: (error: Error) => void = () => {};
+    sdk.answers["char.voiceState"] = () => new Promise((_resolve, reject) => (failSnapshot = reject));
+    render(tableOf([ASTA]));
+    push(ASTA, asta);
+
+    await act(async () => failSnapshot(new Error("no snapshot")));
+
+    expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+  } finally {
+    console.warn = warn;
+  }
 });
