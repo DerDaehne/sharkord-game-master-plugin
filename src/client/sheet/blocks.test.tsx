@@ -37,6 +37,27 @@ function containerWidth(width: number) {
   } as unknown as typeof ResizeObserver;
 }
 
+/** Observers whose reports the test drives, each with a flag for whether it was disconnected. */
+function controllableObservers() {
+  const live: { report: (width: number) => void; disconnected: boolean }[] = [];
+  globalThis.ResizeObserver = class {
+    entry = { report: (_: number) => {}, disconnected: false };
+    callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+      live.push(this.entry);
+    }
+    observe(target: Element) {
+      this.entry.report = (width) => this.callback([{ target, contentRect: { width } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {
+      this.entry.disconnected = true;
+    }
+  } as unknown as typeof ResizeObserver;
+  return live;
+}
+
 function render(node: ReactNode): HTMLElement {
   const container = document.createElement("div");
   document.body.append(container);
@@ -233,6 +254,7 @@ test("every select of a read-only sheet is disabled", () => {
 
 const rowsOf = (table: Element) => Array.from(table.querySelectorAll('[role="row"]'));
 const tableNamed = (container: HTMLElement, label: string) => container.querySelector(`[role="table"][aria-label="${label}"]`);
+const tablesShown = (container: HTMLElement) => Array.from(container.querySelectorAll('[role="table"]')).map((table) => table.getAttribute("aria-label"));
 const skill = sampleCharacter().skills[0]!;
 const weapon = sampleCharacter().weapons[0]!;
 
@@ -374,4 +396,62 @@ test("the right column at its narrowest still shows skills and weapons as rows",
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
   const tables = Array.from(container.querySelectorAll('[role="table"]')).map((table) => table.getAttribute("aria-label"));
   expect(tables).toEqual(["Skills", "Weapons"]);
+});
+
+// What each table needs, summed from its columns: skills 112 + 148 + 88 + 64 + 48 and weapons
+// 112 + 72 + 72 + 72 + 88 + 112, each with an 80 px remove column and a gap of 8 between columns.
+const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
+const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
+
+test.each([
+  ["Skills", SheetSkills, SKILLS_NEED],
+  ["Weapons", SheetEquipment, WEAPONS_NEED],
+] satisfies [string, (props: SheetBlockProps) => ReactNode, number][])(
+  "%s become rows at exactly the width their columns need and cards one pixel below",
+  (label, Block, needed) => {
+    const live = controllableObservers();
+    const container = render(<Block character={sampleCharacter()} onChange={() => {}} />);
+    act(() => live[0]!.report(needed - 1));
+    const below = tablesShown(container);
+    act(() => live[0]!.report(needed));
+    expect([below, tablesShown(container)]).toEqual([[], [label]]);
+  },
+);
+
+test("a table follows its container back and forth between rows and cards", () => {
+  const live = controllableObservers();
+  const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
+  const seen = [tablesShown(container)];
+  for (const width of [1000, 300, 1000]) {
+    act(() => live[0]!.report(width));
+    seen.push(tablesShown(container));
+  }
+  expect(seen).toEqual([[], ["Skills"], [], ["Skills"]]);
+});
+
+test("every observer a sheet started is disconnected when it unmounts", () => {
+  const live = controllableObservers();
+  render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
+  expect(live.length).toBe(2);
+  act(() => root!.unmount());
+  root = undefined;
+  expect(live.map((entry) => entry.disconnected)).toEqual([true, true]);
+});
+
+test("a container that is already wide shows rows from the first render, before any report", () => {
+  const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1000 });
+  try {
+    const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
+    expect(tablesShown(container)).toEqual(["Skills"]);
+  } finally {
+    if (real) Object.defineProperty(HTMLElement.prototype, "clientWidth", real);
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  }
+});
+
+test("a list with no entries shows no table, however wide the container", () => {
+  containerWidth(1000);
+  const container = render(<SheetSkills character={sampleCharacter({ skills: [] })} onChange={() => {}} />);
+  expect(tablesShown(container)).toEqual([]);
 });
