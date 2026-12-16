@@ -57,7 +57,12 @@ export function DragonbanePage() {
   }, [notice]);
 
   const announce = (text: string) => setNotice({ text });
-  const created = (character: CharacterView) => {
+  // A notice reports on the character it was made for.
+  const select = (id: string) => {
+    setNotice(undefined);
+    setSelectedId(id);
+  };
+  const created =(character: CharacterView) => {
     setSelectedId(character.id);
     announce(`${character.name} created.`);
   };
@@ -87,7 +92,7 @@ export function DragonbanePage() {
   return (
     <div style={pageStyle}>
       <div style={listColumnStyle}>
-        <CharacterList characters={characters} selectedId={selected?.id} onSelect={setSelectedId} />
+        <CharacterList characters={characters} selectedId={selected?.id} onSelect={select} />
         {noneActive && <p style={mutedStyle}>No active character. Open one and choose Set as active.</p>}
         <NewCharacterForm primary={false} onCreated={created} />
       </div>

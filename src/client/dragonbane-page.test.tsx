@@ -105,6 +105,16 @@ test("selecting another character drops the unsaved changes of the one before", 
   expect(hasBar()).toBe(false);
 });
 
+test("a notice about one character is gone once another one is selected", async () => {
+  await mount([asta, brann]);
+  await click(listEntry("Brann"));
+  await press(button("Set as active"));
+  expect(status("Brann is now your active character.")).toBeDefined();
+  await click(listEntry("Asta"));
+  expect(heading()).toBe("Asta");
+  expect(statuses().some((element) => element.textContent!.includes("Brann"))).toBe(false);
+});
+
 test("a failed load shows only its error line, in the error colour", async () => {
   root = createRoot(container);
   act(() => root!.render(<DragonbanePage />));
