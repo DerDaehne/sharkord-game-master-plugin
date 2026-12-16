@@ -1,6 +1,6 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
 import { errorMessage, splitError, withPatch } from "./character-list";
 import { CharacterSheet } from "./sheet/blocks";
@@ -62,23 +62,9 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
   const [outcome, setOutcome] = useState<"Saved" | "Changes discarded">();
   const [failedSaves, setFailedSaves] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const outcomeRef = useRef<HTMLParagraphElement>(null);
   const draft = withPatch(character, pending);
   const { run, reset, busy, errors, formError } = useActionErrors(draft);
-  const unsaved = Object.keys(pending).length > 0;
-
-  // The invalid field can be far off; centred, it is not under the bar either.
-  useEffect(() => {
-    if (failedSaves === 0) return;
-    const invalid = sheetRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    invalid?.scrollIntoView({ block: "center" });
-    invalid?.focus({ preventScroll: true });
-  }, [failedSaves]);
-  // The bar and its buttons are gone after Save or Discard; the focus moves to
-  // what replaced them, which leaves once the focus does.
-  useEffect(() => {
-    if (outcome) outcomeRef.current?.focus({ preventScroll: true });
-  }, [outcome]);
+  useFocusFirstInvalid(sheetRef, failedSaves);
 
   const edit = (patch: CharacterPatch) => {
     setPending((current) => withPatch(current, patch));
@@ -98,7 +84,7 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
       setFailedSaves((count) => count + 1);
     }
   };
-  const saveError = formError ?? Object.values(errors)[0];
+  const unsaved = Object.keys(pending).length > 0;
 
   return (
     <>
@@ -106,41 +92,60 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
       <div ref={sheetRef}>
         <CharacterSheet character={draft} errors={errors} onChange={edit} />
       </div>
-      {unsaved && (
-        <div style={floatingStyle}>
-          <div className={BAR_CLASS} style={{ pointerEvents: "auto" }}>
-            <span className="text-sm font-medium">You have unsaved changes</span>
-            <span style={{ display: "flex", gap: 8 }}>
-              <Button variant="outline" onClick={discard}>
-                Discard
-              </Button>
-              {/* aria-disabled, not disabled: a disabled button would drop the focus while saving */}
-              <Button aria-disabled={busy || undefined} onClick={savePending}>
-                {busy ? "Saving…" : "Save"}
-              </Button>
-            </span>
-            {saveError && (
-              <p role="alert" className="text-sm text-destructive" style={{ flexBasis: "100%" }}>
-                Not saved: {saveError}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-      {!unsaved && outcome && (
-        <div style={floatingStyle}>
-          <p
-            ref={outcomeRef}
-            role="status"
-            tabIndex={-1}
-            className={OUTCOME_CLASS}
-            style={{ pointerEvents: "auto" }}
-            onBlur={() => setOutcome(undefined)}
-          >
-            {outcome}
-          </p>
-        </div>
-      )}
+      {unsaved && <SaveBar busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
+      {!unsaved && outcome && <Outcome text={outcome} onGone={() => setOutcome(undefined)} />}
     </>
+  );
+}
+
+// The invalid field can be far off; centred, it is not under the bar either.
+function useFocusFirstInvalid(sheetRef: RefObject<HTMLDivElement | null>, failedSaves: number) {
+  useEffect(() => {
+    if (failedSaves === 0) return;
+    const invalid = sheetRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    invalid?.scrollIntoView({ block: "center" });
+    invalid?.focus({ preventScroll: true });
+  }, [sheetRef, failedSaves]);
+}
+
+type SaveBarProps = { busy: boolean; error: string | undefined; onDiscard: () => void; onSave: () => void };
+
+function SaveBar({ busy, error, onDiscard, onSave }: SaveBarProps) {
+  return (
+    <div style={floatingStyle}>
+      <div className={BAR_CLASS} style={{ pointerEvents: "auto" }}>
+        <span className="text-sm font-medium">You have unsaved changes</span>
+        <span style={{ display: "flex", gap: 8 }}>
+          <Button variant="outline" onClick={onDiscard}>
+            Discard
+          </Button>
+          {/* aria-disabled, not disabled: a disabled button would drop the focus while saving */}
+          <Button aria-disabled={busy || undefined} onClick={onSave}>
+            {busy ? "Saving…" : "Save"}
+          </Button>
+        </span>
+        {error && (
+          <p role="alert" className="text-sm text-destructive" style={{ flexBasis: "100%" }}>
+            Not saved: {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// The bar and its buttons are gone after Save or Discard; the focus moves to
+// what replaced them, which leaves once the focus does.
+function Outcome({ text, onGone }: { text: string; onGone: () => void }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, [text]);
+  return (
+    <div style={floatingStyle}>
+      <p ref={ref} role="status" tabIndex={-1} className={OUTCOME_CLASS} style={{ pointerEvents: "auto" }} onBlur={onGone}>
+        {text}
+      </p>
+    </div>
   );
 }

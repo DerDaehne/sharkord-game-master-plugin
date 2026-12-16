@@ -41,28 +41,16 @@ const noticeStyle: CSSProperties = { margin: 0, minHeight: "1.5em", fontWeight: 
 
 export function DragonbanePage() {
   const { status, characters, error } = useCharacters();
-  const [selectedId, setSelectedId] = useState<string>();
-  const [notice, setNotice] = useState<{ text: string }>();
-  const noticeRef = useRef<HTMLParagraphElement>(null);
-  const fallback = characters.find((character) => character.active) ?? characters[0];
-  const selected = selectedId === undefined ? fallback : characters.find((character) => character.id === selectedId);
+  const { selectedId, setSelectedId, selected } = useSelection(characters);
+  const deletedElsewhere = selectedId !== undefined && !selected;
+  const { noticeText, noticeLine, announce, clearNotice } = useNotice(deletedElsewhere, characters.length > 0);
 
-  // Pin what is shown, so a deletion elsewhere is reported instead of silently showing another character.
-  useEffect(() => {
-    if (selectedId === undefined && selected) setSelectedId(selected.id);
-  }, [selectedId, selected]);
-  // Deleting a character or creating the first one removes the control that had the focus.
-  useEffect(() => {
-    if (notice && document.activeElement === document.body) noticeRef.current?.focus();
-  }, [notice]);
-
-  const announce = (text: string) => setNotice({ text });
   // A notice reports on the character it was made for.
   const select = (id: string) => {
-    setNotice(undefined);
+    clearNotice();
     setSelectedId(id);
   };
-  const created =(character: CharacterView) => {
+  const created = (character: CharacterView) => {
     setSelectedId(character.id);
     announce(`${character.name} created.`);
   };
@@ -70,14 +58,6 @@ export function DragonbanePage() {
     setSelectedId(undefined);
     announce(`${name} deleted.`);
   };
-  const deletedElsewhere = selectedId !== undefined && !selected;
-  const pickAnother = characters.length > 0 ? "; pick another one from the list" : "";
-  const noticeText = deletedElsewhere ? `Character deleted. It no longer exists${pickAnother}.` : notice?.text;
-  const noticeLine = (
-    <p ref={noticeRef} role="status" tabIndex={-1} style={noticeStyle}>
-      {noticeText}
-    </p>
-  );
 
   if (status === "loading") return <Page>Loading your characters…</Page>;
   if (status === "failed") return <Page><span style={errorStyle}>Could not load your characters: {error}</span></Page>;
@@ -88,23 +68,76 @@ export function DragonbanePage() {
       </div>
     );
   }
-  const noneActive = !characters.some((character) => character.active);
+  return (
+    <Workspace
+      characters={characters}
+      selected={selected}
+      noticeLine={noticeLine}
+      handlers={{ select, created, announce, deleted }}
+    />
+  );
+}
+
+type Handlers = {
+  select: (id: string) => void;
+  created: (character: CharacterView) => void;
+  announce: (text: string) => void;
+  deleted: (name: string) => void;
+};
+
+type WorkspaceProps = { characters: CharacterView[]; selected?: CharacterView; noticeLine: ReactNode; handlers: Handlers };
+
+/** The list beside the sheet of the shown character. */
+function Workspace({ characters, selected, noticeLine, handlers }: WorkspaceProps) {
+  const editor = selected ? (
+    <CharacterEditor key={selected.id} character={selected} notice={noticeLine} announce={handlers.announce} onDeleted={handlers.deleted} />
+  ) : (
+    noticeLine
+  );
   return (
     <div style={pageStyle}>
       <div style={listColumnStyle}>
-        <CharacterList characters={characters} selectedId={selected?.id} onSelect={select} />
-        {noneActive && <p style={mutedStyle}>No active character. Open one and choose Set as active.</p>}
-        <NewCharacterForm primary={false} onCreated={created} />
-      </div>
-      <div style={sheetColumnStyle}>
-        {selected ? (
-          <CharacterEditor key={selected.id} character={selected} notice={noticeLine} announce={announce} onDeleted={deleted} />
-        ) : (
-          noticeLine
+        <CharacterList characters={characters} selectedId={selected?.id} onSelect={handlers.select} />
+        {!characters.some((character) => character.active) && (
+          <p style={mutedStyle}>No active character. Open one and choose Set as active.</p>
         )}
+        <NewCharacterForm primary={false} onCreated={handlers.created} />
       </div>
+      <div style={sheetColumnStyle}>{editor}</div>
     </div>
   );
+}
+
+/** What is shown: the chosen character, or the active (else first) one until the user chooses. */
+function useSelection(characters: CharacterView[]) {
+  const [selectedId, setSelectedId] = useState<string>();
+  const fallback = characters.find((character) => character.active) ?? characters[0];
+  const selected = selectedId === undefined ? fallback : characters.find((character) => character.id === selectedId);
+
+  // Pin what is shown, so a deletion elsewhere is reported instead of silently showing another character.
+  useEffect(() => {
+    if (selectedId === undefined && selected) setSelectedId(selected.id);
+  }, [selectedId, selected]);
+  return { selectedId, setSelectedId, selected };
+}
+
+/** The page's status line: what the user's last action did, or that the shown character is gone. */
+function useNotice(deletedElsewhere: boolean, anyCharacters: boolean) {
+  const [notice, setNotice] = useState<{ text: string }>();
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  // Deleting a character or creating the first one removes the control that had the focus.
+  useEffect(() => {
+    if (notice && document.activeElement === document.body) noticeRef.current?.focus();
+  }, [notice]);
+
+  const pickAnother = anyCharacters ? "; pick another one from the list" : "";
+  const noticeText = deletedElsewhere ? `Character deleted. It no longer exists${pickAnother}.` : notice?.text;
+  const noticeLine = (
+    <p ref={noticeRef} role="status" tabIndex={-1} style={noticeStyle}>
+      {noticeText}
+    </p>
+  );
+  return { noticeText, noticeLine, announce: (text: string) => setNotice({ text }), clearNotice: () => setNotice(undefined) };
 }
 
 function Page({ children }: { children: ReactNode }) {
