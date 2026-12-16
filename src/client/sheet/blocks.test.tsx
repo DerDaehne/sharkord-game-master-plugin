@@ -455,3 +455,35 @@ test("a list with no entries shows no table, however wide the container", () => 
   const container = render(<SheetSkills character={sampleCharacter({ skills: [] })} onChange={() => {}} />);
   expect(tablesShown(container)).toEqual([]);
 });
+
+test("the column headers of a table are visible, only the remove column's is for screen readers", () => {
+  containerWidth(1000);
+  const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
+  const headers = Array.from(container.querySelectorAll('[role="columnheader"]'));
+  expect(headers.map((header) => [header.textContent, header.classList.contains("sr-only")])).toEqual([
+    ["Skill", false],
+    ["Attribute", false],
+    ["Value", false],
+    ["Trained", false],
+    ["Adv.", false],
+    ["Remove", true],
+  ]);
+});
+
+test("Remove in a table row removes that entry", () => {
+  containerWidth(1000);
+  const patches: CharacterPatch[] = [];
+  const character = sampleCharacter({ skills: [skill, { ...skill, name: "Hiding" }] });
+  const container = render(<SheetSkills character={character} onChange={(patch) => patches.push(patch)} />);
+  const remove = container.querySelector<HTMLButtonElement>('[role="row"] button[aria-label="Remove skill 1"]')!;
+  act(() => remove.click());
+  expect(patches).toEqual([{ skills: [character.skills[1]!] }]);
+});
+
+test("no part of the sheet is moved with CSS order or tabindex in the table layout", () => {
+  containerWidth(1000);
+  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
+  expect(tablesShown(container)).toEqual(["Skills", "Weapons"]);
+  const moved = Array.from(container.querySelectorAll<HTMLElement>("*")).filter((element) => element.style.order !== "" || element.hasAttribute("tabindex"));
+  expect(moved.map((element) => element.tagName)).toEqual([]);
+});
