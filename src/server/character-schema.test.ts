@@ -180,6 +180,10 @@ test("a stored character under another owner's key is refused as not found", () 
   expect(readStoredCharacter(base(), ID)).toEqual(base());
 });
 
+test("a stored character with a malformed id is refused as not found, even under that same key", () => {
+  expect(() => readStoredCharacter({ ...base(), id: "7:x" }, "7:x")).toThrow(`${ERROR_PREFIX.notFound}: `);
+});
+
 test("the public state holds name, pools and only the active conditions in their fixed order", () => {
   const character = { ...base(), conditions: { ...base().conditions, scared: true, exhausted: true } };
 
