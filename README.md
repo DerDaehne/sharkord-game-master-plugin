@@ -1,26 +1,170 @@
 # Sharkord Game Master Plugin
 
 A [Sharkord](https://github.com/Sharkord/sharkord) plugin for running pen & paper
-role-playing sessions on your own server: character sheets you can pop up during
-a voice session, dice rolls straight from the sheet, live party status on the
-voice cards, and a game master view with initiative tracking.
+role-playing sessions on your own server: character sheets, dice rolls in the chat,
+live party status on the voice cards, and a game master view with initiative
+tracking.
 
 The first rule set it targets is the Dragonbane RPG.
 
 ## Status
 
-Exploration. So far the plugin has a character sheet page, a game master page
-with the party, `/roll` and the character actions behind them. Sharkord and its plugin SDK are in
+Early, and not yet a finished first release. Sharkord and its plugin SDK are in
 alpha, and a plugin only loads on a server whose SDK version matches exactly, so
 expect breakage between Sharkord releases.
 
-Planned for the first playable version:
+What works:
 
-- character sheet page and a pop-up sheet in the voice controls
-- `/roll` with dice notation and roll-under checks (boons and banes)
-- hit point, willpower and condition badges on voice cards
-- game master page with the whole party, live
-- card-based initiative tracker in chat
+- a "Dragonbane" page with your characters and their sheets, and a Help area
+- `/roll` for dice, shown as a card in the channel
+- `/combat` for the game master: an initiative order as a card in the channel,
+  and a "your turn" notification
+- a "GM" page with the live party
+- hit points, willpower and conditions on the voice cards
+- `/help-gamemaster` for a short reminder
+
+What is still missing: a pop-up sheet in the voice controls, Dragonbane skill
+checks with boons and banes, and secret rolls.
+
+## Requirements
+
+- A Sharkord server whose SDK version matches the plugin's (see Development for
+  the pinned version), with plugins switched on: Server Settings, General,
+  "Plugins" switch, then "Save Changes". You need the "Manage plugins"
+  permission to install the plugin (the server owner has it).
+- **Players need the "Use plugins" permission.** The server owner always has it,
+  but the default "Member" role does not. Without it a player sees neither the
+  "Dragonbane" nor the "GM" page in the sidebar, `/roll` is not offered, and
+  typing it posts the text as an ordinary message. On a new server, open Server
+  Settings, Roles, pick "Member" (or the role your players have), switch on "Use
+  plugins" and press "Save Changes". The pages appear for the players without a
+  reload.
+- **Game master:** the server owner is always game master. To make others game
+  master, pick a role under Server Settings, Game Master (shown below Plugins once
+  the plugin is switched on), Settings, "Game master role". With no role picked,
+  only the server owner is game master. Players see and edit only their own
+  characters; a game master sees and edits all of them. The server checks this on
+  every action, so hiding a page from a player is only cosmetic.
+- **A voice channel** for `/combat start`: the game master and the players join
+  the same one. The game master does not take part in the initiative order.
+- **The "your turn" notification** is optional; without it the turn still shows
+  on the initiative card. A player gets it when all of these hold:
+  - "Plugin Notifications" is switched on in their client under User Settings
+    (the gear next to your name), Notifications. It is off by default in the
+    browser and on by default in the desktop app.
+  - In the browser, the site is allowed to show notifications (the desktop app
+    uses its own notifier).
+  - The plugin may send notifications: by default it may, unless the server owner
+    limited the "Notifications" capability in the plugin's permissions.
+  - The player has "Use plugins".
+
+## Install and update
+
+**Read this first.** The plugin keeps its characters in the server's database,
+but the server ties them to the plugin folder. If the folder `game-master` in
+the server's `data/plugins` disappears (deleted, renamed or moved), or you choose
+"Remove Plugin" in Server Settings, Plugins, the server treats the plugin as
+uninstalled and deletes it together with its data: **all characters are lost**.
+This happens within seconds of the change, and at the next server start. The
+plugin has no export; the backup is the server's database, `data/db.sqlite`
+(copy it while the server is stopped, or copy the whole `data/` folder). Back up
+before you rename, move or remove anything.
+
+### Build
+
+```bash
+bun run setup   # once per clone: fetches the pinned Sharkord checkouts, see Development
+bun run build
+```
+
+This writes `dist/game-master/` and the archive `dist/game-master-<version>.tar.gz`.
+The version comes from `version` in `package.json`; to build an update, raise it
+there first.
+
+### Install by upload (recommended)
+
+1. Server Settings, Plugins: drop the `.tar.gz` archive on the "Drop a plugin
+   archive" area, or click it to pick the file. The size limit is 20 MB.
+2. A dialog warns that plugins can run arbitrary code. After a few seconds
+   "Install Plugin" becomes active; press it.
+3. "Game Master" appears under Installed, switched off. A first upload does not
+   switch it on: use the switch next to it.
+
+To update, upload the archive of the newer build the same way. The server replaces
+the files and reloads the plugin, which stays switched on, and the characters are
+kept. The list shows the new version, and players get the new client code when
+they reload the page.
+
+### Install or update by hand
+
+1. Copy the folder `game-master/` from `dist/` into the server's `data/plugins/`
+   folder. "Game Master" then appears under Installed in Server Settings,
+   Plugins, switched off; switch it on.
+2. To update, replace the files **inside** `data/plugins/game-master/` with the
+   new build. Never delete, rename or move the folder itself (see the warning
+   above). The list keeps showing the old version until you switch "Game Master"
+   off and on again; that loads the new code and shows the new version, so a
+   server restart is not needed. Players reload the page for the new client code.
+
+## Try it
+
+You need two logins, each in its own browser session: a player and a game master
+(the server owner, or someone with the "Game master role"). The server must be set
+up as described under Requirements, and the plugin switched on.
+
+### As a player
+
+1. Open the "Dragonbane" page in the sidebar. With no character yet it shows
+   "Your first character", a field "New character's name" and a "Getting started"
+   help text.
+2. Enter a name and press "Create character". The character appears in the list
+   above, its sheet opens below, and the first character you create is the
+   active one. You can have at most 10 characters.
+3. Fill in the sheet. A bar "You have unsaved changes" with "Discard" and "Save"
+   appears; press "Save".
+4. Create a second character and open it: "Set as active" makes it the active
+   one. The active character is the one used for the voice badges and the
+   initiative order.
+5. To delete a character, open the "…" menu ("More actions") next to it, choose
+   "Delete character" and confirm with "Delete". The character and its sheet are
+   gone for good.
+6. Press "Help" above the list to show the introduction again.
+   `/help-gamemaster` in a text channel answers with a short version in a
+   notification that only you see.
+7. In a text channel type `/roll` and press Enter. A small form opens; type the
+   dice in the `term` field, for example `2d6+1` (also `d20` or `3d6-2+1d4`), and
+   press the send button. A card with the dice and the total appears in the
+   channel for everyone. A longer roll can be split over the optional
+   `part2` to `part4` fields.
+8. Join a voice channel. Your voice card shows hit points and willpower of your
+   active character (and conditions, once it has some); the voice list shows hit
+   points only. Both follow your sheet when you save it.
+
+### As the game master
+
+1. Join the same voice channel as the players, who have an active character each.
+2. In a text channel type `/combat` and press Enter. A form with the fields `sub`,
+   `who`, `with` opens: type `start` in `sub` and send. Everyone in your voice
+   channel except you takes part, named after their active character (or their
+   user name). An initiative card appears in the channel: a round number, and
+   every participant with a card from 1 to 10, lowest first; "On turn" marks
+   whose turn it is. At most 10 can take part.
+3. Run the other subcommands the same way:
+   - `sub` = `add`, `who` = `Goblin_Chief` adds a non-player character after the
+     start (an underscore stands for a space);
+   - `sub` = `next` moves to the next turn; after the last one a new round begins
+     and everyone draws a new card;
+   - `sub` = `swap`, `who` = `1`, `with` = `2` swaps the cards of two positions;
+   - `sub` = `end` ends the combat.
+
+   The player whose turn it is gets a "your turn" notification (see Requirements);
+   the card always shows it. Anyone but the game master gets an error when using
+   `/combat`.
+4. Open the "GM" page: the party table lists every character with its player, hit
+   points, willpower and conditions, live as players change their sheets. Click a
+   name to open and edit the whole sheet. "Only my voice channel" narrows the list
+   to the active characters of the people in your voice channel; after someone
+   joins or leaves, press "Refresh". Players who open the page see "No access".
 
 ## Development
 
@@ -54,36 +198,21 @@ Then, in the client at http://localhost:5173:
    account.
 2. Run `useToken("dev")` in the browser console. On a dev server this token
    makes you the server owner; skip the setup wizard that opens, or fill it in.
-3. Open Server Settings, turn on Plugins under General and save, then enable
-   Game Master under Plugins.
+3. Open Server Settings, turn on Plugins under General and press "Save
+   Changes", then enable Game Master under Plugins.
 
-A Dragonbane page appears in the sidebar. Create a character there by name,
-fill in its sheet and save; "Set as active" picks the character the voice
-features will use. Other players need a role with "Use plugins" to see the
-page. Load errors show up under Server Settings, Plugins, Logs, and in the
-server output.
-
-To roll dice for everyone in a channel, type `/roll 2d6+1` (or `d20`, `3d6-2+1d4`).
-The composer shows one field per part of `/roll`: fill in `term` and click send,
-or press Enter through the remaining fields.
+The Dragonbane page appears in the sidebar; "Try it" above walks through it.
+Other players need a role with "Use plugins" (see Requirements). Load errors show
+up under Server Settings, Game Master, Logs, and in the server output.
 
 After every `bun run install-plugin`, restart `bun run dev` to load the new build.
-
-### Game master role
-
-Players see and edit only their own characters. A game master sees and edits
-every character. The server owner is always game master; to make others game
-master, pick a role under Server Settings, Plugins, Game Master, Settings,
-"Game master role". With no role picked, only the server owner is game master.
-The server checks this on every character action, so hiding a page from a
-player is only cosmetic.
-
-The GM page lists the party: every character with its player, hit points,
-willpower, conditions, movement and damage bonus, updated live as players
-change their sheets. Click a name to open and edit the full sheet. "Only my
-voice channel" narrows the list to the active characters of the people in your
-voice channel; someone joining or leaving shows after Refresh. Players who open
-the page see "No access".
+The dev server restarts itself whenever files in its `data/plugins` folder
+change, and a restart in the middle of replacing the plugin folder makes the host
+drop the plugin and its characters (see the warning under Install and update).
+Do not upload an update to the dev server. To try the upload and update paths
+described above, start the server without the file watcher instead of
+`bun run dev`: `bun ./src/index.ts` in `.repos/sharkord/apps/server`, and
+`bun dev` in `.repos/sharkord/apps/client` for the client.
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
 type-checks, `bun test` runs the tests. Client component tests render into a
