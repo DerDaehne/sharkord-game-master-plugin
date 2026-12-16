@@ -141,7 +141,7 @@ test("a character deleted elsewhere leaves the table, and its open sheet says so
   await mount([asta, brann]);
   await click(button("Brann"));
   act(() => sdk.push({ type: "characterDeleted", characterId: brann.id }));
-  expect(rowOf("Brann")).toBeUndefined();
+  expect(rowOf("Brann") === undefined).toBe(true);
   expect(rowOf("Asta")).toBeDefined();
   expect(container.querySelector("[data-sheet]")?.textContent).toContain("Character deleted");
 });
@@ -151,7 +151,7 @@ test("a player without the game master role sees No access instead of the party"
   open();
   await act(async () => {});
   expect(container.querySelector("h1")?.textContent).toBe("No access");
-  expect(container.querySelector("table")).toBeNull();
+  expect(container.querySelector("table") === null).toBe(true);
 });
 
 test("a host rejection without the access prefix shows as a load error, not as No access", async () => {
@@ -167,7 +167,7 @@ test("the voice filter asks for the voice party and explains an empty one withou
   await click(voiceFilter());
   await act(async () => answerParty([]));
   expect(partyRequests().at(-1)).toEqual({ voiceOnly: true });
-  expect(rowOf("Asta")).toBeUndefined();
+  expect(rowOf("Asta") === undefined).toBe(true);
   expect(container.textContent).toContain("You are not in a voice channel.");
 });
 
@@ -235,7 +235,7 @@ test("the answer to an older request does not replace a newer one", async () => 
   await act(async () => answerParty([asta, brann]));
   await act(async () => first([]));
   expect(voiceFilter().checked).toBe(false);
-  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(container.querySelectorAll("tbody tr").length).toBe(2);
 });
 
 test("the rejection of an older request does not replace a newer answer", async () => {
@@ -246,7 +246,7 @@ test("the rejection of an older request does not replace a newer answer", async 
   await act(async () => answerParty([asta, brann]));
   await act(async () => first(new Error("network down")));
   expect(container.textContent).not.toContain("Could not load the party");
-  expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(container.querySelectorAll("tbody tr").length).toBe(2);
 });
 
 test("a push after a failed load adds no row to the error", async () => {
@@ -254,7 +254,7 @@ test("a push after a failed load adds no row to the error", async () => {
   open();
   await act(async () => {});
   act(() => sdk.push({ type: "character", character: brann, active: true }));
-  expect(container.querySelector("table")).toBeNull();
+  expect(container.querySelector("table") === null).toBe(true);
   expect(container.textContent).toContain("Could not load the party: network down");
 });
 
@@ -269,7 +269,7 @@ test("the open sheet shows a player's change to its character at once", async ()
 test("a character that only left the voice party stays open with a note, not called deleted", async () => {
   await openBrannInVoicePartyThenDropHim();
   await act(async () => answerParty([asta]));
-  expect(rowOf("Brann")).toBeUndefined();
+  expect(rowOf("Brann") === undefined).toBe(true);
   expect(sheetText()).not.toContain("Character deleted");
   expect(sheetText()).toContain("No longer in the party list.");
   expect(field("HP current").value).toBe("9");
@@ -321,7 +321,7 @@ test("a successful save in the sheet leaves nothing unsaved", async () => {
   expect(sheetText()).toContain("You have unsaved changes");
   await click(button("Save"));
   expect(sheetText()).not.toContain("You have unsaved changes");
-  expect(button("Save")).toBeUndefined();
+  expect(button("Save") === undefined).toBe(true);
 });
 
 test("Discard after a rejected save clears the field's error and restores its value", async () => {

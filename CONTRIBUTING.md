@@ -58,6 +58,19 @@ bash scripts/scan-secrets.test.sh
 
 Add a test for every check you add or change, and make sure it fails when the check is broken.
 
+## Tests
+
+In client tests, never put a DOM element or a list of elements into `expect(...)` except with
+`toBeDefined`. When such an assertion fails, bun prints the whole element with its React fiber
+graph: 1.4 GB of memory and 675 MB of output on a small tree. Compare a boolean or a number instead:
+
+```ts
+expect(rowOf("Brann") === undefined).toBe(true);
+expect(container.querySelectorAll("li").length).toBe(2);
+```
+
+`bun run check-types` enforces this (`src/client/expect-guard.ts`).
+
 ## Commits
 
 - Commit with your GitHub noreply address (`git config user.email`).

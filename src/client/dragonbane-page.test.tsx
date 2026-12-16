@@ -88,7 +88,7 @@ test("a character deleted elsewhere is reported instead of silently showing anot
   expect(container.querySelector("h2")?.textContent).toBe("Asta");
   act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
   expect(statuses().map((element) => element.textContent)).toEqual(["Character deleted. It no longer exists; pick another one from the list."]);
-  expect(container.querySelector("h2")).toBeNull();
+  expect(container.querySelector("h2") === null).toBe(true);
 });
 
 test("the last character deleted elsewhere is reported without asking to pick another one", async () => {
@@ -135,7 +135,7 @@ test("the bar with Discard and Save shows only while there are unsaved changes, 
   answerSaves(asta);
   await mount([asta]);
   expect(hasBar()).toBe(false);
-  expect(button("Save")).toBeUndefined();
+  expect(button("Save") === undefined).toBe(true);
 
   typeInto(field("HP current"), "4");
   expect(hasBar()).toBe(true);
@@ -215,7 +215,7 @@ test("after Save a status says Saved and holds the focus until the focus moves o
   await press(button("Save"));
   expect(hasFocus(status("Saved"))).toBe(true);
   act(() => field("HP current").focus());
-  expect(status("Saved")).toBeUndefined();
+  expect(status("Saved") === undefined).toBe(true);
 });
 
 test("a second save after further changes is announced and focused again", async () => {
