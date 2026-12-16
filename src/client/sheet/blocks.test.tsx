@@ -383,25 +383,31 @@ test("the sheet's blocks come in reading order and none is moved with CSS order"
   expect(ordered.map((element) => `${element.tagName} order ${element.style.order}`)).toEqual([]);
 });
 
-// A section's padding and border, on both sides.
-const SECTION_INSET = 2 * (12 + 1);
-
-test("the right column at its narrowest still shows skills and weapons as rows", () => {
-  const first = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
-  const skills = Array.from(first.querySelectorAll("h2")).find((h2) => h2.textContent === "Skills")!.closest("section")!;
-  const narrowest = Number.parseFloat(skills.parentElement!.style.flexBasis);
-  expect(narrowest).toBeGreaterThan(SECTION_INSET);
-  act(() => root!.unmount());
-  containerWidth(narrowest - SECTION_INSET);
-  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
-  const tables = Array.from(container.querySelectorAll('[role="table"]')).map((table) => table.getAttribute("aria-label"));
-  expect(tables).toEqual(["Skills", "Weapons"]);
-});
-
 // What each table needs, summed from its columns: skills 112 + 148 + 88 + 64 + 48 and weapons
 // 112 + 72 + 72 + 72 + 88 + 112, each with an 80 px remove column and a gap of 8 between columns.
 const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
 const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
+// Three attribute tiles of at least 120 px with a gap of 8 between them.
+const THREE_TILES_NEED = 3 * 120 + 2 * 8;
+// A section's padding and border, on both sides.
+const SECTION_INSET = 2 * (12 + 1);
+
+// happy-dom does no layout, so this pins the styles the browser measurement relies on.
+test("the columns wrap, and side by side each fits three attribute tiles or the weapons table as rows", () => {
+  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
+  const sectionNamed = (title: string) => Array.from(container.querySelectorAll("h2")).find((h2) => h2.textContent === title)!.closest("section")!;
+  const left = sectionNamed("Attributes and conditions").parentElement!;
+  const right = sectionNamed("Skills").parentElement!;
+  const tiles = byLabel(container, "STR").parentElement!.parentElement!.parentElement!.style.gridTemplateColumns;
+  expect({
+    wraps: left.parentElement!.style.flexWrap,
+    sideBySide: left.parentElement === right.parentElement,
+    leftFitsTiles: Number.parseFloat(left.style.flexBasis) - SECTION_INSET >= THREE_TILES_NEED,
+    rightFitsWeapons: Number.parseFloat(right.style.flexBasis) - SECTION_INSET >= WEAPONS_NEED,
+    tilesFillLines: tiles.startsWith("repeat(auto-fit"),
+    tileMinimum: tiles.includes("120px"),
+  }).toEqual({ wraps: "wrap", sideBySide: true, leftFitsTiles: true, rightFitsWeapons: true, tilesFillLines: true, tileMinimum: true });
+});
 
 test.each([
   ["Skills", SheetSkills, SKILLS_NEED],
