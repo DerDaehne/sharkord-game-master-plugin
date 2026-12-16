@@ -91,6 +91,12 @@ test("a character deleted elsewhere is reported instead of silently showing anot
   expect(container.querySelector("h2")).toBeNull();
 });
 
+test("the last character deleted elsewhere is reported without asking to pick another one", async () => {
+  await mount([asta]);
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  expect(statuses().map((element) => element.textContent)).toEqual(["Character deleted. It no longer exists."]);
+});
+
 test("without a choice the active character is shown, also when it is not the first", async () => {
   await mount([brann, asta]);
   expect(heading()).toBe("Asta");
@@ -375,14 +381,14 @@ test("without a character the introduction is open under its own heading, one pa
   await mount([]);
   const intro = Array.from(container.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Getting started");
   expect(paragraphsOf(intro)).toEqual(HELP_LINES);
-  expect(button("Help")).toBeUndefined();
+  expect(button("Help") === undefined).toBe(true);
 });
 
 test("with characters Help opens and closes the introduction, and says so with aria-expanded", async () => {
   await mount([asta]);
   const toggle = button("Help")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(helpSection()).toBeUndefined();
+  expect(helpSection() === undefined).toBe(true);
 
   await click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -392,7 +398,7 @@ test("with characters Help opens and closes the introduction, and says so with a
 
   await click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(helpSection()).toBeUndefined();
+  expect(helpSection() === undefined).toBe(true);
 });
 
 test("Help is a native button the keyboard reaches, and keeps the focus while it toggles", async () => {

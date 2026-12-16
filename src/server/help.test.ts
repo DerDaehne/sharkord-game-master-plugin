@@ -71,7 +71,7 @@ test("the server's help lines are the shared module's, which imports nothing", a
   const shared = await import("../help-text");
 
   expect(HELP_LINES === shared.HELP_LINES && ROLL_EXAMPLES === shared.ROLL_EXAMPLES).toBe(true);
-  expect(await Bun.file(new URL("../help-text.ts", import.meta.url)).text()).not.toMatch(/^\s*(import|export .* from)\b/m);
+  expect(await Bun.file(new URL("../help-text.ts", import.meta.url)).text()).not.toMatch(/^\s*import\b|\bfrom\s*["']/m);
 });
 
 test("the short answer points to the Help area of the page", () => {
