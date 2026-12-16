@@ -287,6 +287,16 @@ test("every field in a table row keeps its own label for screen readers, hidden 
   expect(controls(container).filter((control) => nameOf(control) === "")).toEqual([]);
 });
 
+test.each([
+  ["fills its table cell", 1000, ["100%", "1"]],
+  ["keeps its own width in a card", 300, ["220px", ""]],
+])("a text field %s", (_, width, expected) => {
+  containerWidth(width);
+  const container = render(<SheetEquipment character={sampleCharacter()} onChange={() => {}} />);
+  const features = byLabel(container, "Features");
+  expect([features.style.width, features.parentElement!.style.flexGrow]).toEqual(expected);
+});
+
 test("an error in a table row shows at its field, marked invalid and linked by aria-describedby", () => {
   containerWidth(1000);
   const errors = { "weapons[0].damage": "must be at most 20 characters" };

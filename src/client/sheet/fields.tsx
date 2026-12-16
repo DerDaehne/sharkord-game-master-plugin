@@ -123,13 +123,13 @@ function useControl(path: string, locked = false): { control: ControlProps; mess
   return { control, message };
 }
 
-type FieldProps = { path: string; label: string; locked?: boolean; children: (control: ControlProps) => ReactNode };
+type FieldProps = { path: string; label: string; locked?: boolean; grow?: boolean; children: (control: ControlProps) => ReactNode };
 
 /** Label above the control, the field's error below it. */
-function Field({ path, label, locked, children }: FieldProps) {
+function Field({ path, label, locked, grow, children }: FieldProps) {
   const { control, message } = useControl(path, locked);
   return (
-    <div style={fieldStyle}>
+    <div style={grow ? { ...fieldStyle, flexGrow: 1 } : fieldStyle}>
       <label htmlFor={control.id} className={useLabelClass()}>
         {label}
       </label>
@@ -144,7 +144,7 @@ type TextFieldProps = { path: string; label: string; value: string; maxLength: n
 export function TextField({ path, label, value, maxLength, onChange, width = 160 }: TextFieldProps & { width?: number }) {
   const fillsCell = useContext(LayoutContext) === "table";
   return (
-    <Field path={path} label={label}>
+    <Field path={path} label={label} grow={fillsCell}>
       {(control) => (
         <input
           {...control}
