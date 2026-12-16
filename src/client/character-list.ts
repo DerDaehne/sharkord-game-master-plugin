@@ -55,8 +55,7 @@ export function splitError(message: string, draft: Character): { errors: Record<
 /**
  * The field a rejection names when its "<path>: " prefix leads to a single
  * value of `character`, as "hp.max" or "skills[2].name" do; undefined for the
- * prefixes that name no field ("characterId", "access", "characters") and for
- * host errors without a prefix.
+ * messages without a prefix: whole sentences and host errors.
  */
 export function errorField(message: string, character: Character): string | undefined {
   const path = /^([\w.[\]]+): /.exec(message)?.[1];

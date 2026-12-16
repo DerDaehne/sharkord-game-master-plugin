@@ -2,7 +2,7 @@ import "./test-dom";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, StrictMode } from "react";
 import type { Root } from "react-dom/client";
-import type { CharacterView } from "../contract";
+import { PARTY_GM_ONLY, type CharacterView } from "../contract";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
 
@@ -147,14 +147,22 @@ test("a character deleted elsewhere leaves the table, and its open sheet says so
 });
 
 test("a player without the game master role sees No access instead of the party", async () => {
-  rejectParty("access: only the game master sees the whole party");
+  rejectParty(PARTY_GM_ONLY);
   open();
   await act(async () => {});
   expect(container.querySelector("h1")?.textContent).toBe("No access");
   expect(container.querySelector("table") === null).toBe(true);
 });
 
-test("a host rejection without the access prefix shows as a load error, not as No access", async () => {
+test("an unknown account shows as a load error with its sentence, not as No access", async () => {
+  rejectParty("Your account was not found. Sign in again.");
+  open();
+  await act(async () => {});
+  expect(container.querySelector("h1")?.textContent).toBe("Party");
+  expect(container.textContent).toContain("Could not load the party: Your account was not found. Sign in again.");
+});
+
+test("a host rejection without a prefix shows as a load error, not as No access", async () => {
   rejectParty("You do not have access to this action.");
   open();
   await act(async () => {});

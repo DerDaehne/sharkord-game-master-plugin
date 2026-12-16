@@ -2,14 +2,13 @@ import {
   ATTRIBUTE_KEYS,
   CHARACTER_SCHEMA_VERSION,
   CONDITION_ATTRIBUTE,
-  ERROR_PREFIX,
   type Character,
   type ConditionKey,
   type MergedObjectKey,
   type PublicCharacterState,
 } from "../contract";
 
-/** A rejection the client shows as is; its message starts with a field path or an ERROR_PREFIX. */
+/** A rejection the client shows as is: "<field path>: <sentence>" for one field, a whole sentence otherwise. */
 export class CharacterError extends Error {}
 
 type Check = (value: unknown, path: string) => void;
@@ -205,16 +204,16 @@ export const ownerOf = (characterId: string) => Number(characterId.slice(0, char
 export function readStoredCharacter(value: unknown, characterId: string): Character {
   const version = isPlainObject(value) ? value.schemaVersion : undefined;
   if (typeof version === "number" && version > CHARACTER_SCHEMA_VERSION) {
-    fail(ERROR_PREFIX.notFound, "This character was saved by a newer plugin version. Update the plugin.");
+    throw new CharacterError("This character was saved by a newer plugin version. Update the plugin.");
   }
   try {
     validateCharacter(value, "");
   } catch {
-    fail(ERROR_PREFIX.notFound, "This character's stored data is invalid. Ask the game master to delete it.");
+    throw new CharacterError("This character's stored data is invalid. Ask the game master to delete it.");
   }
   const character = value as Character;
   if (character.id !== characterId || character.ownerUserId !== ownerOf(characterId)) {
-    fail(ERROR_PREFIX.notFound, "This character's stored data is invalid. Ask the game master to delete it.");
+    throw new CharacterError("This character's stored data is invalid. Ask the game master to delete it.");
   }
   return character;
 }

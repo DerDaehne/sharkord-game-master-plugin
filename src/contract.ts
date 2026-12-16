@@ -142,7 +142,8 @@ export type CharacterPush =
   | { type: "voiceState"; userId: number; state: PublicCharacterState | null };
 
 /**
- * Prefixes of rejections that are not about one field; a validation error
- * starts with the field's path instead, as in "hp.max: ...".
+ * What char.listParty rejects a caller without the game master role with. The
+ * host passes an action's error text through unchanged, so the client tells
+ * "no access" from other load failures by comparing the whole text.
  */
-export const ERROR_PREFIX = { notFound: "characterId", access: "access", limit: "characters" } as const;
+export const PARTY_GM_ONLY = "Only the game master can see the whole party.";

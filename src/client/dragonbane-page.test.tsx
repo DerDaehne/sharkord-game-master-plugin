@@ -186,11 +186,11 @@ test("a rejection of a skill that is not saved yet lands at that skill's field",
 });
 
 test("a rejected save that names no field says so at the bar", async () => {
-  reject("char.update", "access: not your character");
+  reject("char.update", "No such character. Reload the list.");
   await mount([asta]);
   typeInto(field("HP max"), "12");
   await click(button("Save"));
-  expect(alertText()).toBe("Not saved: access: not your character");
+  expect(alertText()).toBe("Not saved: No such character. Reload the list.");
 });
 
 test("while saving, Save keeps the focus, says Saving and sends no second save", async () => {
@@ -275,11 +275,11 @@ test("a rejected create is announced at the name field, or under the form when i
   expect(error?.textContent).toBe("Must not be blank.");
   expect(error?.getAttribute("role")).toBe("alert");
 
-  reject("char.create", "characters: you already have 10 characters; delete one first");
+  reject("char.create", "You already have 10 characters. Delete one first.");
   await click(button("Create character"));
   expect(name.getAttribute("aria-invalid")).toBeNull();
   const formAlerts = Array.from(container.querySelectorAll('form [role="alert"]')).map((element) => element.textContent);
-  expect(formAlerts).toEqual(["characters: you already have 10 characters; delete one first"]);
+  expect(formAlerts).toEqual(["You already have 10 characters. Delete one first."]);
 });
 
 test("after setting a character active the focus is on its heading, its badge says Active and a status says so", async () => {
@@ -304,10 +304,10 @@ test("while setting a character active, Set as active says it is busy and sends 
 });
 
 test("a rejected Set as active keeps the sheet and says why as an alert", async () => {
-  reject("char.setActive", "access: not your character");
+  reject("char.setActive", "No such character. Reload the list.");
   await mount([brann]);
   await press(button("Set as active"));
-  expect(alertText()).toBe("access: not your character");
+  expect(alertText()).toBe("No such character. Reload the list.");
   expect(heading()).toBe("Brann");
 });
 
@@ -331,10 +331,10 @@ test("dismissing the delete confirmation hands the focus back to the More action
 });
 
 test("a rejected delete keeps the sheet, says why as an alert and hands the focus back to the More actions button", async () => {
-  reject("char.delete", "characterId: no such character; reload the list");
+  reject("char.delete", "No such character. Reload the list.");
   await mount([asta]);
   await deleteShown();
-  expect(alertText()).toBe("characterId: no such character; reload the list");
+  expect(alertText()).toBe("No such character. Reload the list.");
   expect(heading()).toBe("Asta");
   expect(hasFocus(moreActions("Asta"))).toBe(true);
 });
@@ -461,7 +461,7 @@ test("every class on the page occurs in the host's ui sources", async () => {
   await mount([]);
   collect();
   unmountPage();
-  reject("char.update", "access: not your character");
+  reject("char.update", "No such character. Reload the list.");
   await mount([asta]);
   await click(button("Help"));
   collect();

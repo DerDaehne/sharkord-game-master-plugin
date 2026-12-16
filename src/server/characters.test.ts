@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
-import { ERROR_PREFIX, OWNER_ROLE_ID, type Character, type CharacterView, type VoiceStateEntry } from "../contract";
+import { OWNER_ROLE_ID, PARTY_GM_ONLY, type Character, type CharacterView, type VoiceStateEntry } from "../contract";
 import { applyPatch, newCharacter } from "./character-schema";
 import { registerCharacters } from "./characters";
 import { fakeContext, type FakeOptions } from "./fake-context";
@@ -25,8 +25,10 @@ const USERS = [
   { id: BIG_ID, roleIds: [PLAYER_ROLE] },
 ];
 const MISSING_ID = `${ALICE}:00000000-0000-4000-8000-000000000000`;
-const NOT_FOUND = `${ERROR_PREFIX.notFound}: `;
-const ACCESS = `${ERROR_PREFIX.access}: `;
+const NOT_FOUND = "No such character. Reload the list.";
+const NOT_IN_VOICE = "You are not connected to this voice channel.";
+const UNKNOWN_USER = "Your account was not found. Sign in again.";
+const LIMIT = "You already have 10 characters. Delete one first.";
 
 async function setup(options: Partial<FakeOptions> = {}) {
   const fake = fakeContext({ users: USERS, gmRole: GM_ROLE, voice: new Map([[VOICE, [ALICE, BOB]]]), ...options });
@@ -53,7 +55,7 @@ test("a player can neither read, change nor delete another player's character, a
   const alices = await create(ALICE, "Ylva");
   const before = storedCharacter(alices.id);
   const missing = await rejection(call("char.get", BOB, { characterId: MISSING_ID }));
-  expect(missing.startsWith(NOT_FOUND)).toBe(true);
+  expect(missing).toBe(NOT_FOUND);
 
   expect(await rejection(call("char.get", BOB, { characterId: alices.id }))).toBe(missing);
   expect(await rejection(call("char.update", BOB, { characterId: alices.id, patch: { name: "Mine" } }))).toBe(missing);
@@ -80,8 +82,8 @@ test("with gmRole unset (0) only the server owner is game master", async () => {
   const alices = await create(ALICE, "Ylva");
   settings.gmRole = 0;
 
-  expect(await rejection(call("char.get", GM, { characterId: alices.id }))).toStartWith(NOT_FOUND);
-  expect(await rejection(call("char.listParty", GM, { voiceOnly: false }))).toStartWith(ACCESS);
+  expect(await rejection(call("char.get", GM, { characterId: alices.id }))).toBe(NOT_FOUND);
+  expect(await rejection(call("char.listParty", GM, { voiceOnly: false }))).toBe(PARTY_GM_ONLY);
   expect(((await call("char.get", OWNER, { characterId: alices.id })) as CharacterView).name).toBe("Ylva");
   expect(await call("char.listParty", OWNER, { voiceOnly: false })).toHaveLength(1);
 });
@@ -107,24 +109,39 @@ test("an invalid create stores nothing", async () => {
   expect(stored.size).toBe(0);
 });
 
-test("rejections without a field start with characterId, access or characters", async () => {
+test("rejections without a field are whole sentences without a prefix", async () => {
   const { call, create } = await setup();
   for (let index = 0; index < 10; index++) await create(ALICE, `Hero ${index}`);
 
-  expect(await rejection(call("char.get", ALICE, { characterId: "not-an-id" }))).toStartWith(NOT_FOUND);
-  expect(await rejection(call("char.get", ALICE, { characterId: MISSING_ID }))).toStartWith(NOT_FOUND);
-  expect(await rejection(call("char.listParty", ALICE, { voiceOnly: false }))).toStartWith(ACCESS);
-  expect(await rejection(call("char.listMine", 404))).toStartWith(ACCESS);
-  expect(await rejection(call("char.voiceState", ALICE, { channelId: 21 }, { currentVoiceChannelId: VOICE }))).toStartWith(ACCESS);
-  expect(await rejection(call("char.create", ALICE, { name: "Eleventh" }))).toStartWith(`${ERROR_PREFIX.limit}: `);
+  const rejections = {
+    [NOT_FOUND]: [
+      await rejection(call("char.get", ALICE, { characterId: "not-an-id" })),
+      await rejection(call("char.get", ALICE, { characterId: MISSING_ID })),
+      await rejection(call("char.update", ALICE, { characterId: MISSING_ID, patch: {} })),
+      await rejection(call("char.delete", ALICE, { characterId: MISSING_ID })),
+      await rejection(call("char.setActive", ALICE, { characterId: MISSING_ID })),
+    ],
+    [PARTY_GM_ONLY]: [await rejection(call("char.listParty", ALICE, { voiceOnly: false }))],
+    [UNKNOWN_USER]: [await rejection(call("char.listMine", 404))],
+    [NOT_IN_VOICE]: [await rejection(call("char.voiceState", ALICE, { channelId: 21 }, { currentVoiceChannelId: VOICE }))],
+    [LIMIT]: [await rejection(call("char.create", ALICE, { name: "Eleventh" }))],
+  };
+
+  for (const [wording, messages] of Object.entries(rejections)) {
+    for (const message of messages) {
+      expect(message).toBe(wording);
+      expect(/^[A-Z].*\.$/.test(message)).toBe(true);
+      expect(/^\w+: /.test(message)).toBe(false);
+    }
+  }
 });
 
 test("malformed action payloads are rejected with the payload field's name", async () => {
   const { call, create } = await setup();
   const alices = await create(ALICE, "Ylva");
 
-  expect(await rejection(call("char.listParty", GM, { voiceOnly: "yes" }))).toStartWith("voiceOnly: ");
-  expect(await rejection(call("char.voiceState", ALICE, { channelId: "20" }, { currentVoiceChannelId: VOICE }))).toStartWith("channelId: ");
+  expect(await rejection(call("char.listParty", GM, { voiceOnly: "yes" }))).toBe("voiceOnly: Must be true or false.");
+  expect(await rejection(call("char.voiceState", ALICE, { channelId: "20" }, { currentVoiceChannelId: VOICE }))).toBe("channelId: Must be a whole number.");
   expect(await rejection(call("char.update", ALICE, { characterId: alices.id }))).toStartWith("patch: ");
 });
 
@@ -147,8 +164,8 @@ test("voiceState returns only the public values of the active characters of user
 test("voiceState for a channel the caller is not connected to is rejected", async () => {
   const { call } = await setup();
 
-  expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }))).toStartWith(ACCESS);
-  expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }, { currentVoiceChannelId: 21 }))).toStartWith(ACCESS);
+  expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }))).toBe(NOT_IN_VOICE);
+  expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }, { currentVoiceChannelId: 21 }))).toBe(NOT_IN_VOICE);
 });
 
 test("without a voice runtime voiceState and listParty with voiceOnly return an empty list", async () => {
@@ -180,8 +197,8 @@ test("setActive accepts only the caller's own characters, a game master's call i
   const { call, create, stored } = await setup();
   const alices = await create(ALICE, "Ylva");
 
-  expect(await rejection(call("char.setActive", BOB, { characterId: alices.id }))).toStartWith(NOT_FOUND);
-  expect(await rejection(call("char.setActive", GM, { characterId: alices.id }))).toStartWith(NOT_FOUND);
+  expect(await rejection(call("char.setActive", BOB, { characterId: alices.id }))).toBe(NOT_FOUND);
+  expect(await rejection(call("char.setActive", GM, { characterId: alices.id }))).toBe(NOT_FOUND);
   expect(stored.has(`active:${BOB}`)).toBe(false);
   expect(stored.has(`active:${GM}`)).toBe(false);
 });
@@ -392,7 +409,7 @@ test("an update racing a delete of the same character does not bring it back", a
   ]);
 
   expect(deleted.status).toBe("fulfilled");
-  expect(updated.status === "rejected" && (updated.reason as Error).message).toStartWith(NOT_FOUND);
+  expect(updated.status === "rejected" && (updated.reason as Error).message).toBe(NOT_FOUND);
   expect(stored.has(`char:${alices.id}`)).toBe(false);
 });
 
@@ -407,7 +424,7 @@ test("choosing a character while it is being deleted keeps the previous active c
   ]);
 
   expect(deleted.status).toBe("fulfilled");
-  expect(chosen.status === "rejected" && (chosen.reason as Error).message).toStartWith(NOT_FOUND);
+  expect(chosen.status === "rejected" && (chosen.reason as Error).message).toBe(NOT_FOUND);
   expect(stored.get(`active:${ALICE}`)).toBe(JSON.stringify(first.id));
 });
 
@@ -424,7 +441,7 @@ test("a user without an active character joining voice pushes that the joiner ha
 test("deleting an own id without a stored character is rejected as not found and pushes nothing", async () => {
   const { call, pushes } = await setup();
 
-  expect(await rejection(call("char.delete", ALICE, { characterId: MISSING_ID }))).toStartWith(NOT_FOUND);
+  expect(await rejection(call("char.delete", ALICE, { characterId: MISSING_ID }))).toBe(NOT_FOUND);
   expect(pushes).toEqual([]);
 });
 
@@ -433,10 +450,10 @@ test("malformed character ids are rejected as not found before they reach storag
   const tooLong = `${ALICE}:${"a".repeat(300)}`;
 
   for (const characterId of ["abc", `${ALICE}:x`, "", tooLong, [MISSING_ID]]) {
-    expect(await rejection(call("char.get", ALICE, { characterId }))).toStartWith(NOT_FOUND);
-    expect(await rejection(call("char.update", ALICE, { characterId, patch: {} }))).toStartWith(NOT_FOUND);
-    expect(await rejection(call("char.delete", ALICE, { characterId }))).toStartWith(NOT_FOUND);
-    expect(await rejection(call("char.setActive", ALICE, { characterId }))).toStartWith(NOT_FOUND);
+    expect(await rejection(call("char.get", ALICE, { characterId }))).toBe(NOT_FOUND);
+    expect(await rejection(call("char.update", ALICE, { characterId, patch: {} }))).toBe(NOT_FOUND);
+    expect(await rejection(call("char.delete", ALICE, { characterId }))).toBe(NOT_FOUND);
+    expect(await rejection(call("char.setActive", ALICE, { characterId }))).toBe(NOT_FOUND);
   }
 });
 

@@ -1,6 +1,6 @@
 import { ChannelType, type PluginContext, type TInvokerContext } from "@sharkord/plugin-sdk";
 import {
-  ERROR_PREFIX,
+  PARTY_GM_ONLY,
   MAX_CHARACTERS_PER_USER,
   type Character,
   type CharacterPush,
@@ -32,11 +32,16 @@ const ACTIVE_PREFIX = "active:";
 const characterKey = (characterId: string) => `${CHARACTER_PREFIX}${characterId}`;
 const activeKey = (userId: number) => `${ACTIVE_PREFIX}${userId}`;
 
-const reject = (prefix: string, message: string): never => {
-  throw new CharacterError(`${prefix}: ${message}`);
+// A rejection about one payload field: "<field>: <sentence>".
+const reject = (field: string, message: string): never => {
+  throw new CharacterError(`${field}: ${message}`);
+};
+// A rejection about no field: a whole sentence the client shows as is.
+const refuse = (message: string): never => {
+  throw new CharacterError(message);
 };
 // One answer for a foreign and a missing character, so nobody learns which ids exist.
-const notFound = () => reject(ERROR_PREFIX.notFound, "no such character; reload the list");
+const notFound = () => refuse("No such character. Reload the list.");
 const field = (payload: unknown, key: string) => (isPlainObject(payload) ? payload[key] : undefined);
 const isDefined = <T>(value: T | undefined): value is T => value !== undefined;
 
@@ -84,7 +89,7 @@ class CharacterActions {
     return this.queue.run(me.userId, async () => {
       const existing = await this.ctx.storage.list({ prefix: `${CHARACTER_PREFIX}${me.userId}:`, limit: MAX_CHARACTERS_PER_USER + 1 });
       if (existing.length >= MAX_CHARACTERS_PER_USER) {
-        reject(ERROR_PREFIX.limit, `you already have ${MAX_CHARACTERS_PER_USER} characters; delete one first`);
+        refuse(`You already have ${MAX_CHARACTERS_PER_USER} characters. Delete one first.`);
       }
       const character = applyPatch(newCharacter(`${me.userId}:${crypto.randomUUID()}`, me.userId), payload);
       await this.ctx.storage.set(characterKey(character.id), character);
@@ -111,9 +116,9 @@ class CharacterActions {
 
   listParty = async (invoker: TInvokerContext, payload: unknown): Promise<CharacterView[]> => {
     const me = await this.caller(invoker);
-    if (!me.gm) reject(ERROR_PREFIX.access, "only the game master sees the whole party");
+    if (!me.gm) refuse(PARTY_GM_ONLY);
     const voiceOnly = field(payload, "voiceOnly");
-    if (typeof voiceOnly !== "boolean") return reject("voiceOnly", "must be true or false");
+    if (typeof voiceOnly !== "boolean") return reject("voiceOnly", "Must be true or false.");
     if (voiceOnly) return this.partyInVoice(invoker.currentVoiceChannelId);
     const [entries, pointers] = await Promise.all([this.store.listAll(CHARACTER_PREFIX), this.store.listAll(ACTIVE_PREFIX)]);
     const activeIds = activeIdsOf(pointers);
@@ -165,9 +170,9 @@ class CharacterActions {
   voiceState = async (invoker: TInvokerContext, payload: unknown): Promise<VoiceStateEntry[]> => {
     await this.caller(invoker);
     const channelId = field(payload, "channelId");
-    if (!Number.isInteger(channelId)) return reject("channelId", "must be a whole number");
+    if (!Number.isInteger(channelId)) return reject("channelId", "Must be a whole number.");
     if (channelId !== invoker.currentVoiceChannelId) {
-      reject(ERROR_PREFIX.access, "you are not connected to this voice channel");
+      refuse("You are not connected to this voice channel.");
     }
     const states = await Promise.all(
       voiceUserIds(this.ctx, channelId as number).map(async (userId) => {
@@ -185,7 +190,7 @@ class CharacterActions {
 
   private async caller(invoker: TInvokerContext): Promise<Caller> {
     const user = await this.ctx.users.get(invoker.userId);
-    if (!user) return reject(ERROR_PREFIX.access, "unknown user; sign in again");
+    if (!user) return refuse("Your account was not found. Sign in again.");
     return { userId: user.id, gm: isGm(user.roleIds, this.gmRoleId()) };
   }
 

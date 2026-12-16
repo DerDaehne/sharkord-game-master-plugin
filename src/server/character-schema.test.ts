@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { splitError } from "../client/character-list";
-import { ERROR_PREFIX, type Character } from "../contract";
+import { type Character } from "../contract";
 import { applyPatch, CharacterError, newCharacter, publicState, readStoredCharacter } from "./character-schema";
 
 const ID = "7:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44";
@@ -138,12 +138,19 @@ test("the length rules read as sentences, without a lower bound of 0", () => {
   expect(rejection(() => applyPatch(base(), { name: "" }))).toBe("name: Must be 1 to 60 characters long.");
 });
 
-test("the refusals of a stored character are sentences", () => {
+test("the refusals of a stored character are whole sentences without a prefix", () => {
   const newer = rejection(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID));
   const invalid = rejection(() => readStoredCharacter({ ...base(), name: "" }, ID));
   const foreign = rejection(() => readStoredCharacter(base(), "8:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44"));
 
-  for (const message of [newer, invalid, foreign]) expect(message.slice(`${ERROR_PREFIX.notFound}: `.length)).toMatch(SENTENCE);
+  expect(newer).toBe("This character was saved by a newer plugin version. Update the plugin.");
+  expect(invalid).toBe("This character's stored data is invalid. Ask the game master to delete it.");
+  expect(foreign).toBe(invalid);
+  for (const message of [newer, invalid, foreign]) {
+    expect(message).toMatch(SENTENCE);
+    expect(/^\w+: /.test(message)).toBe(false);
+    expect(splitError(message, base())).toEqual({ errors: {}, formError: message });
+  }
 });
 
 test("a valid patch replaces lists and texts and merges pools one level deep", () => {
@@ -164,24 +171,24 @@ test("a valid patch replaces lists and texts and merges pools one level deep", (
 });
 
 test("a stored character from a newer plugin version is refused as not found", () => {
-  expect(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID)).toThrow(`${ERROR_PREFIX.notFound}: `);
+  expect(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID)).toThrow(/^[A-Z][^:]*\.$/);
 });
 
 test("a stored character without schemaVersion is refused as not found", () => {
   const { schemaVersion: _, ...withoutVersion } = base();
 
-  expect(() => readStoredCharacter(withoutVersion, ID)).toThrow(`${ERROR_PREFIX.notFound}: `);
+  expect(() => readStoredCharacter(withoutVersion, ID)).toThrow(/^[A-Z][^:]*\.$/);
 });
 
 test("a stored character under another owner's key is refused as not found", () => {
   const foreignKey = "8:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44";
 
-  expect(() => readStoredCharacter(base(), foreignKey)).toThrow(`${ERROR_PREFIX.notFound}: `);
+  expect(() => readStoredCharacter(base(), foreignKey)).toThrow(/^[A-Z][^:]*\.$/);
   expect(readStoredCharacter(base(), ID)).toEqual(base());
 });
 
 test("a stored character with a malformed id is refused as not found, even under that same key", () => {
-  expect(() => readStoredCharacter({ ...base(), id: "7:x" }, "7:x")).toThrow(`${ERROR_PREFIX.notFound}: `);
+  expect(() => readStoredCharacter({ ...base(), id: "7:x" }, "7:x")).toThrow(/^[A-Z][^:]*\.$/);
 });
 
 test("the public state holds name, pools and only the active conditions in their fixed order", () => {

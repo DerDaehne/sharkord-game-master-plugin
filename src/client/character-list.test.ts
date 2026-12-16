@@ -15,7 +15,21 @@ describe("splitError", () => {
   });
 
   test("a message that names no field goes to the form whole", () => {
-    expect(splitError("access: not your character", sampleCharacter())).toEqual({ errors: {}, formError: "access: not your character" });
+    expect(splitError("No such character. Reload the list.", sampleCharacter())).toEqual({ errors: {}, formError: "No such character. Reload the list." });
+  });
+
+  test("every server sentence without a field goes to the form whole", () => {
+    for (const message of [
+      "No such character. Reload the list.",
+      "You already have 10 characters. Delete one first.",
+      "Only the game master can see the whole party.",
+      "You are not connected to this voice channel.",
+      "Your account was not found. Sign in again.",
+      "This character was saved by a newer plugin version. Update the plugin.",
+      "This character's stored data is invalid. Ask the game master to delete it.",
+    ]) {
+      expect(splitError(message, sampleCharacter())).toEqual({ errors: {}, formError: message });
+    }
   });
 });
 
@@ -80,9 +94,9 @@ describe("errorField", () => {
     expect(errorField("skills[0].name: must be 1 to 40 characters long", first)).toBe("skills[0].name");
   });
 
-  test("prefixes that name no single value are no field", () => {
-    expect(errorField("characterId: no such character; reload the list", first)).toBeUndefined();
-    expect(errorField("characters: you already have 10 characters; delete one first", first)).toBeUndefined();
+  test("sentences and prefixes that name no single value are no field", () => {
+    expect(errorField("No such character. Reload the list.", first)).toBeUndefined();
+    expect(errorField("You already have 10 characters. Delete one first.", first)).toBeUndefined();
     expect(errorField("skills: must have at most 60 entries", first)).toBeUndefined();
     expect(errorField("You do not have access to this action.", first)).toBeUndefined();
   });
