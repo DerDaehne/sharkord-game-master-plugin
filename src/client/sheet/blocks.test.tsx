@@ -55,10 +55,13 @@ function nameOf(control: HTMLElement): string {
   return label?.textContent ?? "";
 }
 
+// A failing assertion on DOM elements prints happy-dom's whole object graph, which takes gigabytes:
+// assertions here compare texts, ids, counts or booleans instead.
+
 /** The one control named by the text, like Testing Library's getByLabelText. */
 const byLabel = (container: HTMLElement, text: string) => {
   const named = controls(container).filter((control) => nameOf(control) === text);
-  expect(named).toHaveLength(1);
+  expect({ text, found: named.length }).toEqual({ text, found: 1 });
   return named[0]!;
 };
 
@@ -85,7 +88,7 @@ test.each(blocks)("the %s block renders read-only from its props alone, without 
     const container = render(<Block character={sampleCharacter()} onChange={() => {}} readOnly />);
     const shown = controls(container).map((control) => control.value);
     expect(shown).toEqual(expect.arrayContaining(values));
-    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(container.querySelectorAll("button").length).toBe(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
     globalThis.fetch = realFetch;
@@ -116,13 +119,13 @@ test("every control of the whole sheet is named by visible text linked by id", (
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
   const named = controls(container).filter((control) => nameOf(control) !== "");
   expect(controls(container).length).toBeGreaterThan(40);
-  expect(named).toHaveLength(controls(container).length);
+  expect(named.length).toBe(controls(container).length);
 });
 
 test("Notes shows once and names the notes field", () => {
   const container = render(<SheetNotes character={sampleCharacter()} onChange={() => {}} />);
   const shown = Array.from(container.querySelectorAll("h2, label")).filter((element) => element.textContent === "Notes");
-  expect(shown).toHaveLength(1);
+  expect(shown.length).toBe(1);
   expect(byLabel(container, "Notes").value).toBe("Owes the ferryman a favour.");
 });
 
@@ -140,7 +143,7 @@ test("every control of a read-only sheet is dimmed and marked aria-readonly", ()
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} readOnly />);
   const locked = controls(container).filter((control) => control.getAttribute("aria-readonly") === "true" && control.style.opacity === "0.5");
   expect(controls(container).length).toBeGreaterThan(40);
-  expect(locked).toHaveLength(controls(container).length);
+  expect(locked.length).toBe(controls(container).length);
 });
 
 test("an empty armor slot dims its rating and marks it aria-readonly, a named one does not", () => {
@@ -263,10 +266,11 @@ test.each([
 test("a table too narrow for its rows shows each entry as a card with its labels visible", () => {
   containerWidth(300);
   const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
-  expect(container.querySelector('[role="table"], [role="row"], [role="columnheader"], [role="cell"]')).toBeNull();
+  expect(Array.from(container.querySelectorAll("[role]")).map((element) => element.getAttribute("role"))).toEqual([]);
   const labels = Array.from(container.querySelectorAll("label"));
-  expect(labels.map((label) => label.textContent)).toEqual(["Skill", "Attribute", "Value", "Trained", "Advancement"]);
-  expect(labels.filter((label) => label.classList.contains("sr-only"))).toEqual([]);
+  expect(labels.map((label) => [label.textContent, label.classList.contains("sr-only")])).toEqual(
+    ["Skill", "Attribute", "Value", "Trained", "Advancement"].map((text) => [text, false]),
+  );
 });
 
 test("a read-only table has no remove column", () => {
@@ -274,7 +278,7 @@ test("a read-only table has no remove column", () => {
   const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} readOnly />);
   const [header, entry] = rowsOf(tableNamed(container, "Skills")!);
   expect(Array.from(header!.children).map((cell) => cell.textContent)).toEqual(["Skill", "Attribute", "Value", "Trained", "Adv."]);
-  expect(entry!.querySelectorAll('[role="cell"]')).toHaveLength(5);
+  expect(entry!.querySelectorAll('[role="cell"]').length).toBe(5);
 });
 
 test("every field in a table row keeps its own label for screen readers, hidden under the column header", () => {
@@ -282,9 +286,8 @@ test("every field in a table row keeps its own label for screen readers, hidden 
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
   const inRows = Array.from(container.querySelectorAll('[role="row"] label'));
   const rowLabels = ["Skill", "Attribute", "Value", "Trained", "Advancement", "Weapon", "Grip", "Range", "Damage", "Durability", "Features"];
-  expect(inRows.map((label) => label.textContent)).toEqual(rowLabels);
-  expect(inRows.filter((label) => !label.classList.contains("sr-only"))).toEqual([]);
-  expect(controls(container).filter((control) => nameOf(control) === "")).toEqual([]);
+  expect(inRows.map((label) => [label.textContent, label.classList.contains("sr-only")])).toEqual(rowLabels.map((text) => [text, true]));
+  expect(controls(container).filter((control) => nameOf(control) === "").map((control) => control.id)).toEqual([]);
 });
 
 test.each([
@@ -302,7 +305,7 @@ test("an error in a table row shows at its field, marked invalid and linked by a
   const errors = { "weapons[0].damage": "must be at most 20 characters" };
   const container = render(<SheetEquipment character={sampleCharacter()} onChange={() => {}} errors={errors} />);
   const damage = byLabel(container, "Damage");
-  expect(damage.closest('[role="cell"]')).not.toBeNull();
+  expect(damage.closest('[role="cell"]') !== null).toBe(true);
   expect(damage.id.endsWith("weapons[0].damage")).toBe(true);
   expect(damage.getAttribute("aria-invalid")).toBe("true");
   expect(document.getElementById(damage.getAttribute("aria-describedby")!)?.textContent).toBe(errors["weapons[0].damage"]);
@@ -354,7 +357,8 @@ test("the sheet's blocks come in reading order and none is moved with CSS order"
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
   const headings = Array.from(container.querySelectorAll("h2")).map((h2) => h2.textContent);
   expect(headings).toEqual(["Character", "Attributes and conditions", "Hit points and willpower", "Skills", "Equipment", "Notes"]);
-  expect(Array.from(container.querySelectorAll<HTMLElement>("*")).filter((element) => element.style.order !== "")).toEqual([]);
+  const ordered = Array.from(container.querySelectorAll<HTMLElement>("*")).filter((element) => element.style.order !== "");
+  expect(ordered.map((element) => `${element.tagName} order ${element.style.order}`)).toEqual([]);
 });
 
 // A section's padding and border, on both sides.
