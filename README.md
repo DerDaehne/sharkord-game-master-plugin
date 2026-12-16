@@ -2,8 +2,8 @@
 
 A [Sharkord](https://github.com/Sharkord/sharkord) plugin for running pen & paper
 role-playing sessions on your own server: character sheets, dice rolls in the chat,
-live party status on the voice cards, and a game master view with initiative
-tracking.
+live party status on the voice cards, a game master page with the whole party,
+and initiative tracking in the chat.
 
 The first rule set it targets is the Dragonbane RPG.
 
@@ -28,14 +28,16 @@ checks with boons and banes, and secret rolls.
 
 ## Requirements
 
-- A Sharkord server whose SDK version matches the plugin's (see Development for
-  the pinned version), with plugins switched on: Server Settings, General,
+- A Sharkord server with the same plugin SDK version as the build (`sdkVersion`
+  in `dist/game-master/manifest.json`; the upload refuses another one with a
+  message naming both), with plugins switched on: Server Settings, General,
   "Plugins" switch, then "Save Changes". You need the "Manage plugins"
   permission to install the plugin (the server owner has it).
 - **Players need the "Use plugins" permission.** The server owner always has it,
   but the default "Member" role does not. Without it a player sees neither the
-  "Dragonbane" nor the "GM" page in the sidebar, `/roll` is not offered, and
-  typing it posts the text as an ordinary message. On a new server, open Server
+  "Dragonbane" nor the "GM" page in the sidebar, `/roll` is not offered, typing
+  it posts the text as an ordinary message, dice and initiative cards show only as
+  plain text, and there are no voice badges. On a new server, open Server
   Settings, Roles, pick "Member" (or the role your players have), switch on "Use
   plugins" and press "Save Changes". The pages appear for the players without a
   reload.
@@ -60,17 +62,30 @@ checks with boons and banes, and secret rolls.
 
 ## Install and update
 
+The server keeps everything in its data folder: `./data` in Sharkord's Docker
+example, `~/.config/sharkord` for the Linux binary (`$XDG_CONFIG_HOME/sharkord` if
+set; `~/Library/Application Support/sharkord` on macOS, `%APPDATA%\sharkord` on
+Windows), `.repos/sharkord/apps/server/data` for the dev server. The environment
+variable `SHARKORD_DATA_PATH` overrides it. Below, `plugins/` and `db.sqlite` mean
+the ones inside that folder.
+
 **Read this first.** The plugin keeps its characters in the server's database,
-but the server ties them to the plugin folder. If the folder `game-master` in
-the server's `data/plugins` disappears (deleted, renamed or moved), or you choose
-"Remove Plugin" in Server Settings, Plugins, the server treats the plugin as
-uninstalled and deletes it together with its data: **all characters are lost**.
-This happens within seconds of the change, and at the next server start. The
-plugin has no export; the backup is the server's database, `data/db.sqlite`
-(copy it while the server is stopped, or copy the whole `data/` folder). Back up
-before you rename, move or remove anything.
+but the server ties them to the plugin folder. If the folder `plugins/game-master`
+disappears (deleted, renamed or moved), or you choose "Remove Plugin" in Server
+Settings, Plugins, the server treats the plugin as uninstalled and deletes it
+together with its data: **all characters are lost**, and the "Game master role"
+and the plugin's permissions are reset. This happens within seconds of the
+change, and at the next server start. The plugin has no export; back up the
+server's data folder. Stop the server, then copy the whole data folder, or at
+least `db.sqlite` together with the `db.sqlite-wal` and `db.sqlite-shm` files
+next to it: the server keeps recent changes in `db.sqlite-wal`, so a copy of
+`db.sqlite` alone can miss them. Back up before you rename, move or remove
+anything.
 
 ### Build
+
+Needs Bun and git, or prefix each command with `nix develop -c` (see
+Development).
 
 ```bash
 bun run setup   # once per clone: fetches the pinned Sharkord checkouts, see Development
@@ -97,10 +112,10 @@ they reload the page.
 
 ### Install or update by hand
 
-1. Copy the folder `game-master/` from `dist/` into the server's `data/plugins/`
-   folder. "Game Master" then appears under Installed in Server Settings,
-   Plugins, switched off; switch it on.
-2. To update, replace the files **inside** `data/plugins/game-master/` with the
+1. Copy the folder `game-master/` from `dist/` into the `plugins` folder inside
+   the data folder. "Game Master" then appears under Installed in Server
+   Settings, Plugins, switched off; switch it on.
+2. To update, replace the files **inside** `plugins/game-master/` with the
    new build. Never delete, rename or move the folder itself (see the warning
    above). The list keeps showing the old version until you switch "Game Master"
    off and on again; that loads the new code and shows the new version, so a
@@ -118,7 +133,7 @@ up as described under Requirements, and the plugin switched on.
    "Your first character", a field "New character's name" and a "Getting started"
    help text.
 2. Enter a name and press "Create character". The character appears in the list
-   above, its sheet opens below, and the first character you create is the
+   and its sheet opens beside it (below it in a narrow window), and the first character you create is the
    active one. You can have at most 10 characters.
 3. Fill in the sheet. A bar "You have unsaved changes" with "Discard" and "Save"
    appears; press "Save".
@@ -130,7 +145,7 @@ up as described under Requirements, and the plugin switched on.
    gone for good.
 6. Press "Help" above the list to show the introduction again.
    `/help-gamemaster` in a text channel answers with a short version in a
-   notification that only you see.
+   pop-up that only you see.
 7. In a text channel type `/roll` and press Enter. A small form opens; type the
    dice in the `term` field, for example `2d6+1` (also `d20` or `3d6-2+1d4`), and
    press the send button. A card with the dice and the total appears in the
@@ -157,11 +172,13 @@ up as described under Requirements, and the plugin switched on.
    - `sub` = `swap`, `who` = `1`, `with` = `2` swaps the cards of two positions;
    - `sub` = `end` ends the combat.
 
-   The player whose turn it is gets a "your turn" notification (see Requirements);
-   the card always shows it. Anyone but the game master gets an error when using
-   `/combat`.
+   After each `next`, the player whose turn it is gets a "your turn" notification
+   (see Requirements); the first turn after `start` and turns of non-player
+   characters show only on the card, where your own row reads "Your turn".
+   Anyone but the game master gets an error when using `/combat`.
 4. Open the "GM" page: the party table lists every character with its player, hit
-   points, willpower and conditions, live as players change their sheets. Click a
+   points, willpower, conditions, movement and damage bonus, live as players
+   change their sheets. Click a
    name to open and edit the whole sheet. "Only my voice channel" narrows the list
    to the active characters of the people in your voice channel; after someone
    joins or leaves, press "Refresh". Players who open the page see "No access".
@@ -205,14 +222,19 @@ The Dragonbane page appears in the sidebar; "Try it" above walks through it.
 Other players need a role with "Use plugins" (see Requirements). Load errors show
 up under Server Settings, Game Master, Logs, and in the server output.
 
-After every `bun run install-plugin`, restart `bun run dev` to load the new build.
-The dev server restarts itself whenever files in its `data/plugins` folder
-change, and a restart in the middle of replacing the plugin folder makes the host
-drop the plugin and its characters (see the warning under Install and update).
-Do not upload an update to the dev server. To try the upload and update paths
-described above, start the server without the file watcher instead of
-`bun run dev`: `bun ./src/index.ts` in `.repos/sharkord/apps/server`, and
-`bun dev` in `.repos/sharkord/apps/client` for the client.
+Stop `bun run dev` (Ctrl-C) before every `bun run install-plugin` and start it
+again afterwards. The dev server restarts itself whenever a file of a loaded
+plugin in its `data/plugins` folder changes, and a restart in the middle of
+replacing the plugin folder makes the host drop the plugin and its characters
+(see the warning under Install and update). For the same reason, do not upload an
+update to the dev server. To try the upload and update paths described above,
+start the server without the file watcher instead of `bun run dev`, from the
+repository root:
+
+```bash
+nix develop -c bun --cwd .repos/sharkord/apps/server ./src/index.ts      # server
+nix develop -c bun run --cwd .repos/sharkord/apps/client dev             # client
+```
 
 Other scripts: `bun run build` builds without installing, `bun run check-types`
 type-checks, `bun test` runs the tests. Client component tests render into a
