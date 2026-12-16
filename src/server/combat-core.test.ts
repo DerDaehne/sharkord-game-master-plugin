@@ -81,12 +81,16 @@ test("a combat starts sorted by card, lowest first, with the turn on the first",
 });
 
 test("more than 10 participants cannot start", () => {
-  expect(() => startCombat(names(MAX_PARTICIPANTS + 1), seeded(1))).toThrow(/COMBAT_TOO_MANY.*more than 10/);
+  expect(() => startCombat(names(MAX_PARTICIPANTS + 1), seeded(1))).toThrow(
+    "COMBAT_TOO_MANY: More than 10 participants. There are only 10 cards, so remove someone first.",
+  );
   expect(startCombat(names(MAX_PARTICIPANTS), seeded(1)).participants).toHaveLength(10);
 });
 
 test("a combat without participants cannot start", () => {
-  expect(() => startCombat([], seeded(1))).toThrow(/COMBAT_NO_PARTICIPANTS/);
+  expect(() => startCombat([], seeded(1))).toThrow(
+    "COMBAT_NO_PARTICIPANTS: Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /combat add <name> (add works only after start).",
+  );
 });
 
 test("next moves the turn on without touching the cards", () => {
@@ -132,9 +136,11 @@ test("swap exchanges the two cards and sorts again, the turn staying with its ho
 
 test("swap refuses positions that do not exist and the same position twice", () => {
   for (const [first, second] of [[0, 1], [1, 4], [Number.NaN, 2], [1.5, 2]] as const) {
-    expect(() => swapCards(fixed, first, second)).toThrow(/COMBAT_BAD_NUMBER/);
+    expect(() => swapCards(fixed, first, second)).toThrow(
+      "COMBAT_BAD_NUMBER: Positions are whole numbers from 1 to 3, as numbered in the tracker.",
+    );
   }
-  expect(() => swapCards(fixed, 2, 2)).toThrow(/COMBAT_SAME_NUMBER/);
+  expect(() => swapCards(fixed, 2, 2)).toThrow("COMBAT_SAME_NUMBER: Swap needs two different positions, e.g. /combat swap 1 3.");
   expect(() => swapCards(fixed, 2, 2)).toThrow(CombatError);
 });
 

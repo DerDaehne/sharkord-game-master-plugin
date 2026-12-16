@@ -47,14 +47,14 @@ function joinParts({ term, part2, part3, part4, extra }: RollArgs): string {
 function readNotation(payload: unknown): string {
   const { kind, notation } = (payload ?? {}) as Partial<Record<string, unknown>>;
   if (kind !== "dice" || typeof notation !== "string") {
-    throw new Error("ROLL_BAD_PAYLOAD: expected { kind: 'dice', notation: string }; send dice notation such as 2d6+1");
+    throw new Error("ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }. Send dice notation such as 2d6+1.");
   }
   return notation;
 }
 
 async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie): Promise<RollResult> {
   if (invoker.channelId === undefined) {
-    throw new Error("ROLL_NO_CHANNEL: no channel is open; open a text channel and roll again");
+    throw new Error("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
   }
   const result = roll(notation, rollDie);
   const user = await ctx.users.get(invoker.userId);

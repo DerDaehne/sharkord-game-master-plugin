@@ -471,3 +471,40 @@ test("simultaneous next calls each move the turn once", async () => {
 
   expect(stored()!.current).toBe(2);
 });
+
+test("every command error reads CODE: Sentence. with the agreed wording", async () => {
+  const { run } = await setup();
+  const help = "Use /combat start, add <name>, next, swap <nr> <nr> or end.";
+  const seen: Record<string, string> = {};
+  const note = async (invoker: TInvokerContext, args: CombatArgs) => {
+    const message = ((await run(invoker, args).catch((thrown) => thrown)) as Error).message;
+    seen[message.slice(0, message.indexOf(":"))] = message;
+  };
+
+  await note(playerInvoker, { sub: "start" });
+  await note({ ...gmInvoker, channelId: undefined }, { sub: "start" });
+  await note(gmInvoker, { sub: "fight" });
+  await note(gmInvoker, { sub: "start", who: "Goblin" });
+  await note(gmInvoker, { sub: "add", who: "Goblin", with: "Chief" });
+  await note({ ...gmInvoker, parentMessageId: 77 }, { sub: "start" });
+  await note(gmInvoker, { sub: "next" });
+  await note({ ...gmInvoker, currentVoiceChannelId: undefined }, { sub: "start" });
+  await run(gmInvoker, { sub: "start" });
+  await note(gmInvoker, { sub: "start" });
+  await note(gmInvoker, { sub: "add" });
+
+  expect(seen).toEqual({
+    COMBAT_NOT_GM: "COMBAT_NOT_GM: Only the game master controls the combat.",
+    COMBAT_NO_CHANNEL: "COMBAT_NO_CHANNEL: No channel is open. Open a text channel and try again.",
+    COMBAT_BAD_SUBCOMMAND: `COMBAT_BAD_SUBCOMMAND: Unknown subcommand. ${help}`,
+    COMBAT_START_TAKES_NO_NAMES:
+      "COMBAT_START_TAKES_NO_NAMES: Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat add <name>.",
+    COMBAT_TOO_MANY_WORDS: `COMBAT_TOO_MANY_WORDS: Too many words for add. ${help} Write a name with spaces using underscores.`,
+    COMBAT_IN_THREAD: "COMBAT_IN_THREAD: A thread message cannot be pinned. Start the combat in the channel, not in a thread.",
+    COMBAT_NOT_RUNNING: "COMBAT_NOT_RUNNING: No combat is running in this channel. Start one with /combat start.",
+    COMBAT_NOT_IN_VOICE: "COMBAT_NOT_IN_VOICE: Join the voice channel of your players first. The combat starts with the people in it.",
+    COMBAT_RUNNING: "COMBAT_RUNNING: A combat is already running in this channel. End it with /combat end first.",
+    COMBAT_BAD_NAME: `COMBAT_BAD_NAME: A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. /combat add Goblin_Chief.`,
+  });
+  for (const message of Object.values(seen)) expect(/^[A-Z_]+: [A-Z].*\.$/.test(message)).toBe(true);
+});

@@ -182,7 +182,7 @@ test("the roll action without an open channel fails and posts nothing", async ()
   const noChannel: TInvokerContext = { userId: 7, source: "api", locale: "en" };
 
   await expect(actions.get("roll")!.executes(noChannel, { kind: "dice", notation: "2d6+1" })).rejects.toThrow(
-    "ROLL_NO_CHANNEL",
+    "ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.",
   );
   expect(sent).toHaveLength(0);
 });
@@ -191,7 +191,9 @@ test("the roll action rejects a payload that is not a dice roll", async () => {
   const { actions, sent } = freshSetup();
 
   for (const payload of [undefined, null, {}, { kind: "check", notation: "2d6" }, { kind: "dice", notation: 7 }]) {
-    await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow("ROLL_BAD_PAYLOAD");
+    await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow(
+      "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }. Send dice notation such as 2d6+1.",
+    );
   }
   expect(sent).toHaveLength(0);
 });
