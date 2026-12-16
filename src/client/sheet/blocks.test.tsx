@@ -444,16 +444,30 @@ test("every observer a sheet started is disconnected when it unmounts", () => {
   expect(live.map((entry) => entry.disconnected)).toEqual([true, true]);
 });
 
-test("a container that is already wide shows rows from the first render, before any report", () => {
-  const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1000 });
+/** Runs with every element as wide as this before any report; clientWidth rounds as a browser's does. */
+function measuredWidth(width: number, run: () => void) {
+  const prototype = HTMLElement.prototype;
+  const stubs = { clientWidth: { get: () => Math.round(width) }, getBoundingClientRect: { value: () => ({ width }) } };
+  const real = Object.keys(stubs).map((name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const);
+  for (const [name, stub] of Object.entries(stubs)) Object.defineProperty(prototype, name, { configurable: true, ...stub });
   try {
-    const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
-    expect(tablesShown(container)).toEqual(["Skills"]);
+    run();
   } finally {
-    if (real) Object.defineProperty(HTMLElement.prototype, "clientWidth", real);
-    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    for (const [name, descriptor] of real) {
+      if (descriptor) Object.defineProperty(prototype, name, descriptor);
+      else delete (prototype as unknown as Record<string, unknown>)[name];
+    }
   }
+}
+
+test.each([
+  ["already wide shows rows", 1000, ["Skills"]],
+  ["a fraction of a pixel too narrow shows cards", SKILLS_NEED - 0.4, []],
+] satisfies [string, number, string[]][])("a container that is %s from the first render, before any report", (_, width, tables) => {
+  measuredWidth(width, () => {
+    const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
+    expect(tablesShown(container)).toEqual(tables);
+  });
 });
 
 test("a list with no entries shows no table, however wide the container", () => {

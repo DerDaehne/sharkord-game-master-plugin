@@ -338,8 +338,9 @@ function useFitsWidth(minWidth: number) {
   const [fits, setFits] = useState(false);
   useLayoutEffect(() => {
     const element = ref.current!;
-    // Measured before the first paint too, so a wide container never shows cards first.
-    setFits(element.clientWidth >= minWidth);
+    // Measured before the first paint too, so a wide container never shows cards first. The box keeps
+    // the fraction of a pixel that the observer reports; clientWidth would round it.
+    setFits(element.getBoundingClientRect().width >= minWidth);
     const observer = new ResizeObserver(([entry]) => setFits(entry!.contentRect.width >= minWidth));
     observer.observe(element);
     return () => observer.disconnect();
