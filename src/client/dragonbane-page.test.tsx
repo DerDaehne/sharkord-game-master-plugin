@@ -427,6 +427,11 @@ test("the hint that none is active shows exactly while characters exist and none
   expect(container.textContent).not.toContain("No active character");
 });
 
+test("the hint that none is active is absent when only a later character is active", async () => {
+  await mount([brann, asta]);
+  expect(container.textContent).not.toContain("No active character");
+});
+
 test("a long name in the list keeps its whole text as a tooltip and its badge", async () => {
   const name = "Kira Ashwind of the Northern Reaches beyond the Grey Mountains".slice(0, 60);
   await mount([{ ...asta, name }]);
