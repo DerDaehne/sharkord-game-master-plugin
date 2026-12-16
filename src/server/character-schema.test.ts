@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { errorField, splitError } from "../client/character-list";
+import { splitError } from "../client/character-list";
 import { ERROR_PREFIX, type Character } from "../contract";
 import { applyPatch, CharacterError, newCharacter, publicState, readStoredCharacter } from "./character-schema";
 
@@ -117,6 +117,8 @@ function rejection(attempt: () => unknown): string {
 const SENTENCE = /^[A-Z][^]*\.$/;
 /** a path like "hp.max" or "skills[0].name" inside the text */
 const FIELD_PATH = /\w[.[]\w/;
+/** prefixes that lead to no single value of the sheet, so the client shows their message for the whole form */
+const FORM_LEVEL = new Set(["patch", "foo", "attributes", "attributes.FOO", "hp", "hp.temp", "damageBonus.CON", "skills", "skills[1].extra", "weapons", "helmet", "gear"]);
 
 for (const [path, wrong, patch] of invalidPatches) {
   test(`${path}: the message for ${wrong} is a sentence without a field path, shown as is at its field`, () => {
@@ -126,15 +128,22 @@ for (const [path, wrong, patch] of invalidPatches) {
     expect(text).toMatch(SENTENCE);
     expect(text).not.toMatch(FIELD_PATH);
     expect(text).not.toContain(path);
-    if (errorField(message, base())) expect(splitError(message, base())).toEqual({ errors: { [path]: text } });
+    const shown = FORM_LEVEL.has(path) ? { errors: {}, formError: message } : { errors: { [path]: text } };
+    expect(splitError(message, base())).toEqual(shown);
   });
 }
+
+test("the length rules read as sentences, without a lower bound of 0", () => {
+  expect(rejection(() => applyPatch(base(), { notes: text(4001) }))).toBe("notes: Must be at most 4000 characters long.");
+  expect(rejection(() => applyPatch(base(), { name: "" }))).toBe("name: Must be 1 to 60 characters long.");
+});
 
 test("the refusals of a stored character are sentences", () => {
   const newer = rejection(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID));
   const invalid = rejection(() => readStoredCharacter({ ...base(), name: "" }, ID));
+  const foreign = rejection(() => readStoredCharacter(base(), "8:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44"));
 
-  for (const message of [newer, invalid]) expect(message.slice(`${ERROR_PREFIX.notFound}: `.length)).toMatch(SENTENCE);
+  for (const message of [newer, invalid, foreign]) expect(message.slice(`${ERROR_PREFIX.notFound}: `.length)).toMatch(SENTENCE);
 });
 
 test("a valid patch replaces lists and texts and merges pools one level deep", () => {

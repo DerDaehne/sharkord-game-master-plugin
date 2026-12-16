@@ -138,9 +138,15 @@ const SERVER_FIELDS = ["schemaVersion", "id", "ownerUserId"] as const;
 const MERGED_OBJECTS: MergedObjectKey[] = ["hp", "wp", "attributes", "conditions", "damageBonus", "coins"];
 const CHARACTER_ID = /^\d+:[0-9a-f-]{36}$/;
 
+// A patch cannot set these fields, so only stored data fails here, and
+// readStoredCharacter words that refusal itself.
+const unreadable = (path: string): never => {
+  throw new CharacterError(path);
+};
+
 const serverShape: Record<string, Check> = {
-  schemaVersion: (value, path) => value === CHARACTER_SCHEMA_VERSION || fail(path, "Unsupported schema version."),
-  id: (value, path) => (typeof value === "string" && CHARACTER_ID.test(value)) || fail(path, "Malformed character id."),
+  schemaVersion: (value, path) => value === CHARACTER_SCHEMA_VERSION || unreadable(path),
+  id: (value, path) => isCharacterId(value) || unreadable(path),
   ownerUserId: int(1, Number.MAX_SAFE_INTEGER),
 };
 
