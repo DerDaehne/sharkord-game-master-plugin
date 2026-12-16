@@ -254,11 +254,18 @@ function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps
 // The dialog sits beside the menu, not in it: the menu closes when an item is chosen.
 function DeleteMenu({ character, onConfirm }: { character: CharacterView; onConfirm: () => void }) {
   const [confirming, setConfirming] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Opened from the menu, the dialog has no trigger of its own to hand the focus back to.
+  // Once a delete went through, the button is gone and the page's status line takes the focus.
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    triggerRef.current?.focus();
+  };
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`More actions for ${character.name}`} style={{ marginLeft: "auto" }}>
+          <Button ref={triggerRef} variant="ghost" size="icon" aria-label={`More actions for ${character.name}`} style={{ marginLeft: "auto" }}>
             …
           </Button>
         </DropdownMenuTrigger>
@@ -269,7 +276,7 @@ function DeleteMenu({ character, onConfirm }: { character: CharacterView; onConf
         </DropdownMenuContent>
       </DropdownMenu>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={returnFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {character.name}?</AlertDialogTitle>
             <AlertDialogDescription>The character and its whole sheet are gone for good.</AlertDialogDescription>

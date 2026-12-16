@@ -1,5 +1,5 @@
 import { mock } from "bun:test";
-import { createElement, Fragment, type ReactNode } from "react";
+import { createContext, createElement, Fragment, useContext, useEffect, useRef, type ReactNode } from "react";
 import type { CharacterPush, CharacterView, CombatPush } from "../contract";
 
 /** Stands in for the plugin SDK in client tests; bun test shares this module, so every test file drives the same one. */
@@ -49,6 +49,30 @@ const plain =
   ({ variant: _variant, onEnter: _onEnter, close: _close, ...props }: Props) =>
     createElement(tag, { ...props, ...extra });
 
+type OpenChange = (open: boolean) => void;
+const DialogOpenChange = createContext<OpenChange>(() => {});
+
+// As Radix's Cancel and Action do, they close the dialog after their own onClick.
+const closesDialog =
+  (extra: object = {}) =>
+  ({ onClick, ...props }: Props) => {
+    const onOpenChange = useContext(DialogOpenChange);
+    const click = (event: unknown) => {
+      (onClick as ((event: unknown) => void) | undefined)?.(event);
+      onOpenChange(false);
+    };
+    return createElement("button", { ...props, ...extra, onClick: click });
+  };
+
+// Radix calls onCloseAutoFocus once the content is gone. Its fallback, the element
+// focused before the dialog opened, is left out: a page must not rely on it.
+function DialogContent({ onCloseAutoFocus, children }: Props) {
+  const onClose = useRef<((event: Event) => void) | undefined>(undefined);
+  onClose.current = onCloseAutoFocus as ((event: Event) => void) | undefined;
+  useEffect(() => () => onClose.current?.(new Event("close-auto-focus", { cancelable: true })), []);
+  return createElement(Fragment, null, children);
+}
+
 // The ui components need the host (they bring their own React copy), so pages
 // render on plain elements in tests.
 export function installUiMock() {
@@ -71,15 +95,16 @@ export function installUiMock() {
   }));
   mock.module("@sharkord/ui/src/components/alert-dialog", () => ({
     // shown unless it is controlled and closed
-    AlertDialog: ({ open, children }: Props) => (open === false ? null : createElement(Fragment, null, children)),
+    AlertDialog: ({ open, onOpenChange, children }: Props) =>
+      open === false ? null : createElement(DialogOpenChange.Provider, { value: (onOpenChange as OpenChange | undefined) ?? (() => {}) }, children),
     AlertDialogTrigger: passThrough,
-    AlertDialogContent: passThrough,
+    AlertDialogContent: DialogContent,
     AlertDialogHeader: passThrough,
     AlertDialogFooter: passThrough,
     AlertDialogTitle: passThrough,
     AlertDialogDescription: passThrough,
-    AlertDialogCancel: plain("button"),
-    AlertDialogAction: plain("button", { "data-confirm": true }),
+    AlertDialogCancel: closesDialog(),
+    AlertDialogAction: closesDialog({ "data-confirm": true }),
   }));
   mock.module("@sharkord/ui/src/components/sheet", () => ({
     Sheet: ({ open, children }: Props) => (open ? createElement(Fragment, null, children) : null),

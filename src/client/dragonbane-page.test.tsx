@@ -66,6 +66,7 @@ function holdAnswer(action: string, value: unknown) {
   sdk.answers[action] = () => new Promise((resolve) => (finish = () => resolve(value)));
   return () => act(async () => finish());
 }
+const moreActions = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="More actions for ${name}"]`) ?? undefined;
 const listEntry = (name: string) => container.querySelector<HTMLButtonElement>(`nav button[title="${name}"]`) ?? undefined;
 const heading = () => container.querySelector("h2")?.textContent;
 const openDeleteConfirmation = () =>
@@ -280,6 +281,27 @@ test("after deleting a character a status says so and holds the focus", async ()
   await deleteShown();
   expect(sdk.calls).toContain("char.delete");
   expect(hasFocus(status("Asta deleted."))).toBe(true);
+});
+
+test("dismissing the delete confirmation hands the focus back to the More actions button", async () => {
+  await mount([asta]);
+  const more = moreActions("Asta");
+  expect(more !== undefined).toBe(true);
+  await press(more);
+  await openDeleteConfirmation();
+  await press(button("Cancel"));
+  expect(container.querySelector("button[data-confirm]") === null).toBe(true);
+  expect(sdk.calls.includes("char.delete")).toBe(false);
+  expect(hasFocus(more)).toBe(true);
+});
+
+test("a rejected delete keeps the sheet, says why as an alert and hands the focus back to the More actions button", async () => {
+  reject("char.delete", "characterId: no such character; reload the list");
+  await mount([asta]);
+  await deleteShown();
+  expect(alertText()).toBe("characterId: no such character; reload the list");
+  expect(heading()).toBe("Asta");
+  expect(hasFocus(moreActions("Asta"))).toBe(true);
 });
 
 test("Delete is only in the menu, and its confirmation is destructive", async () => {
