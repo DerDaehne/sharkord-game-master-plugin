@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Character, CharacterPatch } from "../../contract";
 
 /** Messages by field path, as in "hp.max" or "skills[2].name". */
@@ -16,9 +16,14 @@ export type SheetBlockProps = {
 type Scope = { idBase: string; headingId: string; errors: FieldErrors; readOnly: boolean };
 const ScopeContext = createContext<Scope>({ idBase: "", headingId: "", errors: {}, readOnly: true });
 
+/** Where fields sit: in a wrapping row, stacked in a tile, or in a table cell under a column header. */
+type FieldLayout = "row" | "tile" | "table";
+const LayoutContext = createContext<FieldLayout>("row");
+
 // Taken from the host's Label, Input, Textarea and Button (@sharkord/ui): the host's CSS has
 // only the classes that occur in its ui sources, and a focus ring needs a class.
 const LABEL_CLASS = "text-sm leading-none font-medium";
+const SR_ONLY_CLASS = "sr-only";
 const CONTROL_CLASS =
   "placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input w-full min-w-0 rounded-md border bg-transparent px-3 text-base shadow-xs transition-[color,box-shadow] outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive";
 const INPUT_CLASS = `${CONTROL_CLASS} h-9 py-1`;
@@ -56,6 +61,14 @@ export const controlLineStyle: CSSProperties = {
 const errorStyle: CSSProperties = { margin: 0, width: 0, minWidth: "100%" };
 const lockedStyle: CSSProperties = { opacity: 0.5 };
 export const buttonStyle: CSSProperties = { alignSelf: "flex-start" };
+
+/** Only a row has labels above its controls for a control line to be level with. */
+function useControlLineStyle(): CSSProperties {
+  return useContext(LayoutContext) === "row" ? controlLineStyle : { ...controlLineStyle, marginTop: 0 };
+}
+
+/** In a table the column header names the field visibly; its own label stays for screen readers. */
+const useLabelClass = () => (useContext(LayoutContext) === "table" ? SR_ONLY_CLASS : LABEL_CLASS);
 
 /** One block's frame; its fields get ids unique to this block. */
 export function Section({ title, props, children }: { title: string; props: SheetBlockProps; children: ReactNode }) {
@@ -117,7 +130,7 @@ function Field({ path, label, locked, children }: FieldProps) {
   const { control, message } = useControl(path, locked);
   return (
     <div style={fieldStyle}>
-      <label htmlFor={control.id} className={LABEL_CLASS}>
+      <label htmlFor={control.id} className={useLabelClass()}>
         {label}
       </label>
       {children(control)}
@@ -129,6 +142,7 @@ function Field({ path, label, locked, children }: FieldProps) {
 type TextFieldProps = { path: string; label: string; value: string; maxLength: number; onChange: (value: string) => void };
 
 export function TextField({ path, label, value, maxLength, onChange, width = 160 }: TextFieldProps & { width?: number }) {
+  const fillsCell = useContext(LayoutContext) === "table";
   return (
     <Field path={path} label={label}>
       {(control) => (
@@ -138,7 +152,7 @@ export function TextField({ path, label, value, maxLength, onChange, width = 160
           value={value}
           maxLength={maxLength}
           className={INPUT_CLASS}
-          style={{ ...control.style, width, maxWidth: "100%" }}
+          style={{ ...control.style, width: fillsCell ? "100%" : width, maxWidth: "100%" }}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
       )}
@@ -199,7 +213,7 @@ export function CheckField({ path, label, checked, onChange }: { path: string; l
   const { readOnly, ...attributes } = control;
   return (
     <div style={fieldStyle}>
-      <div style={controlLineStyle}>
+      <div style={useControlLineStyle()}>
         <input
           {...attributes}
           type="checkbox"
@@ -208,7 +222,7 @@ export function CheckField({ path, label, checked, onChange }: { path: string; l
           style={{ ...nativeDarkStyle, ...control.style, width: 16, height: 16, margin: 0 }}
           onChange={(event) => onChange(event.currentTarget.checked)}
         />
-        <label htmlFor={control.id} className={LABEL_CLASS}>
+        <label htmlFor={control.id} className={useLabelClass()}>
           {label}
         </label>
       </div>
@@ -254,12 +268,141 @@ export function SheetButton({ label, onClick }: { label: string; onClick: () => 
 
 /** A quiet "Remove" level with its row's controls; the label names the row for screen readers. */
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  if (useReadOnly()) return null;
+  const readOnly = useReadOnly();
+  const lineStyle = useControlLineStyle();
+  if (readOnly) return null;
   return (
-    <div style={controlLineStyle}>
+    <div style={lineStyle}>
       <button type="button" aria-label={label} className={GHOST_BUTTON_CLASS} onClick={onClick}>
         Remove
       </button>
     </div>
   );
+}
+
+/** Text level with the controls beside it. */
+export function ControlText({ children }: { children: ReactNode }) {
+  return <span style={{ ...useControlLineStyle(), fontSize: 13 }}>{children}</span>;
+}
+
+const TILE_MIN_WIDTH = 120;
+const TILE_GAP = 8;
+// Three tiles to a line while three fit their minimum width, fewer below that.
+const tilesStyle: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(${TILE_MIN_WIDTH}px, (100% - ${2 * TILE_GAP}px) / 3)), 1fr))`,
+  columnGap: TILE_GAP,
+  rowGap: 12,
+};
+const tileStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 };
+
+/** Each entry as a tile of fields stacked under their labels. */
+export function SheetTiles({ tiles }: { tiles: ReactNode[] }) {
+  return (
+    <LayoutContext value="tile">
+      <div style={tilesStyle}>
+        {tiles.map((tile, index) => (
+          <div key={index} style={tileStyle}>
+            {tile}
+          </div>
+        ))}
+      </div>
+    </LayoutContext>
+  );
+}
+
+type TableColumn = { header: string; width: number; grow?: boolean };
+type TableRow = { cells: ReactNode[]; removeLabel: string; onRemove: () => void };
+
+const CELL_GAP = 8;
+const REMOVE_WIDTH = 80;
+const tableStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 8 };
+const cellStyle: CSSProperties = { display: "flex", gap: CELL_GAP, minWidth: 0 };
+const cardStyle: CSSProperties = { ...rowStyle, border: "1px solid var(--border)", borderRadius: 6, padding: 8 };
+
+/** The grid tracks of a table, its remove column included, and the width they need at least. */
+function gridOf(columns: readonly TableColumn[], editable: boolean) {
+  const tracks = columns.map(({ width, grow }) => (grow ? `minmax(${width}px, 1fr)` : `${width}px`));
+  const widths = columns.map(({ width }) => width);
+  if (editable) {
+    tracks.push(`${REMOVE_WIDTH}px`);
+    widths.push(REMOVE_WIDTH);
+  }
+  const minWidth = widths.reduce((sum, width) => sum + width, CELL_GAP * (widths.length - 1));
+  return { gridTemplateColumns: tracks.join(" "), minWidth };
+}
+
+/** Whether the element is at least minWidth wide, kept current as its container resizes. */
+function useFitsWidth(minWidth: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fits, setFits] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    // Measured before the first paint too, so a wide container never shows cards first.
+    setFits(element.clientWidth >= minWidth);
+    const observer = new ResizeObserver(([entry]) => setFits(entry!.contentRect.width >= minWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [minWidth]);
+  return [ref, fits] as const;
+}
+
+type TableProps = { label: string; columns: readonly TableColumn[]; rows: readonly TableRow[] };
+
+/** A header row and a row per entry while the table fits its container's width, a card per entry otherwise. */
+export function SheetTable({ label, columns, rows }: TableProps) {
+  const editable = !useReadOnly();
+  const { gridTemplateColumns, minWidth } = gridOf(columns, editable);
+  const [ref, fits] = useFitsWidth(minWidth);
+  const asTable = fits && rows.length > 0;
+  return (
+    <div ref={ref} role={asTable ? "table" : undefined} aria-label={asTable ? label : undefined} style={tableStyle}>
+      {asTable ? <TableRows columns={columns} rows={rows} editable={editable} gridTemplateColumns={gridTemplateColumns} /> : <Cards rows={rows} />}
+    </div>
+  );
+}
+
+function TableRows({ columns, rows, editable, gridTemplateColumns }: Omit<TableProps, "label"> & { editable: boolean; gridTemplateColumns: string }) {
+  const lineStyle: CSSProperties = { display: "grid", gridTemplateColumns, columnGap: CELL_GAP, alignItems: "start" };
+  return (
+    <LayoutContext value="table">
+      <div role="row" style={lineStyle}>
+        {columns.map(({ header }) => (
+          <span key={header} role="columnheader" className={LABEL_CLASS}>
+            {header}
+          </span>
+        ))}
+        {editable && (
+          <span role="columnheader" className={SR_ONLY_CLASS}>
+            Remove
+          </span>
+        )}
+      </div>
+      {rows.map((row, index) => (
+        <div key={index} role="row" style={lineStyle}>
+          {row.cells.map((cell, cellIndex) => (
+            <div key={cellIndex} role="cell" style={cellStyle}>
+              {cell}
+            </div>
+          ))}
+          {editable && (
+            <div role="cell">
+              <RemoveButton label={row.removeLabel} onClick={row.onRemove} />
+            </div>
+          )}
+        </div>
+      ))}
+    </LayoutContext>
+  );
+}
+
+function Cards({ rows }: { rows: readonly TableRow[] }) {
+  return rows.map((row, index) => (
+    <div key={index} style={cardStyle}>
+      {row.cells.map((cell, cellIndex) => (
+        <Fragment key={cellIndex}>{cell}</Fragment>
+      ))}
+      <RemoveButton label={row.removeLabel} onClick={row.onRemove} />
+    </div>
+  ));
 }

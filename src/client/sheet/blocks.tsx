@@ -9,15 +9,18 @@ import {
   type Skill,
   type Weapon,
 } from "../../contract";
+import type { CSSProperties, ReactNode } from "react";
 import {
   CheckField,
-  controlLineStyle,
+  ControlText,
   NumberField,
   RemoveButton,
   rowStyle,
   Section,
   SelectField,
   SheetButton,
+  SheetTable,
+  SheetTiles,
   TextAreaField,
   TextField,
   type SheetBlockProps,
@@ -67,32 +70,33 @@ export function SheetHeader(props: SheetBlockProps) {
   );
 }
 
-/** Each attribute next to the condition bound to it, then movement and damage bonuses. */
+/** Each attribute in a tile with the condition bound to it, then movement and damage bonuses. */
 export function SheetAttributes(props: SheetBlockProps) {
   const { character, onChange } = props;
+  const tiles = ATTRIBUTE_KEYS.map((key) => {
+    const condition = CONDITION_OF[key];
+    return (
+      <>
+        <NumberField
+          path={`attributes.${key}`}
+          label={key}
+          value={character.attributes[key]}
+          min={3}
+          max={18}
+          onChange={(value) => onChange({ attributes: { [key]: value } })}
+        />
+        <CheckField
+          path={`conditions.${condition}`}
+          label={capitalize(condition)}
+          checked={character.conditions[condition]}
+          onChange={(checked) => onChange({ conditions: { [condition]: checked } })}
+        />
+      </>
+    );
+  });
   return (
     <Section title="Attributes and conditions" props={props}>
-      {ATTRIBUTE_KEYS.map((key) => {
-        const condition = CONDITION_OF[key];
-        return (
-          <div key={key} style={rowStyle}>
-            <NumberField
-              path={`attributes.${key}`}
-              label={key}
-              value={character.attributes[key]}
-              min={3}
-              max={18}
-              onChange={(value) => onChange({ attributes: { [key]: value } })}
-            />
-            <CheckField
-              path={`conditions.${condition}`}
-              label={capitalize(condition)}
-              checked={character.conditions[condition]}
-              onChange={(checked) => onChange({ conditions: { [condition]: checked } })}
-            />
-          </div>
-        );
-      })}
+      <SheetTiles tiles={tiles} />
       <div style={rowStyle}>
         <NumberField path="movement" label="Movement" value={character.movement} min={0} max={30} onChange={(movement) => onChange({ movement })} />
         {(["STR", "AGL"] as const).map((key) => (
@@ -143,53 +147,70 @@ export function SheetPools(props: SheetBlockProps) {
 }
 
 const NEW_SKILL: Skill = { name: "", attribute: "STR", value: 0, trained: false, advancement: false };
+// Track widths in px, wide enough for each column's control and header.
+const SKILL_COLUMNS = [
+  { header: "Skill", width: 112, grow: true },
+  { header: "Attribute", width: 148 },
+  { header: "Value", width: 88 },
+  { header: "Trained", width: 64 },
+  { header: "Adv.", width: 48 },
+];
+
+/** One field per column of SKILL_COLUMNS; the attribute's value shows beside its select. */
+function skillCells(skill: Skill, index: number, attributeValue: number, change: (part: Partial<Skill>) => void) {
+  return [
+    <TextField path={`skills[${index}].name`} label="Skill" value={skill.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <>
+      <SelectField
+        path={`skills[${index}].attribute`}
+        label="Attribute"
+        value={skill.attribute}
+        options={ATTRIBUTE_KEYS}
+        onChange={(attribute) => change({ attribute })}
+      />
+      <ControlText>
+        ({skill.attribute} {attributeValue})
+      </ControlText>
+    </>,
+    <NumberField path={`skills[${index}].value`} label="Value" value={skill.value} min={0} max={20} onChange={(value) => change({ value })} />,
+    <CheckField path={`skills[${index}].trained`} label="Trained" checked={skill.trained} onChange={(trained) => change({ trained })} />,
+    <CheckField path={`skills[${index}].advancement`} label="Advancement" checked={skill.advancement} onChange={(advancement) => change({ advancement })} />,
+  ];
+}
 
 export function SheetSkills(props: SheetBlockProps) {
   const { character, onChange } = props;
   const skills = character.skills;
   const change = (index: number, part: Partial<Skill>) => onChange({ skills: skills.with(index, { ...skills[index]!, ...part }) });
+  const rows = skills.map((skill, index) => ({
+    cells: skillCells(skill, index, character.attributes[skill.attribute], (part) => change(index, part)),
+    removeLabel: `Remove skill ${index + 1}`,
+    onRemove: () => onChange({ skills: skills.toSpliced(index, 1) }),
+  }));
   return (
     <Section title="Skills" props={props}>
-      {skills.map((skill, index) => (
-        <div key={index} style={rowStyle}>
-          <TextField path={`skills[${index}].name`} label="Skill" value={skill.name} maxLength={40} onChange={(name) => change(index, { name })} />
-          <SelectField
-            path={`skills[${index}].attribute`}
-            label="Attribute"
-            value={skill.attribute}
-            options={ATTRIBUTE_KEYS}
-            onChange={(attribute) => change(index, { attribute })}
-          />
-          <span style={{ ...controlLineStyle, fontSize: 13 }}>
-            ({skill.attribute} {character.attributes[skill.attribute]})
-          </span>
-          <NumberField path={`skills[${index}].value`} label="Value" value={skill.value} min={0} max={20} onChange={(value) => change(index, { value })} />
-          <CheckField path={`skills[${index}].trained`} label="Trained" checked={skill.trained} onChange={(trained) => change(index, { trained })} />
-          <CheckField
-            path={`skills[${index}].advancement`}
-            label="Advancement"
-            checked={skill.advancement}
-            onChange={(advancement) => change(index, { advancement })}
-          />
-          <RemoveButton label={`Remove skill ${index + 1}`} onClick={() => onChange({ skills: skills.toSpliced(index, 1) })} />
-        </div>
-      ))}
+      <SheetTable label="Skills" columns={SKILL_COLUMNS} rows={rows} />
       <SheetButton label="Add skill" onClick={() => onChange({ skills: [...skills, NEW_SKILL] })} />
     </Section>
   );
 }
 
-/** Weapons, armor and helmet, gear and coins. */
+const subheadingStyle: CSSProperties = { fontSize: 14, fontWeight: 600, margin: "4px 0 0" };
+const Subheading = ({ children }: { children: ReactNode }) => <h3 style={subheadingStyle}>{children}</h3>;
+
+/** Weapons, armor and helmet, gear and coins, each under its own sub-heading. */
 export function SheetEquipment(props: SheetBlockProps) {
   const { character, onChange } = props;
   return (
     <Section title="Equipment" props={props}>
+      <Subheading>Weapons</Subheading>
       <WeaponRows {...props} />
-      <div style={rowStyle}>
-        <ProtectionFields slot="armor" label="Armor" value={character.armor} onChange={(armor) => onChange({ armor })} />
-        <ProtectionFields slot="helmet" label="Helmet" value={character.helmet} onChange={(helmet) => onChange({ helmet })} />
-      </div>
+      <Subheading>Armor</Subheading>
+      <ProtectionFields slot="armor" label="Armor" value={character.armor} onChange={(armor) => onChange({ armor })} />
+      <ProtectionFields slot="helmet" label="Helmet" value={character.helmet} onChange={(helmet) => onChange({ helmet })} />
+      <Subheading>Gear</Subheading>
       <GearRows {...props} />
+      <Subheading>Coins</Subheading>
       <div style={rowStyle}>
         {(["gold", "silver", "copper"] as const).map((coin) => (
           <NumberField
@@ -209,36 +230,52 @@ export function SheetEquipment(props: SheetBlockProps) {
 
 const NEW_WEAPON: Weapon = { name: "", grip: "1h", range: "", damage: "", durability: 0, features: "" };
 
+const WEAPON_COLUMNS = [
+  { header: "Weapon", width: 112, grow: true },
+  { header: "Grip", width: 72 },
+  { header: "Range", width: 72 },
+  { header: "Damage", width: 72 },
+  { header: "Durability", width: 88 },
+  { header: "Features", width: 112, grow: true },
+];
+
+/** One field per column of WEAPON_COLUMNS. */
+function weaponCells(weapon: Weapon, index: number, change: (part: Partial<Weapon>) => void) {
+  return [
+    <TextField path={`weapons[${index}].name`} label="Weapon" value={weapon.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <SelectField path={`weapons[${index}].grip`} label="Grip" value={weapon.grip} options={["1h", "2h"]} onChange={(grip) => change({ grip })} />,
+    <TextField path={`weapons[${index}].range`} label="Range" value={weapon.range} maxLength={20} width={70} onChange={(range) => change({ range })} />,
+    <TextField path={`weapons[${index}].damage`} label="Damage" value={weapon.damage} maxLength={20} width={70} onChange={(damage) => change({ damage })} />,
+    <NumberField
+      path={`weapons[${index}].durability`}
+      label="Durability"
+      value={weapon.durability}
+      min={0}
+      max={99}
+      onChange={(durability) => change({ durability })}
+    />,
+    <TextField
+      path={`weapons[${index}].features`}
+      label="Features"
+      value={weapon.features}
+      maxLength={200}
+      width={220}
+      onChange={(features) => change({ features })}
+    />,
+  ];
+}
+
 function WeaponRows({ character, onChange }: SheetBlockProps) {
   const weapons = character.weapons;
   const change = (index: number, part: Partial<Weapon>) => onChange({ weapons: weapons.with(index, { ...weapons[index]!, ...part }) });
+  const rows = weapons.map((weapon, index) => ({
+    cells: weaponCells(weapon, index, (part) => change(index, part)),
+    removeLabel: `Remove weapon ${index + 1}`,
+    onRemove: () => onChange({ weapons: weapons.toSpliced(index, 1) }),
+  }));
   return (
     <>
-      {weapons.map((weapon, index) => (
-        <div key={index} style={rowStyle}>
-          <TextField path={`weapons[${index}].name`} label="Weapon" value={weapon.name} maxLength={40} onChange={(name) => change(index, { name })} />
-          <SelectField path={`weapons[${index}].grip`} label="Grip" value={weapon.grip} options={["1h", "2h"]} onChange={(grip) => change(index, { grip })} />
-          <TextField path={`weapons[${index}].range`} label="Range" value={weapon.range} maxLength={20} width={70} onChange={(range) => change(index, { range })} />
-          <TextField path={`weapons[${index}].damage`} label="Damage" value={weapon.damage} maxLength={20} width={70} onChange={(damage) => change(index, { damage })} />
-          <NumberField
-            path={`weapons[${index}].durability`}
-            label="Durability"
-            value={weapon.durability}
-            min={0}
-            max={99}
-            onChange={(durability) => change(index, { durability })}
-          />
-          <TextField
-            path={`weapons[${index}].features`}
-            label="Features"
-            value={weapon.features}
-            maxLength={200}
-            width={220}
-            onChange={(features) => change(index, { features })}
-          />
-          <RemoveButton label={`Remove weapon ${index + 1}`} onClick={() => onChange({ weapons: weapons.toSpliced(index, 1) })} />
-        </div>
-      ))}
+      <SheetTable label="Weapons" columns={WEAPON_COLUMNS} rows={rows} />
       <SheetButton label="Add weapon" onClick={() => onChange({ weapons: [...weapons, NEW_WEAPON] })} />
     </>
   );
@@ -250,7 +287,7 @@ type ProtectionProps = { slot: "armor" | "helmet"; label: string; value: Protect
 function ProtectionFields({ slot, label, value, onChange }: ProtectionProps) {
   const rating = value?.rating ?? 0;
   return (
-    <>
+    <div style={rowStyle}>
       <TextField
         path={`${slot}.name`}
         label={label}
@@ -267,7 +304,7 @@ function ProtectionFields({ slot, label, value, onChange }: ProtectionProps) {
         readOnly={!value}
         onChange={(newRating) => value && onChange({ ...value, rating: newRating })}
       />
-    </>
+    </div>
   );
 }
 
@@ -306,15 +343,29 @@ export function SheetNotes(props: SheetBlockProps) {
   );
 }
 
+const stackStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 12 };
+// Side by side once both fit their basis, one under the other below that; the DOM order stays the reading order.
+const columnsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" };
+// Room for three attribute tiles at their minimum width inside a section.
+const leftColumnStyle: CSSProperties = { ...stackStyle, flexGrow: 1, flexShrink: 1, flexBasis: 410, minWidth: 0 };
+// Room for the weapons table as rows, the widest table here, inside a section: two columns only once it fits.
+const rightColumnStyle: CSSProperties = { ...stackStyle, flexGrow: 2, flexShrink: 1, flexBasis: 690, minWidth: 0 };
+
 /** All blocks in reading order, which is also the tab order. */
 export function CharacterSheet(props: SheetBlockProps) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={stackStyle}>
       <SheetHeader {...props} />
-      <SheetAttributes {...props} />
-      <SheetPools {...props} />
-      <SheetSkills {...props} />
-      <SheetEquipment {...props} />
+      <div style={columnsStyle}>
+        <div style={leftColumnStyle}>
+          <SheetAttributes {...props} />
+          <SheetPools {...props} />
+        </div>
+        <div style={rightColumnStyle}>
+          <SheetSkills {...props} />
+          <SheetEquipment {...props} />
+        </div>
+      </div>
       <SheetNotes {...props} />
     </div>
   );
