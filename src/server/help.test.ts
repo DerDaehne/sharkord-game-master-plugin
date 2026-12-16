@@ -67,6 +67,17 @@ test("every roll example is in the full text and rolls once typed as the roll co
   }
 });
 
+test("the server's help lines are the shared module's, which imports nothing", async () => {
+  const shared = await import("../help-text");
+
+  expect(HELP_LINES === shared.HELP_LINES && ROLL_EXAMPLES === shared.ROLL_EXAMPLES).toBe(true);
+  expect(await Bun.file(new URL("../help-text.ts", import.meta.url)).text()).not.toMatch(/^\s*(import|export .* from)\b/m);
+});
+
+test("the short answer points to the Help area of the page", () => {
+  expect(HELP_SHORT).toMatch(/help.*"Dragonbane" page/);
+});
+
 test("the short roll example is valid dice notation", () => {
   expect(() => roll(HELP_SHORT.match(/\/roll (\S+?)\./)![1]!, () => 1)).not.toThrow();
 });

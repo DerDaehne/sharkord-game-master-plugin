@@ -17,6 +17,7 @@ import { Input } from "@sharkord/ui/src/components/input";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { CharacterView } from "../contract";
 import { characterActions, useCharacters } from "./characters-store";
+import { HelpPanel, HelpToggle } from "./help-area";
 import { PatchEditor, useActionErrors } from "./patch-editor";
 
 // The list sits beside the sheet while both fit (240 + 16 + 440 px) and above it
@@ -33,6 +34,8 @@ const pageStyle: CSSProperties = {
 };
 const listColumnStyle: CSSProperties = { flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 };
 const sheetColumnStyle: CSSProperties = { flex: "999 1 440px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 };
+// The empty page: the first-character panel with the introduction below it.
+const firstColumnStyle: CSSProperties = { width: "100%", maxWidth: 420, margin: "32px auto 0", display: "flex", flexDirection: "column", gap: 16 };
 const rowStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
@@ -64,7 +67,10 @@ export function DragonbanePage() {
   if (characters.length === 0) {
     return (
       <div style={pageStyle}>
-        <FirstCharacter notice={noticeText && noticeLine} onCreated={created} />
+        <div style={firstColumnStyle}>
+          <FirstCharacter notice={noticeText && noticeLine} onCreated={created} />
+          <HelpPanel heading="Getting started" />
+        </div>
       </div>
     );
   }
@@ -96,6 +102,7 @@ function Workspace({ characters, selected, noticeLine, handlers }: WorkspaceProp
   );
   return (
     <div style={pageStyle}>
+      <HelpToggle />
       <div style={listColumnStyle}>
         <CharacterList characters={characters} selectedId={selected?.id} onSelect={handlers.select} />
         {!characters.some((character) => character.active) && (
@@ -154,7 +161,7 @@ function FirstCharacter({ notice, onCreated }: { notice: ReactNode; onCreated: (
     <section
       aria-labelledby={headingId}
       className="rounded-xl border bg-card"
-      style={{ width: "100%", maxWidth: 420, margin: "32px auto 0", padding: 24, display: "flex", flexDirection: "column", gap: 12 }}
+      style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}
     >
       {notice}
       <h2 id={headingId} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>

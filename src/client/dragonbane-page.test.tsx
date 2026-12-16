@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CharacterView } from "../contract";
+import { HELP_LINES } from "../help-text";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
 
@@ -364,7 +365,42 @@ test("without a character the page explains itself, asks for a name and repeats 
   expect(panel.contains(field("New character's name"))).toBe(true);
   expect(panel.contains(button("Create character")!)).toBe(true);
   const headings = Array.from(container.querySelectorAll("h1, h2, h3")).map((heading) => heading.textContent);
-  expect(headings).toEqual(["Your first character"]);
+  expect(headings).toEqual(["Your first character", "Getting started"]);
+});
+
+const helpSection = () => Array.from(container.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Help");
+const paragraphsOf = (section: Element | undefined) => Array.from(section?.querySelectorAll("p") ?? []).map((paragraph) => paragraph.textContent);
+
+test("without a character the introduction is open under its own heading, one paragraph per help line, and no Help button", async () => {
+  await mount([]);
+  const intro = Array.from(container.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Getting started");
+  expect(paragraphsOf(intro)).toEqual(HELP_LINES);
+  expect(button("Help")).toBeUndefined();
+});
+
+test("with characters Help opens and closes the introduction, and says so with aria-expanded", async () => {
+  await mount([asta]);
+  const toggle = button("Help")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(helpSection()).toBeUndefined();
+
+  await click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(paragraphsOf(helpSection())).toEqual(HELP_LINES);
+  expect(toggle.getAttribute("aria-controls") === helpSection()!.id).toBe(true);
+  expect(helpSection()!.getAttribute("aria-labelledby") === helpSection()!.querySelector("h2")!.id).toBe(true);
+
+  await click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(helpSection()).toBeUndefined();
+});
+
+test("Help is a native button the keyboard reaches, and keeps the focus while it toggles", async () => {
+  await mount([asta]);
+  const toggle = button("Help")!;
+  expect(toggle.tagName === "BUTTON" && !toggle.disabled && toggle.tabIndex >= 0).toBe(true);
+  await press(toggle);
+  expect(hasFocus(toggle)).toBe(true);
 });
 
 test("creating the first character moves the focus to its announcement, not to the page body", async () => {
@@ -416,6 +452,8 @@ test("every class on the page occurs in the host's ui sources", async () => {
   unmountPage();
   reject("char.update", "access: not your character");
   await mount([asta]);
+  await click(button("Help"));
+  collect();
   typeInto(field("HP max"), "12");
   await click(button("Save"));
   await click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]'))[0]);
