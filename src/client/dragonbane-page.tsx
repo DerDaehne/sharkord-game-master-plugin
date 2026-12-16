@@ -193,11 +193,15 @@ function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated:
         onChange={(event) => setName(event.currentTarget.value)}
       />
       {errors.name && (
-        <p id={`${id}-error`} style={errorStyle}>
+        <p id={`${id}-error`} role="alert" style={errorStyle}>
           {errors.name}
         </p>
       )}
-      {formError && <p style={errorStyle}>{formError}</p>}
+      {formError && (
+        <p role="alert" style={errorStyle}>
+          {formError}
+        </p>
+      )}
       <Button type="submit" variant={primary ? "default" : "outline"} aria-disabled={busy || undefined}>
         Create character
       </Button>

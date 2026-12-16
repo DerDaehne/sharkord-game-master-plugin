@@ -257,6 +257,24 @@ test("while creating, Create says it is busy and sends no second create, and the
   expect(field("New character's name").value).toBe("");
 });
 
+test("a rejected create is announced at the name field, or under the form when it names no field", async () => {
+  reject("char.create", "name: Must not be blank.");
+  await mount([asta]);
+  typeInto(field("New character's name"), "   ");
+  await click(button("Create character"));
+  const name = field("New character's name");
+  expect(name.getAttribute("aria-invalid")).toBe("true");
+  const error = document.getElementById(name.getAttribute("aria-describedby")!);
+  expect(error?.textContent).toBe("Must not be blank.");
+  expect(error?.getAttribute("role")).toBe("alert");
+
+  reject("char.create", "characters: you already have 10 characters; delete one first");
+  await click(button("Create character"));
+  expect(name.getAttribute("aria-invalid")).toBeNull();
+  const formAlerts = Array.from(container.querySelectorAll('form [role="alert"]')).map((element) => element.textContent);
+  expect(formAlerts).toEqual(["characters: you already have 10 characters; delete one first"]);
+});
+
 test("after setting a character active the focus is on its heading, its badge says Active and a status says so", async () => {
   await mount([brann]);
   await press(button("Set as active"));
