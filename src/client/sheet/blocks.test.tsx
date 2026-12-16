@@ -463,6 +463,7 @@ function measuredWidth(width: number, run: () => void) {
 test.each([
   ["already wide shows rows", 1000, ["Skills"]],
   ["a fraction of a pixel too narrow shows cards", SKILLS_NEED - 0.4, []],
+  ["exactly as wide as it needs shows rows", SKILLS_NEED, ["Skills"]],
 ] satisfies [string, number, string[]][])("a container that is %s from the first render, before any report", (_, width, tables) => {
   measuredWidth(width, () => {
     const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} />);
