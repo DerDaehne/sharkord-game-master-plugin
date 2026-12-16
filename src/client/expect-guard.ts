@@ -1,8 +1,9 @@
 // Type guard for client tests: no matcher but `toBeDefined` on a DOM element or a list of elements.
 //
-// Why: when `expect(element).toBe(...)` (or toBeNull, toHaveLength, .not, ...) fails, bun prints
-// the whole element with its React fiber graph. On a small tree that measured 1.4 GB of memory
-// and 675 MB of output; a larger one took 40 GB.
+// Why: when `expect(element).toBe(...)` (or toBeNull, .not, ...) fails, bun prints the whole
+// element with its React fiber graph. One failing assertion on a small tree measured 1.4 GB of
+// memory and 675 MB of output; one mutation probe reached 40 GB before the OOM killer ended it.
+// `toHaveLength` is banned to be safe; its output was not measured.
 //
 // Instead, compare a boolean or a number so a failure prints one short line:
 //   expect(rowOf("Brann") === undefined).toBe(true)
@@ -14,21 +15,12 @@
 import type { Matchers } from "bun:test";
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
-type ElementLike = Node | NodeList | HTMLCollection | readonly Node[];
+type ElementLike = Node | NodeList | HTMLCollection;
+// An array counts by its items, so `never[]` (from `expect([])`) and `any[]` hold none.
+type ItemOrSelf<T> = T extends readonly (infer Item)[] ? Item : T;
 
-// `expect([])` infers `never[]`, and `any[]` is assignable to everything: neither holds an element.
 type HoldsElement<T> =
-  IsAny<T> extends true
-    ? false
-    : [Extract<T, ElementLike>] extends [never]
-      ? false
-      : [T] extends [readonly unknown[]]
-        ? IsAny<T[number]> extends true
-          ? false
-          : [T[number]] extends [never]
-            ? false
-            : true
-        : true;
+  IsAny<ItemOrSelf<T>> extends true ? false : [Extract<ItemOrSelf<T>, ElementLike>] extends [never] ? false : true;
 
 export type ElementValueOnlyAllowsToBeDefined_CompareABooleanOrLengthInstead<T> = Pick<
   Matchers<T>,
