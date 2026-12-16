@@ -60,8 +60,18 @@ const press = (target: HTMLElement | undefined) => {
   return click(target);
 };
 const answerSaves = (view: CharacterView) => (sdk.answers["char.update"] = async () => view);
+/** an action that stays pending until the returned function settles it */
+function holdAnswer(action: string, value: unknown) {
+  let finish = () => {};
+  sdk.answers[action] = () => new Promise((resolve) => (finish = () => resolve(value)));
+  return () => act(async () => finish());
+}
+const listEntry = (name: string) => container.querySelector<HTMLButtonElement>(`nav button[title="${name}"]`) ?? undefined;
+const heading = () => container.querySelector("h2")?.textContent;
+const openDeleteConfirmation = () =>
+  click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === "Delete character"));
 async function deleteShown() {
-  await click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === "Delete character"));
+  await openDeleteConfirmation();
   await press(container.querySelector<HTMLButtonElement>("button[data-confirm]")!);
 }
 
@@ -75,8 +85,32 @@ test("a character deleted elsewhere is reported instead of silently showing anot
   await mount([asta, brann]);
   expect(container.querySelector("h2")?.textContent).toBe("Asta");
   act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
-  expect(container.textContent).toContain("Character deleted");
+  expect(statuses().map((element) => element.textContent)).toEqual(["Character deleted. It no longer exists; pick another one from the list."]);
   expect(container.querySelector("h2")).toBeNull();
+});
+
+test("without a choice the active character is shown, also when it is not the first", async () => {
+  await mount([brann, asta]);
+  expect(heading()).toBe("Asta");
+});
+
+test("selecting another character drops the unsaved changes of the one before", async () => {
+  await mount([asta, { ...brann, hp: { current: 6, max: 12 } }]);
+  typeInto(field("HP current"), "4");
+  expect(hasBar()).toBe(true);
+  await click(listEntry("Brann"));
+  expect(heading()).toBe("Brann");
+  expect(field("HP current").value).toBe("6");
+  expect(hasBar()).toBe(false);
+});
+
+test("a failed load shows only its error line, in the error colour", async () => {
+  root = createRoot(container);
+  act(() => root!.render(<DragonbanePage />));
+  await act(async () => sdk.rejectList(new Error("The server did not answer.")));
+  expect(container.textContent).toBe("Could not load your characters: The server did not answer.");
+  expect(container.querySelector("span")?.style.color).toBe("var(--destructive)");
+  expect(container.querySelectorAll("input, button").length).toBe(0);
 });
 
 test("the bar with Discard and Save shows only while there are unsaved changes, and Discard hands the focus to its confirmation", async () => {
@@ -166,6 +200,30 @@ test("after Save a status says Saved and holds the focus until the focus moves o
   expect(status("Saved")).toBeUndefined();
 });
 
+test("a second save after further changes is announced and focused again", async () => {
+  answerSaves(asta);
+  await mount([asta]);
+  typeInto(field("HP current"), "4");
+  await press(button("Save"));
+  expect(hasFocus(status("Saved"))).toBe(true);
+  typeInto(field("HP current"), "5");
+  await press(button("Save"));
+  expect(hasFocus(status("Saved"))).toBe(true);
+});
+
+test("once a rejected value is corrected and saved, its field and the bar show no error", async () => {
+  reject("char.update", "hp.max: Must be a whole number from 1 to 30.");
+  await mount([asta]);
+  typeInto(field("HP max"), "99");
+  await press(button("Save"));
+  expect(field("HP max").getAttribute("aria-invalid")).toBe("true");
+  answerSaves(asta);
+  typeInto(field("HP max"), "12");
+  await press(button("Save"));
+  expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
+  expect(alertText()).toBeUndefined();
+});
+
 test("creating a character from the list announces it and opens its sheet", async () => {
   sdk.answers["char.create"] = async () => kira;
   await mount([asta]);
@@ -173,6 +231,19 @@ test("creating a character from the list announces it and opens its sheet", asyn
   await click(button("Create character"));
   expect(status("Kira created.")).toBeDefined();
   expect(container.querySelector("h2")?.textContent).toBe("Kira");
+});
+
+test("while creating, Create says it is busy and sends no second create, and the name field empties after", async () => {
+  const finish = holdAnswer("char.create", kira);
+  await mount([asta]);
+  typeInto(field("New character's name"), "Kira");
+  const create = button("Create character")!;
+  await press(create);
+  expect(create.getAttribute("aria-disabled")).toBe("true");
+  await click(create);
+  expect(sdk.calls.filter((call) => call === "char.create")).toHaveLength(1);
+  await finish();
+  expect(field("New character's name").value).toBe("");
 });
 
 test("after setting a character active the focus is on its heading, its badge says Active and a status says so", async () => {
@@ -183,6 +254,25 @@ test("after setting a character active the focus is on its heading, its badge sa
   expect(hasFocus(heading)).toBe(true);
   expect(heading.parentElement!.querySelector("[data-badge]")?.textContent).toBe("Active");
   expect(status("Brann is now your active character.")).toBeDefined();
+});
+
+test("while setting a character active, Set as active says it is busy and sends no second call", async () => {
+  const finish = holdAnswer("char.setActive", undefined);
+  await mount([brann]);
+  const activate = button("Set as active")!;
+  await press(activate);
+  expect(activate.getAttribute("aria-disabled")).toBe("true");
+  await click(activate);
+  expect(sdk.calls.filter((call) => call === "char.setActive")).toHaveLength(1);
+  await finish();
+});
+
+test("a rejected Set as active keeps the sheet and says why as an alert", async () => {
+  reject("char.setActive", "access: not your character");
+  await mount([brann]);
+  await press(button("Set as active"));
+  expect(alertText()).toBe("access: not your character");
+  expect(heading()).toBe("Brann");
 });
 
 test("after deleting a character a status says so and holds the focus", async () => {
@@ -241,6 +331,14 @@ test("the sheet explains what active means, and deleting the active character sa
   expect(container.textContent).not.toContain("No active character");
   await deleteShown();
   expect(container.textContent).toContain("No active character");
+});
+
+test("the hint that none is active shows exactly while characters exist and none of them is active", async () => {
+  await mount([brann, kira]);
+  expect(container.textContent).toContain("No active character. Open one and choose Set as active.");
+  unmountPage();
+  await mount([asta]);
+  expect(container.textContent).not.toContain("No active character");
 });
 
 test("a long name in the list keeps its whole text as a tooltip and its badge", async () => {

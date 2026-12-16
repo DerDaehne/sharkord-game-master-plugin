@@ -15,6 +15,8 @@ export const sdk = {
   push: (_push: CharacterPush | CombatPush) => {},
   /** settles the pending char.listMine request */
   resolveList: (_list: CharacterView[]) => {},
+  /** fails the pending char.listMine request */
+  rejectList: (_error: Error) => {},
   /** answers by action name; an action without an entry succeeds with no value */
   answers: {} as Record<string, (payload: unknown) => Promise<unknown>>,
 };
@@ -25,7 +27,12 @@ export function installSdkMock() {
     createCallAction: () => (name: string, payload?: unknown) => {
       sdk.calls.push(name);
       sdk.payloads.push(payload);
-      if (name === "char.listMine") return new Promise((resolve) => (sdk.resolveList = resolve));
+      if (name === "char.listMine") {
+        return new Promise((resolve, reject) => {
+          sdk.resolveList = resolve;
+          sdk.rejectList = reject;
+        });
+      }
       return sdk.answers[name]?.(payload) ?? Promise.resolve();
     },
     usePush: (handler: (push: CharacterPush | CombatPush) => void) => {
