@@ -311,14 +311,14 @@ test("saving in the sheet sends only the edited field and the row shows the save
 });
 
 test("a rejected save in the sheet shows the message at its field", async () => {
-  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: must be a whole number from 1 to 30"));
+  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
   await mount([brann]);
   await click(button("Brann"));
   typeInto(field("HP max"), "99");
   await click(button("Save"));
   const max = field("HP max");
   expect(max.getAttribute("aria-invalid")).toBe("true");
-  expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("must be a whole number from 1 to 30");
+  expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("Must be a whole number from 1 to 30.");
 });
 
 test("a successful save in the sheet leaves nothing unsaved", async () => {
@@ -333,7 +333,7 @@ test("a successful save in the sheet leaves nothing unsaved", async () => {
 });
 
 test("Discard after a rejected save clears the field's error and restores its value", async () => {
-  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: must be a whole number from 1 to 30"));
+  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
   await mount([brann]);
   await click(button("Brann"));
   typeInto(field("HP max"), "99");

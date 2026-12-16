@@ -29,6 +29,7 @@ const NOT_FOUND = "No such character. Reload the list.";
 const NOT_IN_VOICE = "You are not connected to this voice channel.";
 const UNKNOWN_USER = "Your account was not found. Sign in again.";
 const LIMIT = "You already have 10 characters. Delete one first.";
+const GM_ONLY = "Only the game master can see the whole party.";
 
 async function setup(options: Partial<FakeOptions> = {}) {
   const fake = fakeContext({ users: USERS, gmRole: GM_ROLE, voice: new Map([[VOICE, [ALICE, BOB]]]), ...options });
@@ -121,7 +122,7 @@ test("rejections without a field are whole sentences without a prefix", async ()
       await rejection(call("char.delete", ALICE, { characterId: MISSING_ID })),
       await rejection(call("char.setActive", ALICE, { characterId: MISSING_ID })),
     ],
-    [PARTY_GM_ONLY]: [await rejection(call("char.listParty", ALICE, { voiceOnly: false }))],
+    [GM_ONLY]: [await rejection(call("char.listParty", ALICE, { voiceOnly: false }))],
     [UNKNOWN_USER]: [await rejection(call("char.listMine", 404))],
     [NOT_IN_VOICE]: [await rejection(call("char.voiceState", ALICE, { channelId: 21 }, { currentVoiceChannelId: VOICE }))],
     [LIMIT]: [await rejection(call("char.create", ALICE, { name: "Eleventh" }))],

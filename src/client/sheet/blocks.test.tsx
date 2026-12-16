@@ -176,7 +176,7 @@ test("an empty armor slot dims its rating and marks it aria-readonly, a named on
 });
 
 test("a field error shows at its field, marked invalid and linked by aria-describedby", () => {
-  const errors = { "hp.max": "must be a whole number from 1 to 30" };
+  const errors = { "hp.max": "Must be a whole number from 1 to 30." };
   const container = render(<SheetPools character={sampleCharacter()} onChange={() => {}} errors={errors} />);
   const max = byLabel(container, "HP max");
   const current = byLabel(container, "HP current");
@@ -324,7 +324,7 @@ test.each([
 
 test("an error in a table row shows at its field, marked invalid and linked by aria-describedby", () => {
   containerWidth(1000);
-  const errors = { "weapons[0].damage": "must be at most 20 characters" };
+  const errors = { "weapons[0].damage": "Must be at most 20 characters long." };
   const container = render(<SheetEquipment character={sampleCharacter()} onChange={() => {}} errors={errors} />);
   const damage = byLabel(container, "Damage");
   expect(damage.closest('[role="cell"]') !== null).toBe(true);

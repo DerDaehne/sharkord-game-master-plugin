@@ -10,8 +10,8 @@ const foreign = sampleCharacter({ id: "9:00000000-0000-4000-8000-000000000003", 
 
 describe("splitError", () => {
   test("a field error goes to its field without the prefix and not to the form", () => {
-    const split = splitError("hp.max: must be a whole number from 1 to 30", sampleCharacter());
-    expect(split).toEqual({ errors: { "hp.max": "must be a whole number from 1 to 30" } });
+    const split = splitError("hp.max: Must be a whole number from 1 to 30.", sampleCharacter());
+    expect(split).toEqual({ errors: { "hp.max": "Must be a whole number from 1 to 30." } });
   });
 
   test("a message that names no field goes to the form whole", () => {
@@ -90,14 +90,14 @@ describe("withPatch", () => {
 
 describe("errorField", () => {
   test("a field path names the field", () => {
-    expect(errorField("hp.max: must be a whole number from 1 to 30", first)).toBe("hp.max");
-    expect(errorField("skills[0].name: must be 1 to 40 characters long", first)).toBe("skills[0].name");
+    expect(errorField("hp.max: Must be a whole number from 1 to 30.", first)).toBe("hp.max");
+    expect(errorField("skills[0].name: Must be 1 to 40 characters long.", first)).toBe("skills[0].name");
   });
 
   test("sentences and prefixes that name no single value are no field", () => {
     expect(errorField("No such character. Reload the list.", first)).toBeUndefined();
     expect(errorField("You already have 10 characters. Delete one first.", first)).toBeUndefined();
-    expect(errorField("skills: must have at most 60 entries", first)).toBeUndefined();
+    expect(errorField("skills: Must have at most 60 entries.", first)).toBeUndefined();
     expect(errorField("You do not have access to this action.", first)).toBeUndefined();
   });
 });
