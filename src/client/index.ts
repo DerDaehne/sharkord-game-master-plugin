@@ -5,6 +5,7 @@ import { CheckRoll, DiceRoll } from "./dice-roll";
 import { DragonbanePage } from "./dragonbane-page";
 import { GmPage } from "./gm-page";
 import { InitiativeTracker } from "./initiative-tracker";
+import { SecretRolls } from "./secret-rolls";
 import { TurnNotifier } from "./turn-notifier";
 import { VoiceCardBadge, VoiceRowHp } from "./voice-badges";
 import { VoiceSheet } from "./voice-sheet";
@@ -21,7 +22,7 @@ export const messageComponents: TPluginMessageComponentsMap = {
 };
 
 export const components: TPluginComponentsMapBySlotId = {
-  [PluginSlot.TOPBAR_RIGHT]: [TurnNotifier],
+  [PluginSlot.TOPBAR_RIGHT]: [TurnNotifier, SecretRolls],
   [PluginSlot.VOICE_USER_CARD]: [VoiceCardBadge],
   [PluginSlot.VOICE_USER_ROW]: [VoiceRowHp],
   [PluginSlot.VOICE_CONTROLS]: [VoiceSheet],

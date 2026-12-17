@@ -1,0 +1,93 @@
+import "./test-dom";
+import { PluginSlot } from "@sharkord/plugin-sdk";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
+
+installSdkMock();
+installUiMock();
+
+const { createRoot } = await import("react-dom/client");
+const { SecretRolls } = await import("./secret-rolls");
+const { components } = await import("./index");
+
+let root: Root;
+let container: HTMLElement;
+
+beforeEach(() => {
+  setSystemTime(new Date(2026, 11, 17, 9, 5));
+  container = document.createElement("div");
+  root = createRoot(container);
+  act(() => root.render(<SecretRolls />));
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  setSystemTime();
+});
+
+const button = () => container.querySelector("button");
+const status = () => container.querySelector('[role="status"]')?.textContent;
+const entries = () => Array.from(container.querySelectorAll("li"), (item) => item.textContent);
+const secretRoll = (name: string, text: string) => act(() => sdk.push({ type: "secretRoll", userId: 8, name, text }));
+const toggle = () => act(() => button()!.click());
+
+test("it sits in the top bar beside the turn notifier", () => {
+  expect(components[PluginSlot.TOPBAR_RIGHT]?.map((component) => component.name)).toEqual(["TurnNotifier", "SecretRolls"]);
+});
+
+test("before a secret roll it shows no button and no text, and other pushes change that not", () => {
+  act(() => sdk.push({ type: "yourTurn", channelId: 3, name: "Asta" }));
+
+  expect(button() === null).toBe(true);
+  expect(container.textContent).toBe("");
+  expect(status()).toBe("");
+});
+
+test("each secret roll counts on the button, which opens the rolls newest first as text and clears the count", () => {
+  secretRoll("Bob", "d20 = 5");
+  setSystemTime(new Date(2026, 11, 17, 21, 40));
+  secretRoll("<b>Eve</b>", "Check against 12: 3. Success.");
+
+  expect([button()?.textContent, button()?.getAttribute("aria-label")]).toEqual(["Secret rolls 2", "Secret rolls, 2 new"]);
+  expect(entries()).toEqual([]);
+
+  toggle();
+
+  expect(entries()).toEqual(["21:40 <b>Eve</b>: Check against 12: 3. Success.", "09:05 Bob: d20 = 5"]);
+  expect(container.querySelector("li b") === null).toBe(true);
+  expect([button()?.textContent, button()?.getAttribute("aria-label")]).toEqual(["Secret rolls", "Secret rolls"]);
+});
+
+test("a roll that arrives while the list is open is seen, one after closing counts again", () => {
+  secretRoll("Bob", "d20 = 5");
+  toggle();
+  secretRoll("Bob", "d20 = 6");
+
+  expect(button()?.textContent).toBe("Secret rolls");
+  expect(entries()[0]).toBe("09:05 Bob: d20 = 6");
+
+  toggle();
+  secretRoll("Bob", "d20 = 7");
+
+  expect([button()?.textContent, entries().length]).toEqual(["Secret rolls 1", 0]);
+});
+
+test("the list keeps the newest 20 rolls and the count stops at 20", () => {
+  for (let roll = 1; roll <= 25; roll += 1) secretRoll("Bob", `d20 = ${roll}`);
+
+  expect(button()?.textContent).toBe("Secret rolls 20");
+  toggle();
+
+  const shown = entries();
+  expect([shown.length, shown[0], shown.at(-1)]).toEqual([20, "09:05 Bob: d20 = 25", "09:05 Bob: d20 = 6"]);
+});
+
+test("the status line announces each secret roll by the roller's name", () => {
+  secretRoll("Bob", "d20 = 5");
+  expect(status()).toBe("Secret roll from Bob");
+
+  secretRoll("Eve", "d20 = 6");
+  expect(status()).toBe("Secret roll from Eve");
+});

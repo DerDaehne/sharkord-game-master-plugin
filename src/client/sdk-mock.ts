@@ -70,6 +70,7 @@ const plain =
 
 type OpenChange = (open: boolean) => void;
 const DialogOpenChange = createContext<OpenChange>(() => {});
+const PopoverState = createContext({ open: false, toggle: () => {} });
 
 // As Radix's Cancel and Action do, they close the dialog after their own onClick.
 const closesDialog =
@@ -161,6 +162,14 @@ export function installUiMock() {
     SheetHeader: plain("div"),
     SheetTitle: plain("h2"),
     SheetDescription: plain("p"),
+  }));
+  // Controlled as Radix's is: a click on the trigger asks onOpenChange for the other state,
+  // and the content is there only while open.
+  mock.module("@sharkord/ui/src/components/popover", () => ({
+    Popover: ({ open, onOpenChange, children }: Props) =>
+      createElement(PopoverState.Provider, { value: { open: open === true, toggle: () => (onOpenChange as OpenChange | undefined)?.(open !== true) } }, children),
+    PopoverTrigger: ({ children }: Props) => createElement("span", { onClick: useContext(PopoverState).toggle }, children),
+    PopoverContent: ({ align: _align, ...props }: Props) => (useContext(PopoverState).open ? createElement("div", { ...props, "data-popover": true }) : null),
   }));
   // The key picker as its button, which shows the bound key or the unbound text.
   mock.module("@sharkord/ui/src/components/hotkey-input", () => ({
