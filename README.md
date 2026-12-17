@@ -21,10 +21,12 @@ What works:
   and a "your turn" notification
 - a "GM" page with the live party
 - hit points, willpower and conditions on the voice cards
+- a character sheet beside the voice controls: hit points, willpower and
+  conditions change with one click, the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
 
-What is still missing: a pop-up sheet in the voice controls, Dragonbane skill
-checks with boons and banes, and secret rolls.
+What is still missing: Dragonbane skill checks with boons and banes (also from
+the voice sheet), and secret rolls.
 
 ## Requirements
 
@@ -164,6 +166,16 @@ up as described under Requirements, and the plugin switched on.
 8. Join a voice channel. Your voice card shows hit points and willpower of your
    active character (and conditions, once it has some); the voice list shows hit
    points only. Both follow your sheet when you save it.
+9. In the voice channel, press the "Character sheet" button beside camera and
+   screen share. A panel opens on the right with your active character: under
+   "Quick changes", "−1" and "+1" change hit points and willpower and the
+   checkboxes set conditions, each saved at once and shown on your voice card and
+   the "GM" page. Below it is the whole sheet, read-only; edit it on the
+   "Dragonbane" page. With several characters, "Active character" switches
+   between them. The button, Esc or the close button closes the panel; a click
+   elsewhere leaves it open, so you can still talk and type. With hotkeys turned on
+   in your settings you can bind a key to "Toggle character sheet", in the panel
+   or in Sharkord's hotkey settings.
 
 ### As the game master
 

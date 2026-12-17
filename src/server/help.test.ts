@@ -45,7 +45,7 @@ test("the short answer fits the host's four-second toast and names the page, rol
   );
 });
 
-test("the full text explains the form, the page, roll with term, combat with sub, who and with, the help command, the game master role and notifications", () => {
+test("the full text explains the form, the page, roll with term, combat with sub, who and with, the help command, the game master role, notifications and the voice sheet", () => {
   expect(HELP_LINES).toEqual([
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
@@ -57,6 +57,7 @@ test("the full text explains the form, the page, roll with term, combat with sub
     "/help-gamemaster shows a short reminder; press Enter twice (choose, then send).",
     'Game master: the server owner, plus the role set in the plugin setting "Game master role".',
     'The "your turn" notification needs plugin notifications switched on in your client.',
+    "In a voice channel, the character sheet button beside camera and screen share opens your active character: HP, WP and conditions change with one click.",
   ]);
 });
 
