@@ -1,3 +1,4 @@
+import { ChannelType } from "@sharkord/plugin-sdk";
 import { mock } from "bun:test";
 import { createContext, createElement, Fragment, useContext, useEffect, useRef, type ReactNode } from "react";
 import type { CharacterPush, CharacterView, CombatPush } from "../contract";
@@ -8,6 +9,9 @@ export const sdk = {
   /** what `useStoreSelector` reads besides `ownUserId` */
   users: [] as { id: number; name: string }[],
   currentVoiceChannelId: undefined as number | undefined,
+  /** the channel the user has open; a text channel unless a test says otherwise */
+  selectedChannelId: 1 as number | undefined,
+  channels: [{ id: 1, name: "General", type: ChannelType.TEXT }] as { id: number; name: string; type: ChannelType }[],
   calls: [] as string[],
   /** each call's payload, in the order of `calls` */
   payloads: [] as unknown[],
@@ -44,7 +48,9 @@ export function installSdkMock() {
     usePush: (handler: (push: CharacterPush | CombatPush) => void) => {
       sdk.push = handler;
     },
-    useStoreSelector: <T,>(select: (state: Pick<typeof sdk, "ownUserId" | "users" | "currentVoiceChannelId" | "hotkeysEnabled">) => T) =>
+    useStoreSelector: <T,>(
+      select: (state: Pick<typeof sdk, "ownUserId" | "users" | "currentVoiceChannelId" | "selectedChannelId" | "channels" | "hotkeysEnabled">) => T,
+    ) =>
       select(sdk),
     useHotkey: ({ id, label }: { id: string; label: string }, handler: (phase: "down" | "up") => void) => {
       sdk.hotkeys[id] = { label, handler };

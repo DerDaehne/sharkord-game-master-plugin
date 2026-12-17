@@ -1,5 +1,5 @@
 import "./test-dom";
-import { PluginSlot } from "@sharkord/plugin-sdk";
+import { ChannelType, PluginSlot } from "@sharkord/plugin-sdk";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +25,9 @@ const HOTKEY_ID = "toggle-character-sheet";
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false });
+const GENERAL = { id: 1, name: "General", type: ChannelType.TEXT };
+const GENERAL_VOICE = { id: 2, name: "General Voice", type: ChannelType.VOICE };
+const NO_WRITE = "ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.";
 
 let roots: Root[] = [];
 let container: HTMLElement;
@@ -36,6 +39,8 @@ beforeEach(() => {
   sdk.answers = {};
   sdk.hotkeys = {};
   sdk.hotkeysEnabled = false;
+  sdk.selectedChannelId = GENERAL.id;
+  sdk.channels = [GENERAL, GENERAL_VOICE];
   ui.sheetModal = undefined;
   ui.sheetInteractOutside = undefined;
   ui.closeAutoFocus = undefined;
@@ -124,12 +129,22 @@ test("the button names the sheet, says it opens a dialog and toggles it, reporti
 test("with an active character the sheet shows its name, the quick changes, then the whole sheet read-only", async () => {
   await mount([asta]);
   expect(title()).toBe("Asta");
-  expect(headings()).toEqual(["Asta", "Quick changes", "Character", "Attributes and conditions", "Hit points and willpower", "Skills", "Equipment", "Notes"]);
+  expect(headings()).toEqual([
+    "Asta",
+    "Quick changes",
+    "Roll a skill",
+    "Character",
+    "Attributes and conditions",
+    "Hit points and willpower",
+    "Skills",
+    "Equipment",
+    "Notes",
+  ]);
   expect([reading("HP"), reading("WP")]).toEqual(["HP 9 / 14", "WP 11 / 11"]);
   expect(sheetText()).toContain("Edit the whole sheet on the Dragonbane page.");
 });
 
-test("only the choice, the quick changes and the key picker can be used; the whole sheet below is locked", async () => {
+test("only the choice, the quick changes, the rolls and the key picker can be used; the whole sheet below is locked", async () => {
   sdk.hotkeysEnabled = true;
   await mount([asta, brann]);
   const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
@@ -148,6 +163,10 @@ test("only the choice, the quick changes and the key picker can be used; the who
     "Angry",
     "Scared",
     "Disheartened",
+    "No boon or bane",
+    "Boon",
+    "Bane",
+    "Roll Sneaking (14)",
     "Not bound",
   ]);
   expect(controls.length).toBeGreaterThan(usable.length + 20);
@@ -341,6 +360,169 @@ test("a failed load shows the server's message instead of a choice", async () =>
     true,
     false,
   ]);
+});
+
+const sneaking = asta.skills[0]!;
+const awareness = { ...sneaking, name: "Awareness", attribute: "INT" as const, value: 9 };
+const withSkills = (...skills: CharacterView["skills"]) => ({ ...asta, skills });
+
+const rollSection = () =>
+  Array.from(sheet()?.querySelectorAll("section") ?? []).find((section) => section.querySelector("h2")?.textContent === "Roll a skill");
+const rollButtons = () => Array.from(rollSection()?.querySelectorAll<HTMLButtonElement>("li button") ?? []);
+const skillRows = () => Array.from(rollSection()?.querySelectorAll("li span") ?? []).map((span) => span.textContent);
+const rollNames = () => rollButtons().map((button) => button.getAttribute("aria-label"));
+const rolls = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "roll");
+const rollAlert = () => rollSection()?.querySelector('[role="alert"]')?.textContent;
+const rollStatus = () => rollSection()?.querySelector('[role="status"]')?.textContent;
+const checkedMode = () => ["No boon or bane", "Boon", "Bane"].filter((text) => labelled(text)?.checked);
+/** the text of what a Roll button points to with aria-describedby */
+const describedBy = (button: HTMLButtonElement) => document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent;
+
+test("the roll section lists each skill in saved order with its value and a Roll button named after both, below a boon or bane choice", async () => {
+  await mount([withSkills(sneaking, awareness)]);
+  const legend = rollSection()?.querySelector("fieldset legend")?.textContent;
+  const radios = Array.from(rollSection()?.querySelectorAll<HTMLInputElement>('fieldset input[type="radio"]') ?? []);
+  expect([legend, radios.length, new Set(radios.map((radio) => radio.name)).size, checkedMode()]).toEqual(["Next roll", 3, 1, ["No boon or bane"]]);
+  expect(skillRows()).toEqual(["Sneaking 14", "Awareness 9"]);
+  expect(rollNames()).toEqual(["Roll Sneaking (14)", "Roll Awareness (9)"]);
+  expect(rollButtons().map((button) => [button.textContent, button.dataset.variant])).toEqual([
+    ["Roll", "outline"],
+    ["Roll", "outline"],
+  ]);
+});
+
+test("without skills the roll section points to the page and has no Roll button", async () => {
+  await mount([withSkills()]);
+  expect([rollSection()?.textContent?.includes("No skills yet. Add them on the Dragonbane page."), rollButtons().length]).toEqual([true, 0]);
+});
+
+test("a pushed skill value changes the row and the button's name", async () => {
+  await mount([asta]);
+  act(() => sdk.push({ type: "character", character: withSkills({ ...sneaking, value: 15 }), active: true }));
+  expect([skillRows(), rollNames()]).toEqual([["Sneaking 15"], ["Roll Sneaking (15)"]]);
+});
+
+test("Roll sends one check with the skill's value and name and no mode, then says it rolled", async () => {
+  await mount([withSkills(sneaking, awareness)]);
+  await click(named("Roll Awareness (9)"));
+  expect(rolls()).toStrictEqual([{ kind: "check", value: 9, label: "Awareness" }]);
+  expect(rollStatus()).toBe("Rolled Awareness.");
+});
+
+test.each([
+  ["Boon", "boon"],
+  ["Bane", "bane"],
+] as const)("with %s chosen Roll sends mode %s, and after the roll the choice is back to none", async (text, mode) => {
+  await mount([asta]);
+  await click(labelled(text));
+  expect(checkedMode()).toEqual([text]);
+  await click(named("Roll Sneaking (14)"));
+  expect(rolls()).toStrictEqual([{ kind: "check", value: 14, mode, label: "Sneaking" }]);
+  expect([checkedMode(), rollStatus()]).toEqual([["No boon or bane"], "Rolled Sneaking."]);
+});
+
+test("a skill name is sent trimmed, and a blank one is sent without a label and shown as an unnamed skill", async () => {
+  await mount([withSkills({ ...sneaking, name: "  Sneaking " }, { ...awareness, name: "   " })]);
+  expect([skillRows(), rollNames()]).toEqual([
+    ["Sneaking 14", "Unnamed skill 9"],
+    ["Roll Sneaking (14)", "Roll unnamed skill (9)"],
+  ]);
+  await click(named("Roll Sneaking (14)"));
+  await click(named("Roll unnamed skill (9)"));
+  expect(rolls()).toStrictEqual([
+    { kind: "check", value: 14, label: "Sneaking" },
+    { kind: "check", value: 9 },
+  ]);
+  expect(rollStatus()).toBe("Rolled a check.");
+});
+
+test("a second Roll before the answer sends nothing; the buttons are marked disabled, keep the focus and are not dimmed", async () => {
+  const finish = holdAnswer("roll", undefined);
+  await mount([asta]);
+  await press(named("Roll Sneaking (14)"));
+  await click(named("Roll Sneaking (14)"));
+  const button = named("Roll Sneaking (14)")!;
+  expect([rolls().length, button.getAttribute("aria-disabled"), button.disabled, hasFocus(button), button.style.opacity]).toEqual([1, "true", false, true, ""]);
+  await finish();
+  expect([button.hasAttribute("aria-disabled"), rollStatus()]).toEqual([false, "Rolled Sneaking."]);
+});
+
+test("a roll on its way does not hold up a quick change, and a quick change on its way does not hold up a roll", async () => {
+  const finishRoll = holdAnswer("roll", undefined);
+  const finishUpdate = holdAnswer("char.update", { ...asta, hp: { current: 8, max: 14 } });
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  await click(named("HP −1"));
+  expect([rolls().length, updates().length]).toEqual([1, 1]);
+  await finishRoll();
+  await click(named("HP −1"));
+  await click(named("Roll Sneaking (14)"));
+  expect([rolls().length, updates().length]).toEqual([2, 1]);
+  await finishUpdate();
+});
+
+test("a refused roll clears the last Rolled line, shows the server's sentence with its code as an alert in the section and keeps the choice", async () => {
+  let refuse = false;
+  sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve());
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect(rollStatus()).toBe("Rolled Sneaking.");
+  refuse = true;
+  await click(labelled("Bane"));
+  await click(named("Roll Sneaking (14)"));
+  expect([rollAlert(), checkedMode(), rollStatus()]).toEqual([`Not rolled: ${NO_WRITE}`, ["Bane"], ""]);
+  expect(sheetText()).not.toContain("Not saved");
+});
+
+test("a refused quick change shows no Not rolled line", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("Character not found."));
+  await mount([asta]);
+  await click(named("HP +1"));
+  expect([alertText(), sheetText().includes("Not rolled")]).toEqual(["Not saved: Character not found.", false]);
+});
+
+test.each([
+  ["a push", () => act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: brann.id }))],
+  ["the choice", () => choose(labelled("Active character")!, brann.id)],
+])("another character shown after %s has neither the old Not rolled line nor the old Rolled line", async (_how, switchToBrann) => {
+  let refuse = true;
+  sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve());
+  await mount([asta, brann]);
+  await click(named("Roll Sneaking (14)"));
+  expect(rollAlert()).toBe(`Not rolled: ${NO_WRITE}`);
+  await switchToBrann();
+  expect([title(), rollAlert()]).toEqual(["Brann", undefined]);
+  refuse = false;
+  await click(named("Roll Sneaking (14)"));
+  expect(rollStatus()).toBe("Rolled Sneaking.");
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: asta.id }));
+  expect([title(), rollStatus()]).toEqual(["Asta", ""]);
+});
+
+test.each([
+  ["a text channel", GENERAL.id, "Rolls go to: #General"],
+  ["a voice channel", GENERAL_VOICE.id, "Rolls go to: General Voice (voice chat)"],
+  ["a channel the store does not list", 99, "Rolls go to: the open channel"],
+])("with %s open the line above the buttons says where the roll goes, and each button points to it", async (_what, channelId, line) => {
+  sdk.selectedChannelId = channelId;
+  await mount([withSkills(sneaking, awareness)]);
+  expect(rollButtons().map(describedBy)).toEqual([line, line]);
+  expect(rollSection()?.textContent?.includes(line)).toBe(true);
+  await click(named("Roll Sneaking (14)"));
+  expect(rolls().length).toBe(1);
+});
+
+test("with no channel open the line says to open one, and every Roll button is dimmed, marked disabled and sends nothing", async () => {
+  sdk.selectedChannelId = undefined;
+  await mount([withSkills(sneaking, awareness)]);
+  expect(rollButtons().map(describedBy)).toEqual(["No channel is open: open a text channel to roll.", "No channel is open: open a text channel to roll."]);
+  expect(rollButtons().map((button) => [button.getAttribute("aria-disabled"), button.style.opacity, button.disabled])).toEqual([
+    ["true", "0.5", false],
+    ["true", "0.5", false],
+  ]);
+  await click(named("Roll Sneaking (14)"));
+  await click(named("Roll Awareness (9)"));
+  expect(rolls()).toEqual([]);
 });
 
 test("the plugin registers the voice sheet beside camera and screen share", () => {

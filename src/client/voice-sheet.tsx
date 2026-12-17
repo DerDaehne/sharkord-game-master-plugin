@@ -1,10 +1,20 @@
+import { ChannelType } from "@sharkord/plugin-sdk";
 // Deep imports, as on the pages: the ui barrel breaks the type check.
-import { useHotkey, useHotkeyBinding, useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { createCallAction, useHotkey, useHotkeyBinding, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type Pool } from "../contract";
+import {
+  CONDITION_ATTRIBUTE,
+  type CharacterPatch,
+  type CharacterView,
+  type CheckMode,
+  type ConditionKey,
+  type GameMasterContract,
+  type Pool,
+  type Skill,
+} from "../contract";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
 import { useActionErrors } from "./patch-editor";
 import { CharacterSheet } from "./sheet/blocks";
@@ -25,6 +35,7 @@ const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, m
 const lockedStyle: CSSProperties = { opacity: 0.5 };
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+const callAction = createCallAction<GameMasterContract>();
 /** The button beside camera and screen share and the sheet it opens; mounted only while the user is in voice. */
 export function VoiceSheet() {
   const characters = useCharacters();
@@ -111,6 +122,8 @@ function SheetBody({ status, characters, error: loadError }: CharactersState) {
       )}
       {active && (
         <>
+          {/* A new key per character: its choice, error and status are about the one shown. */}
+          <SkillRolls key={active.id} character={active} />
           <p style={mutedStyle}>Edit the whole sheet on the Dragonbane page.</p>
           <CharacterSheet character={active} readOnly onChange={() => {}} />
         </>
@@ -207,6 +220,106 @@ function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
       {text}
     </Button>
   );
+}
+
+const MODE_CHOICES: [mode: CheckMode | undefined, text: string][] = [
+  [undefined, "No boon or bane"],
+  ["boon", "Boon"],
+  ["bane", "Bane"],
+];
+const fieldsetStyle: CSSProperties = { border: 0, margin: 0, padding: 0, minWidth: 0, display: "flex", flexWrap: "wrap", gap: 12 };
+const radioStyle: CSSProperties = { ...nativeDarkStyle, width: 16, height: 16, margin: 0 };
+const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
+
+/**
+ * A check per skill into the channel the user has open: the host sends that channel along with
+ * every action call, so the line above the buttons reads the same value.
+ */
+function SkillRolls({ character }: { character: CharacterView }) {
+  const { run, busy, errors, formError } = useActionErrors({});
+  const error = formError ?? Object.values(errors)[0];
+  const [mode, setMode] = useState<CheckMode>();
+  const [rolled, setRolled] = useState("");
+  const groupId = useId();
+  const targetId = useId();
+  const target = useRollTarget();
+  const roll = async (skill: Skill) => {
+    if (target === undefined || busy) return;
+    setRolled("");
+    const label = skill.name.trim() || undefined;
+    const payload = { kind: "check" as const, value: skill.value, ...(mode && { mode }), ...(label && { label }) };
+    if (await run(() => callAction("roll", payload).then(() => true))) {
+      // Boon and bane depend on the moment, so the next roll starts without one.
+      setMode(undefined);
+      setRolled(`Rolled ${label ?? "a check"}.`);
+    }
+  };
+  return (
+    <Section title="Roll a skill" props={{ character, onChange: () => {} }}>
+      <p id={targetId} style={mutedStyle}>
+        {target ?? "No channel is open: open a text channel to roll."}
+      </p>
+      <fieldset style={fieldsetStyle}>
+        <legend className={LABEL_CLASS} style={{ padding: 0, marginBottom: 8 }}>
+          Next roll
+        </legend>
+        {MODE_CHOICES.map(([value, text]) => (
+          <span key={text} style={lineStyle}>
+            <input id={`${groupId}${text}`} type="radio" name={groupId} checked={mode === value} style={radioStyle} onChange={() => setMode(value)} />
+            <label htmlFor={`${groupId}${text}`} className={LABEL_CLASS}>
+              {text}
+            </label>
+          </span>
+        ))}
+      </fieldset>
+      {character.skills.length === 0 ? (
+        <p style={{ margin: 0 }}>No skills yet. Add them on the Dragonbane page.</p>
+      ) : (
+        <ul style={listStyle}>
+          {character.skills.map((skill, index) => {
+            const name = skill.name.trim();
+            return (
+              <li key={index} style={lineStyle}>
+                <span style={{ flex: 1 }}>
+                  {name || "Unnamed skill"} {skill.value}
+                </span>
+                {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Roll ${name || "unnamed skill"} (${skill.value})`}
+                  aria-describedby={targetId}
+                  aria-disabled={target === undefined || busy || undefined}
+                  style={target === undefined ? lockedStyle : undefined}
+                  onClick={() => void roll(skill)}
+                >
+                  Roll
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {error && (
+        <p role="alert" style={errorStyle}>
+          Not rolled: {error}
+        </p>
+      )}
+      {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
+      <p role="status" style={mutedStyle}>
+        {rolled}
+      </p>
+    </Section>
+  );
+}
+
+/** Where a roll goes, as a sentence; undefined while no channel is open (direct messages, the thread list or a plugin page). */
+function useRollTarget(): string | undefined {
+  const channelId = useStoreSelector((state) => state.selectedChannelId);
+  const channel = useStoreSelector((state) => state.channels.find(({ id }) => id === state.selectedChannelId));
+  if (channelId === undefined) return undefined;
+  if (channel === undefined) return "Rolls go to: the open channel";
+  return channel.type === ChannelType.VOICE ? `Rolls go to: ${channel.name} (voice chat)` : `Rolls go to: #${channel.name}`;
 }
 
 // A bound key does nothing while hotkeys are off, so the picker shows only when they are on.
