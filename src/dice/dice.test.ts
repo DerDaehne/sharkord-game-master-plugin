@@ -59,7 +59,7 @@ test("0d6, d0 and 1000d6 are rejected with a help line naming the broken limit",
   expect(rejection("0d6")).toBe(`Cannot roll 0d6: a term needs at least 1 die. ${ROLL_HELP}`);
   expect(rejection("d0")).toBe(`Cannot roll d0: dice have ${MIN_SIDES} to ${MAX_SIDES} sides. ${ROLL_HELP}`);
   expect(rejection("1000d6")).toBe(`Cannot roll 1000d6: that is more than ${MAX_DICE} dice. ${ROLL_HELP}`);
-  expect(ROLL_HELP).toBe("Example: /roll 2d6+1 (at most 100 dice, d2 to d1000, modifiers up to 1000)");
+  expect(ROLL_HELP).toBe("Example for the field term: 2d6+1 (at most 100 dice, d2 to d1000, modifiers up to 1000)");
 });
 
 test("each limit itself is accepted and one past it is rejected", () => {

@@ -22,7 +22,7 @@ type Subcommand = "start" | "add" | "next" | "swap" | "end";
 
 const STORAGE_PREFIX = "combat:";
 const combatKey = (channelId: number) => `${STORAGE_PREFIX}${channelId}`;
-const HELP = "Use /combat start, add <name>, next, swap <nr> <nr> or end.";
+const HELP = "Fill in sub: start, add (with who = name), next, swap (who and with = positions) or end.";
 
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so a fourth slot is declared only to notice that more was typed.
@@ -44,7 +44,8 @@ export function registerCombat(ctx: Context, queue: WriteQueue, gmRoleId: () => 
   const combat = new CombatCommand(ctx, queue, gmRoleId, randomBelow);
   ctx.commands.register({
     name: "combat",
-    description: "Game master: run the initiative order, e.g. /combat start",
+    // No example in the description: see the roll command.
+    description: "Game master: run the initiative order",
     args: COMBAT_ARGS,
     // Errors, help and the short answers reach only the game master; the tracker is a plugin message.
     ephemeral: true,
@@ -80,7 +81,7 @@ class CombatCommand {
     if (sub === "start" && (given > 0 || extra !== undefined)) {
       fail(
         "COMBAT_START_TAKES_NO_NAMES",
-        "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat add <name>.",
+        "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat, sub = add, who = <name>.",
       );
     }
     if (extra !== undefined || given > ARGUMENT_COUNT[sub as Subcommand]) {
@@ -93,7 +94,7 @@ class CombatCommand {
     if (invoker.parentMessageId !== undefined) {
       fail("COMBAT_IN_THREAD", "A thread message cannot be pinned. Start the combat in the channel, not in a thread.");
     }
-    if (await this.load(channelId)) fail("COMBAT_RUNNING", "A combat is already running in this channel. End it with /combat end first.");
+    if (await this.load(channelId)) fail("COMBAT_RUNNING", "A combat is already running in this channel. End it first: /combat, sub = end.");
     const combat = startCombat(await this.voiceEntries(invoker), this.randomBelow);
     const messageId = await this.postTracker(channelId, combat);
     await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
@@ -104,7 +105,7 @@ class CombatCommand {
     const stored = await this.loadRunning(channelId);
     const name = (who ?? "").replaceAll("_", " ").trim();
     if (name === "" || name.length > MAX_NAME_LENGTH) {
-      fail("COMBAT_BAD_NAME", `A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. /combat add Goblin_Chief.`);
+      fail("COMBAT_BAD_NAME", `A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. who = Goblin_Chief.`);
     }
     const combat = addParticipant(stored, { name }, this.randomBelow);
     await this.save(channelId, stored, combat);
@@ -147,7 +148,7 @@ class CombatCommand {
   }
 
   private async loadRunning(channelId: number): Promise<StoredCombat> {
-    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", "No combat is running in this channel. Start one with /combat start.");
+    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", "No combat is running in this channel. Start one: /combat, sub = start.");
   }
 
   /** Shows `combat` in the tracker message, then stores it. */

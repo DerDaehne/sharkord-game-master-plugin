@@ -48,7 +48,7 @@ const byCard = (a: Participant, b: Participant) => a.card - b.card;
 export function startCombat(entries: Entry[], randomBelow: RandomBelow): Combat {
   checkRoom(entries.length);
   if (entries.length === 0) {
-    throw new CombatError("COMBAT_NO_PARTICIPANTS", "Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /combat add <name> (add works only after start).");
+    throw new CombatError("COMBAT_NO_PARTICIPANTS", "Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /combat, sub = add, who = <name> (add works only after start).");
   }
   const cards = drawCards(entries.length, randomBelow);
   const participants = entries.map((entry, index) => ({ ...entry, card: cards[index]! })).sort(byCard);
@@ -87,7 +87,7 @@ export function swapCards(combat: Combat, first: number, second: number): Combat
       throw new CombatError("COMBAT_BAD_NUMBER", `Positions are whole numbers from 1 to ${count}, as numbered in the tracker.`);
     }
   }
-  if (first === second) throw new CombatError("COMBAT_SAME_NUMBER", "Swap needs two different positions, e.g. /combat swap 1 3.");
+  if (first === second) throw new CombatError("COMBAT_SAME_NUMBER", "Swap needs two different positions, e.g. who = 1, with = 3.");
   const [a, b] = [combat.participants[first - 1]!, combat.participants[second - 1]!];
   const swapped = combat.participants.map((participant) => {
     if (participant === a) return { ...a, card: b.card };

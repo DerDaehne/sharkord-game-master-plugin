@@ -23,7 +23,7 @@ export class DiceNotationError extends Error {
   override name = "DiceNotationError";
 }
 
-export const ROLL_HELP = `Example: /roll 2d6+1 (at most ${MAX_DICE} dice, d${MIN_SIDES} to d${MAX_SIDES}, modifiers up to ${MAX_MODIFIER})`;
+export const ROLL_HELP = `Example for the field term: 2d6+1 (at most ${MAX_DICE} dice, d${MIN_SIDES} to d${MAX_SIDES}, modifiers up to ${MAX_MODIFIER})`;
 
 function invalid(notation: string, reason: string) {
   return new DiceNotationError(`Cannot roll ${notation}: ${reason}. ${ROLL_HELP}`);

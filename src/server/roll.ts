@@ -8,8 +8,8 @@ type Context = PluginContext<GameMasterContract>;
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
 // The host splits a command at spaces and silently drops tokens beyond the
-// declared args, so "/roll 2d6 + 1" needs several slots and a fifth slot to
-// notice that more was typed.
+// declared args, so 2d6 + 1 typed in one line needs several slots and a fifth
+// slot to notice that more was typed.
 const ROLL_ARGS: TCommandArg[] = [
   { name: "term", type: "string", required: true, description: "Dice, e.g. 2d6+1" },
   { name: "part2", type: "string", description: "Optional, e.g. + 1" },
@@ -21,7 +21,9 @@ const ROLL_ARGS: TCommandArg[] = [
 export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
   ctx.commands.register({
     name: "roll",
-    description: "Roll dice for everyone in the channel, e.g. /roll 2d6+1",
+    // The composer offers every command whose description contains the typed line, and
+    // choosing it drops what was typed; so no description shows a command with arguments.
+    description: "Roll dice for everyone in the channel",
     args: ROLL_ARGS,
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,

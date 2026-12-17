@@ -356,7 +356,7 @@ test("start with names is refused with the voice channel and add hint, and chang
     expect(error.message).toMatch(/^COMBAT_START_TAKES_NO_NAMES/);
     expect(error.message).toMatch(/voice channel/);
     expect(error.message).toMatch(/game master does not count/);
-    expect(error.message).toMatch(/\/combat add <name>/);
+    expect(error.message).toContain("/combat, sub = add, who = <name>.");
   }
 
   expect(fake.messages.size).toBe(0);
@@ -371,7 +371,7 @@ test("start with nobody but the game master in voice says the game master does n
 
   expect(error.message).toMatch(/^COMBAT_NO_PARTICIPANTS/);
   expect(error.message).toMatch(/game master does not count/);
-  expect(error.message).toMatch(/\/combat add <name>.*after/);
+  expect(error.message).toContain("/combat, sub = add, who = <name> (add works only after start)");
   expect(fake.messages.size).toBe(0);
   expect(stored()).toBeNull();
 });
@@ -474,7 +474,7 @@ test("simultaneous next calls each move the turn once", async () => {
 
 test("every command error reads CODE: Sentence. with the agreed wording", async () => {
   const { run } = await setup();
-  const help = "Use /combat start, add <name>, next, swap <nr> <nr> or end.";
+  const help = "Fill in sub: start, add (with who = name), next, swap (who and with = positions) or end.";
   const seen: Record<string, string> = {};
   const note = async (invoker: TInvokerContext, args: CombatArgs) => {
     const message = ((await run(invoker, args).catch((thrown) => thrown)) as Error).message;
@@ -498,13 +498,13 @@ test("every command error reads CODE: Sentence. with the agreed wording", async 
     COMBAT_NO_CHANNEL: "COMBAT_NO_CHANNEL: No channel is open. Open a text channel and try again.",
     COMBAT_BAD_SUBCOMMAND: `COMBAT_BAD_SUBCOMMAND: Unknown subcommand. ${help}`,
     COMBAT_START_TAKES_NO_NAMES:
-      "COMBAT_START_TAKES_NO_NAMES: Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat add <name>.",
+      "COMBAT_START_TAKES_NO_NAMES: Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat, sub = add, who = <name>.",
     COMBAT_TOO_MANY_WORDS: `COMBAT_TOO_MANY_WORDS: Too many words for add. ${help} Write a name with spaces using underscores.`,
     COMBAT_IN_THREAD: "COMBAT_IN_THREAD: A thread message cannot be pinned. Start the combat in the channel, not in a thread.",
-    COMBAT_NOT_RUNNING: "COMBAT_NOT_RUNNING: No combat is running in this channel. Start one with /combat start.",
+    COMBAT_NOT_RUNNING: "COMBAT_NOT_RUNNING: No combat is running in this channel. Start one: /combat, sub = start.",
     COMBAT_NOT_IN_VOICE: "COMBAT_NOT_IN_VOICE: Join the voice channel of your players first. The combat starts with the people in it.",
-    COMBAT_RUNNING: "COMBAT_RUNNING: A combat is already running in this channel. End it with /combat end first.",
-    COMBAT_BAD_NAME: `COMBAT_BAD_NAME: A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. /combat add Goblin_Chief.`,
+    COMBAT_RUNNING: "COMBAT_RUNNING: A combat is already running in this channel. End it first: /combat, sub = end.",
+    COMBAT_BAD_NAME: `COMBAT_BAD_NAME: A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. who = Goblin_Chief.`,
   });
   for (const message of Object.values(seen)) expect(/^[A-Z_]+: [A-Z].*\.$/.test(message)).toBe(true);
 });

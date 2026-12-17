@@ -38,32 +38,35 @@ test("help-gamemaster answers any plugin user with the short text and posts noth
   expect(fake.stored.size).toBe(0);
 });
 
-test("the short answer fits the host's four-second toast and names the page, roll and combat start", () => {
+test("the short answer fits the host's four-second toast and names the page, roll with term and combat with sub", () => {
   expect(HELP_SHORT.length).toBeLessThanOrEqual(SHORT_LIMIT);
-  expect(HELP_SHORT).toMatch(/"Dragonbane" page/);
-  expect(HELP_SHORT).toMatch(/\/roll 2d6\+1/);
-  expect(HELP_SHORT).toMatch(/voice.*\/combat start/);
+  expect(HELP_SHORT).toBe(
+    'Characters and help: "Dragonbane" page in the sidebar. Dice: /roll, term = 2d6+1. Game master: join voice with the players, then /combat, sub = start.',
+  );
 });
 
-test("the full text names the page, roll, combat with its prerequisites, the game master role and notifications", () => {
-  const text = HELP_LINES.join("\n");
-
-  expect(text).toMatch(/"Dragonbane"/);
-  expect(text).toMatch(/\/roll d20/);
-  expect(text).toMatch(/voice channel.*\/combat start/);
-  expect(text).toMatch(/\/combat add Goblin_Chief adds an NPC after start/);
-  expect(text).toMatch(/\/combat next.*\/combat swap.*\/combat end/);
-  expect(text).toMatch(/"Game master role"/);
-  expect(text).toMatch(/plugin notifications switched on/);
+test("the full text explains the form, the page, roll with term, combat with sub, who and with, the help command, the game master role and notifications", () => {
+  expect(HELP_LINES).toEqual([
+    "Game master helper for pen and paper sessions.",
+    "Commands open a small form: type the command, press Enter, fill in the fields and send.",
+    'Page "Dragonbane": create a character, set it as active, edit or delete it; its name is used in the combat order.',
+    "/roll: dice for the whole channel; in the field term type e.g. d20, 2d6+1 or 3d6 + 2.",
+    "/combat (game master only): join the voice channel with your players, then type /combat, set sub to start; everyone in it takes part, you do not.",
+    "sub = add and who = Goblin_Chief adds an NPC after start (underscore for a space).",
+    "sub = next, swap (who = 1, with = 3) and end do the rest.",
+    "/help-gamemaster shows a short reminder; press Enter twice (choose, then send).",
+    'Game master: the server owner, plus the role set in the plugin setting "Game master role".',
+    'The "your turn" notification needs plugin notifications switched on in your client.',
+  ]);
 });
 
-test("every roll example is in the full text and rolls once typed as the roll command takes it", () => {
-  const text = HELP_LINES.join("\n");
+test("every roll example is in the roll line and rolls once typed into the term field", () => {
+  const rollLine = HELP_LINES.find((line) => line.startsWith("/roll:"))!;
 
   expect(ROLL_EXAMPLES).toContain("3d6 + 2");
   for (const example of ROLL_EXAMPLES) {
-    expect(text).toContain(`/roll ${example}`);
-    expect(() => roll(example.split(" ").join(""), () => 1)).not.toThrow();
+    expect(rollLine).toContain(example);
+    expect(() => roll(example, () => 1)).not.toThrow();
   }
 });
 
@@ -79,5 +82,5 @@ test("the short answer points to the Help area of the page", () => {
 });
 
 test("the short roll example is valid dice notation", () => {
-  expect(() => roll(HELP_SHORT.match(/\/roll (\S+?)\./)![1]!, () => 1)).not.toThrow();
+  expect(() => roll(HELP_SHORT.match(/term = (\S+?)\./)![1]!, () => 1)).not.toThrow();
 });

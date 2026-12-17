@@ -89,7 +89,7 @@ test("more than 10 participants cannot start", () => {
 
 test("a combat without participants cannot start", () => {
   expect(() => startCombat([], seeded(1))).toThrow(
-    "COMBAT_NO_PARTICIPANTS: Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /combat add <name> (add works only after start).",
+    "COMBAT_NO_PARTICIPANTS: Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /combat, sub = add, who = <name> (add works only after start).",
   );
 });
 
@@ -140,7 +140,7 @@ test("swap refuses positions that do not exist and the same position twice", () 
       "COMBAT_BAD_NUMBER: Positions are whole numbers from 1 to 3, as numbered in the tracker.",
     );
   }
-  expect(() => swapCards(fixed, 2, 2)).toThrow("COMBAT_SAME_NUMBER: Swap needs two different positions, e.g. /combat swap 1 3.");
+  expect(() => swapCards(fixed, 2, 2)).toThrow("COMBAT_SAME_NUMBER: Swap needs two different positions, e.g. who = 1, with = 3.");
   expect(() => swapCards(fixed, 2, 2)).toThrow(CombatError);
 });
 
