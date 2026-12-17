@@ -1,6 +1,6 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
-import type { CharacterPush, CombatPush, GameMasterContract, Pool, PublicCharacterState } from "../contract";
+import type { CharacterPush, GameMasterContract, Pool, PublicCharacterState } from "../contract";
 
 const callAction = createCallAction<GameMasterContract>();
 
@@ -68,7 +68,7 @@ function withPush(current: States, push: VoiceStatePush): States {
 }
 
 // Every mounted badge passes this to usePush, so a push arrives once per badge; applying it again changes nothing.
-function receive(push: CharacterPush | CombatPush) {
+function receive(push: GameMasterContract["push"]) {
   if (push.type !== "voiceState") return;
   if (pushesDuringLoad) {
     pushesDuringLoad.push(push);

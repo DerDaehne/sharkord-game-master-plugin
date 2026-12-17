@@ -1,4 +1,4 @@
-import type { CharacterPush, CharacterView, CombatPush } from "../contract";
+import type { CharacterView, GameMasterContract } from "../contract";
 import { upsert } from "./character-list";
 
 export type PartyUpdate = { characters: CharacterView[]; reload: boolean };
@@ -8,7 +8,7 @@ export type PartyUpdate = { characters: CharacterView[]; reload: boolean };
  * each voice user's active character, and the client does not know who is in
  * the voice channel, so a push it cannot place asks for a reload instead.
  */
-export function applyPartyPush(list: CharacterView[], push: CharacterPush | CombatPush, voiceOnly: boolean): PartyUpdate {
+export function applyPartyPush(list: CharacterView[], push: GameMasterContract["push"], voiceOnly: boolean): PartyUpdate {
   switch (push.type) {
     case "character": {
       const listed = list.some((character) => character.id === push.character.id);

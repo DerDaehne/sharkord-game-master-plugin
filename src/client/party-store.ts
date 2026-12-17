@@ -1,6 +1,6 @@
 import { createCallAction, usePush } from "@sharkord/plugin-sdk/client";
 import { useSyncExternalStore } from "react";
-import { PARTY_GM_ONLY, type CharacterPatch, type CharacterPush, type CharacterView, type CombatPush, type GameMasterContract } from "../contract";
+import { PARTY_GM_ONLY, type CharacterPatch, type CharacterView, type GameMasterContract } from "../contract";
 import { errorMessage } from "./character-list";
 import { applyPartyPush, createReloadThrottle } from "./party";
 
@@ -24,7 +24,7 @@ let open = false;
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
 let loadRun = 0;
 let reloadAfterRun = 0;
-let pushesDuringLoad: (CharacterPush | CombatPush)[] | undefined;
+let pushesDuringLoad: GameMasterContract["push"][] | undefined;
 
 // A load that started after the request (an opening, Refresh, the filter)
 // already answers it; closing the page ends the request's run as well.
@@ -83,7 +83,7 @@ async function load() {
   }
 }
 
-function receive(push: CharacterPush | CombatPush) {
+function receive(push: GameMasterContract["push"]) {
   if (pushesDuringLoad) return void pushesDuringLoad.push(push);
   if (state.status !== "ready") return;
   if (push.type === "characterDeleted") setState({ ...state, deletedIds: [...state.deletedIds, push.characterId] });

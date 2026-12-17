@@ -1,6 +1,6 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { useSyncExternalStore } from "react";
-import type { CharacterPatch, CharacterPush, CharacterView, CombatPush, GameMasterContract } from "../contract";
+import type { CharacterPatch, CharacterView, GameMasterContract } from "../contract";
 import { applyPush, errorMessage, upsert } from "./character-list";
 
 const callAction = createCallAction<GameMasterContract>();
@@ -12,7 +12,7 @@ export type CharactersState = { status: "loading" | "ready" | "failed"; characte
 let state: CharactersState = { status: "loading", characters: [] };
 const listeners = new Set<() => void>();
 let loadRun = 0;
-let pushesDuringLoad: { push: CharacterPush | CombatPush; ownUserId: number | undefined }[] | undefined;
+let pushesDuringLoad: { push: GameMasterContract["push"]; ownUserId: number | undefined }[] | undefined;
 
 function setState(next: CharactersState) {
   state = next;
@@ -50,7 +50,7 @@ async function load() {
   }
 }
 
-function receive(push: CharacterPush | CombatPush, ownUserId: number | undefined) {
+function receive(push: GameMasterContract["push"], ownUserId: number | undefined) {
   if (pushesDuringLoad) pushesDuringLoad.push({ push, ownUserId });
   else setState({ ...state, characters: applyPush(state.characters, push, ownUserId) });
 }

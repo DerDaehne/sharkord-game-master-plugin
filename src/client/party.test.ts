@@ -51,9 +51,11 @@ test("pushes that are not about characters leave the list as it is", () => {
   const list = [asta];
   const voiceState = applyPartyPush(list, { type: "voiceState", userId: 7, state: null }, true);
   const turn = applyPartyPush(list, { type: "yourTurn", channelId: 3, name: "Asta" }, true);
+  const secretRoll = applyPartyPush(list, { type: "secretRoll", userId: 7, name: "Asta", text: "d20 = 4" }, true);
   expect(voiceState.characters).toBe(list);
   expect(turn.characters).toBe(list);
-  expect([voiceState.reload, turn.reload]).toEqual([false, false]);
+  expect(secretRoll.characters).toBe(list);
+  expect([voiceState.reload, turn.reload, secretRoll.reload]).toEqual([false, false, false]);
 });
 
 // The wait resolves only when the test says the interval has passed, and records how long it was asked to be.

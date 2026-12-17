@@ -71,6 +71,7 @@ describe("applyPush", () => {
     const list = [first, second];
     expect(applyPush(list, { type: "yourTurn", channelId: 20, name: "Asta" }, OWN)).toBe(list);
     expect(applyPush(list, { type: "voiceState", userId: OWN, state: null }, OWN)).toBe(list);
+    expect(applyPush(list, { type: "secretRoll", userId: OWN, name: "Asta", text: "d20 = 4" }, OWN)).toBe(list);
   });
 });
 

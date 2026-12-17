@@ -134,9 +134,13 @@ test("pushes other than voice states leave the badges as they are", async () => 
   render(tableOf([ASTA]));
   await snapshot([{ userId: ASTA, state: asta }]);
 
+  const card = slot("card", ASTA).textContent;
   act(() => sdk.push({ type: "activeCharacter", userId: ASTA, characterId: null }));
+  act(() => sdk.push({ type: "secretRoll", userId: ASTA, name: "Asta", text: "d20 = 4" }));
 
   expect(slot("row", ASTA).textContent).toBe("HP 9/14");
+  expect(slot("card", ASTA).textContent).toBe(card);
+  expect(card).toContain("HP 9/14");
 });
 
 test("a snapshot that fails leaves the badges empty and the pushes still show", async () => {

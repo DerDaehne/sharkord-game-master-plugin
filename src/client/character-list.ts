@@ -1,4 +1,4 @@
-import type { Character, CharacterPatch, CharacterPush, CharacterView, CombatPush, MergedObjectKey } from "../contract";
+import type { Character, CharacterPatch, CharacterView, GameMasterContract, MergedObjectKey } from "../contract";
 
 // A record, so the compiler flags a key the contract adds or drops.
 const MERGED_OBJECTS: Record<MergedObjectKey, true> = {
@@ -21,7 +21,7 @@ export function withPatch<T extends CharacterPatch>(base: T, patch: CharacterPat
 }
 
 /** The own characters after one push; pushes about someone else's character (a game master gets those) change nothing. */
-export function applyPush(list: CharacterView[], push: CharacterPush | CombatPush, ownUserId: number | undefined): CharacterView[] {
+export function applyPush(list: CharacterView[], push: GameMasterContract["push"], ownUserId: number | undefined): CharacterView[] {
   switch (push.type) {
     case "character":
       if (push.character.ownerUserId !== ownUserId) return list;

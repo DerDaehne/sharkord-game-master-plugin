@@ -1,7 +1,7 @@
 import { ChannelType } from "@sharkord/plugin-sdk";
 import { mock } from "bun:test";
 import { createContext, createElement, Fragment, useContext, useEffect, useRef, type ReactNode } from "react";
-import type { CharacterPush, CharacterView, CombatPush } from "../contract";
+import type { CharacterView, GameMasterContract } from "../contract";
 
 /** Stands in for the plugin SDK in client tests; bun test shares this module, so every test file drives the same one. */
 export const sdk = {
@@ -16,7 +16,7 @@ export const sdk = {
   /** each call's payload, in the order of `calls` */
   payloads: [] as unknown[],
   /** the handler the most recently rendered component passed to usePush */
-  push: (_push: CharacterPush | CombatPush) => {},
+  push: (_push: GameMasterContract["push"]) => {},
   /** settles the pending char.listMine request */
   resolveList: (_list: CharacterView[]) => {},
   /** fails the pending char.listMine request */
@@ -45,7 +45,7 @@ export function installSdkMock() {
       }
       return sdk.answers[name]?.(payload) ?? Promise.resolve();
     },
-    usePush: (handler: (push: CharacterPush | CombatPush) => void) => {
+    usePush: (handler: (push: GameMasterContract["push"]) => void) => {
       sdk.push = handler;
     },
     useStoreSelector: <T,>(

@@ -19,7 +19,7 @@ export type GameMasterContract = {
     "db-combat": { args: CombatArgs; response: string };
     "help-gamemaster": { args: void; response: string };
   };
-  push: CharacterPush | CombatPush;
+  push: CharacterPush | CombatPush | SecretRollPush;
 };
 
 /** `/db-combat` with `sub`, `who` and `with`; `extra` only catches a fourth token, which is refused. */
@@ -39,16 +39,19 @@ export type InitiativeProps = {
 /** Sent to the one user whose turn it is. */
 export type CombatPush = { type: "yourTurn"; channelId: number; name: string };
 
+/** A roll with `secret`, sent to every game master; `text` is plain text, the roller's answer holds it too. */
+export type SecretRollPush = { type: "secretRoll"; userId: number; name: string; text: string };
+
 export const CHECK_MODES = ["boon", "bane"] as const;
 export type CheckMode = (typeof CHECK_MODES)[number];
 
 export type RollPayload = { kind: "dice"; notation: string } | { kind: "check"; value: number; mode?: CheckMode; label?: string };
 
-/** The notation's space-separated parts; `extra` only catches a fifth one. */
-export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string };
+/** The notation's space-separated parts; `extra` only catches a fifth one; `secret` keeps the roll out of the channel. */
+export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string; secret?: boolean };
 
-/** `/db-check` as typed into its form; the server reads both as text so every mistake gets its own sentence. */
-export type CheckArgs = { value?: string; mode?: string };
+/** `/db-check` as typed into its form; the server reads value and mode as text so every mistake gets its own sentence. */
+export type CheckArgs = { value?: string; mode?: string; secret?: boolean };
 
 /** Name of the message component that draws a roll's dice. */
 export const DICE_ROLL_COMPONENT = "dice-roll";
