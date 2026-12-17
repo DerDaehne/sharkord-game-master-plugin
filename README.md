@@ -19,6 +19,8 @@ What works:
 - `/db-roll` for dice, shown as a card in the channel
 - `/db-check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
+- secret rolls: `secret` = Yes on `/db-roll` or `/db-check` shows the result only
+  to you and the game master, who finds it under "Secret rolls" in the top bar
 - `/db-combat` for the game master: an initiative order as a card in the channel,
   and a "your turn" notification
 - a "GM" page with the live party
@@ -27,8 +29,6 @@ What works:
   conditions change with one click, a skill check rolls with one click into the
   open channel, the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
-
-What is still missing: secret rolls.
 
 ## Requirements
 
@@ -172,6 +172,9 @@ up as described under Requirements, and the plugin switched on.
    (two with a boon or bane, the one that does not count dimmed), the value and
    the outcome as a word: Success, Failure, Dragon (a kept 1, always a success) or
    Demon (a kept 20, always a failure).
+   For a secret roll or check, choose Yes in the last field, `secret`, of either
+   form. Nothing appears in the channel; the result shows in a pop-up only you
+   see, and goes to the game master (see "As the game master").
 9. Join a voice channel. Your voice card shows hit points and willpower of your
    active character (and conditions, once it has some); the voice list shows hit
    points only. Both follow your sheet when you save it.
@@ -221,6 +224,16 @@ up as described under Requirements, and the plugin switched on.
    name to open and edit the whole sheet. "Only my voice channel" narrows the list
    to the active characters of the people in your voice channel; after someone
    joins or leaves, press "Refresh". Players who open the page see "No access".
+5. When someone rolls with `secret` = Yes (you too), a "Secret rolls" button
+   appears in the top bar, with the number of rolls you have not looked at yet.
+   It opens the latest 20 secret rolls of this session, newest first: time, who
+   rolled, the roll and its result. With plugin notifications switched on (see
+   Requirements) you also get a notification. The limits:
+   - Only game masters who are online at that moment get the roll; there is no
+     history, and reloading the page empties the list.
+   - The button needs "Use plugins", like the rest of the plugin.
+   - The server's activity log records that a command ran with `secret`, but not
+     its result; whoever may read the log sees that someone rolled in secret.
 
 ## Development
 
