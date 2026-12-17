@@ -50,6 +50,8 @@ export function installSdkMock() {
       sdk.hotkeys[id] = { label, handler };
     },
     useHotkeyBinding: () => ({ value: undefined, display: undefined, labels: HOTKEY_LABELS, error: undefined, onChange: () => undefined, onClear: () => {} }),
+    // the turn notifier's import, so the plugin's entry module loads in tests
+    useNotify: () => () => {},
   }));
 }
 
@@ -75,12 +77,28 @@ const closesDialog =
     return createElement("button", { ...props, ...extra, onClick: click });
   };
 
+/** What the most recently rendered dialog and sheet were given, for props that change only Radix's behaviour. */
+export const ui = {
+  /** `modal` of the last rendered Sheet */
+  sheetModal: undefined as unknown,
+  /** `onInteractOutside` of the last rendered SheetContent */
+  sheetInteractOutside: undefined as ((event: Event) => void) | undefined,
+  /** the event the last closed dialog or sheet content passed to onCloseAutoFocus */
+  closeAutoFocus: undefined as Event | undefined,
+};
+
 // Radix calls onCloseAutoFocus once the content is gone. Its fallback, the element
 // focused before the dialog opened, is left out: a page must not rely on it.
 function useCloseAutoFocus(onCloseAutoFocus: unknown) {
   const onClose = useRef<((event: Event) => void) | undefined>(undefined);
   onClose.current = onCloseAutoFocus as ((event: Event) => void) | undefined;
-  useEffect(() => () => onClose.current?.(new Event("close-auto-focus", { cancelable: true })), []);
+  useEffect(
+    () => () => {
+      ui.closeAutoFocus = new Event("close-auto-focus", { cancelable: true });
+      onClose.current?.(ui.closeAutoFocus);
+    },
+    [],
+  );
 }
 
 function DialogContent({ onCloseAutoFocus, children }: Props) {
@@ -88,8 +106,9 @@ function DialogContent({ onCloseAutoFocus, children }: Props) {
   return createElement(Fragment, null, children);
 }
 
-// Radix's own props stay off the div; a click outside is not simulated.
-function SheetContent({ onCloseAutoFocus, onInteractOutside: _outside, side: _side, close: _close, ...props }: Props) {
+// Radix's own props stay off the div; a click outside is not simulated, its handler is kept in `ui`.
+function SheetContent({ onCloseAutoFocus, onInteractOutside, side: _side, close: _close, ...props }: Props) {
+  ui.sheetInteractOutside = onInteractOutside as ((event: Event) => void) | undefined;
   useCloseAutoFocus(onCloseAutoFocus);
   return createElement("div", { ...props, "data-sheet": true });
 }
@@ -128,7 +147,10 @@ export function installUiMock() {
     AlertDialogAction: closesDialog({ "data-confirm": true }),
   }));
   mock.module("@sharkord/ui/src/components/sheet", () => ({
-    Sheet: ({ open, children }: Props) => (open ? createElement(Fragment, null, children) : null),
+    Sheet: ({ open, modal, children }: Props) => {
+      ui.sheetModal = modal;
+      return open ? createElement(Fragment, null, children) : null;
+    },
     SheetContent,
     SheetHeader: plain("div"),
     SheetTitle: plain("h2"),

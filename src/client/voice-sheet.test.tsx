@@ -1,4 +1,5 @@
 import "./test-dom";
+import { PluginSlot } from "@sharkord/plugin-sdk";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,15 +8,19 @@ import type { Root } from "react-dom/client";
 import type { CharacterPatch, CharacterView } from "../contract";
 import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
-import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
+import { installSdkMock, installUiMock, sdk, ui } from "./sdk-mock";
 
 // The slot runs on the real store with a stand-in SDK and plain-element ui components.
 installSdkMock();
 installUiMock();
 
 const { createRoot } = await import("react-dom/client");
-const { VoiceSheet, HOTKEY_ID } = await import("./voice-sheet");
+const { VoiceSheet } = await import("./voice-sheet");
 const { DragonbanePage } = await import("./dragonbane-page");
+const { components } = await import("./index");
+
+// Written out, not taken from the component: a user's bound key is stored under this id.
+const HOTKEY_ID = "toggle-character-sheet";
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false });
@@ -30,6 +35,9 @@ beforeEach(() => {
   sdk.answers = {};
   sdk.hotkeys = {};
   sdk.hotkeysEnabled = false;
+  ui.sheetModal = undefined;
+  ui.sheetInteractOutside = undefined;
+  ui.closeAutoFocus = undefined;
   container = document.createElement("div");
   document.body.append(container);
 });
@@ -50,6 +58,12 @@ async function mount(characters: CharacterView[], { open = true } = {}) {
   render(<VoiceSheet />);
   await act(async () => sdk.resolveList(characters));
   if (open) await click(toggleButton());
+}
+
+/** opens the sheet while char.listMine is still pending */
+async function openWhileLoading() {
+  render(<VoiceSheet />);
+  await click(toggleButton());
 }
 
 const toggleButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Character sheet"]') ?? undefined;
@@ -265,6 +279,7 @@ test("the Dragonbane page and the voice button load the list once together, and 
 
 test("the slot registers the toggle hotkey under its label, and the key opens and closes the sheet", async () => {
   await mount([asta], { open: false });
+  expect(Object.keys(sdk.hotkeys)).toEqual(["toggle-character-sheet"]);
   expect(sdk.hotkeys[HOTKEY_ID]?.label).toBe("Toggle character sheet");
   await hotkey();
   expect([isOpen(), toggleButton()!.getAttribute("aria-expanded")]).toEqual([true, "true"]);
@@ -298,4 +313,35 @@ test("closing by hotkey while typing outside the sheet leaves the focus there", 
   await press(chat);
   await hotkey();
   expect([isOpen(), hasFocus(chat)]).toEqual([false, true]);
+});
+
+test("closing takes the focus handling from Radix, which has no trigger to hand it back to", async () => {
+  await mount([asta]);
+  await hotkey();
+  expect([isOpen(), ui.closeAutoFocus?.defaultPrevented]).toEqual([false, true]);
+});
+
+test("the sheet is not modal, and an interaction outside it does not close it", async () => {
+  await mount([asta]);
+  const outside = new Event("pointer-down-outside", { cancelable: true });
+  ui.sheetInteractOutside?.(outside);
+  expect([ui.sheetModal, outside.defaultPrevented]).toEqual([false, true]);
+});
+
+test("while the list loads the sheet says so and offers no choice yet", async () => {
+  await openWhileLoading();
+  expect([sheetText().includes("Loading your characters…"), sheetText().includes("You have no character yet")]).toEqual([true, false]);
+});
+
+test("a failed load shows the server's message instead of a choice", async () => {
+  await openWhileLoading();
+  await act(async () => sdk.rejectList(new Error("The plugin is not running.")));
+  expect([sheetText().includes("Could not load your characters: The plugin is not running."), sheetText().includes("You have no character yet")]).toEqual([
+    true,
+    false,
+  ]);
+});
+
+test("the plugin registers the voice sheet beside camera and screen share", () => {
+  expect(components[PluginSlot.VOICE_CONTROLS]).toEqual([VoiceSheet]);
 });
