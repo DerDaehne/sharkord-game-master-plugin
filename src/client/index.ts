@@ -1,7 +1,7 @@
 import { PluginSlot } from "@sharkord/plugin-sdk";
 import type { TPluginComponentsMapBySlotId, TPluginMessageComponentsMap, TPluginPages } from "@sharkord/plugin-sdk/client";
-import { DICE_ROLL_COMPONENT, INITIATIVE_COMPONENT } from "../contract";
-import { DiceRoll } from "./dice-roll";
+import { CHECK_ROLL_COMPONENT, DICE_ROLL_COMPONENT, INITIATIVE_COMPONENT } from "../contract";
+import { CheckRoll, DiceRoll } from "./dice-roll";
 import { DragonbanePage } from "./dragonbane-page";
 import { GmPage } from "./gm-page";
 import { InitiativeTracker } from "./initiative-tracker";
@@ -16,6 +16,7 @@ export const pages: TPluginPages = [
 
 export const messageComponents: TPluginMessageComponentsMap = {
   [DICE_ROLL_COMPONENT]: DiceRoll,
+  [CHECK_ROLL_COMPONENT]: CheckRoll,
   [INITIATIVE_COMPONENT]: InitiativeTracker,
 };
 

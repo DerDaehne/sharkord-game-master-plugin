@@ -2,10 +2,11 @@ import "./test-dom";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
+import type { CheckResult } from "../dice/check";
 import { roll } from "../dice/dice";
 
 const { createRoot } = await import("react-dom/client");
-const { DiceRoll } = await import("./dice-roll");
+const { CheckRoll, DiceRoll } = await import("./dice-roll");
 
 let root: Root;
 let container: HTMLElement;
@@ -44,4 +45,47 @@ test("a subtracted term shows as subtracted on the dice card", () => {
   const card = render("3d6-2+1d4");
 
   expect(card.textContent).toBe("343−2+4=12");
+});
+
+function renderCheck(result: CheckResult) {
+  act(() => root.render(<CheckRoll props={result} messageId={1} channelId={1} />));
+  const card = container.firstElementChild as HTMLElement;
+  const dice = Array.from(card.querySelectorAll<HTMLElement>("span[title]"), (die) => ({
+    face: die.textContent,
+    title: die.title,
+    opacity: die.style.opacity,
+  }));
+  const outcome = card.querySelector("strong") as HTMLElement;
+  return { card, dice, word: outcome.textContent, border: outcome.style.borderColor };
+}
+
+test("the check card with a boon shows both dice, dims the one not kept and names a dragon by word and colour", () => {
+  const { card, dice, word, border } = renderCheck({ value: 12, mode: "boon", rolls: [15, 1], keptIndex: 1, outcome: "dragon" });
+
+  expect(card.getAttribute("aria-hidden")).toBe("true");
+  expect(dice).toEqual([
+    { face: "15", title: "not kept", opacity: "0.5" },
+    { face: "1", title: "kept", opacity: "" },
+  ]);
+  expect(card.textContent).toBe("151≤ 12Dragon");
+  expect({ word, border }).toEqual({ word: "Dragon", border: "var(--primary)" });
+});
+
+test("the check card with a bane marks the higher die as kept and names a demon by word and colour", () => {
+  const { dice, word, border } = renderCheck({ value: 20, mode: "bane", rolls: [3, 20], keptIndex: 1, outcome: "demon" });
+
+  expect(dice.map(({ title }) => title)).toEqual(["not kept", "kept"]);
+  expect({ word, border }).toEqual({ word: "Demon", border: "var(--destructive)" });
+});
+
+test("the check card without a mode shows one d20, and success and failure only as a word", () => {
+  const success = renderCheck({ value: 12, rolls: [7], keptIndex: 0, outcome: "success" });
+
+  expect(success.dice).toEqual([{ face: "7", title: "d20", opacity: "" }]);
+  expect(success.card.textContent).toBe("7≤ 12Success");
+  expect(success.border).toBe("transparent");
+
+  const failure = renderCheck({ value: 12, rolls: [13], keptIndex: 0, outcome: "failure" });
+
+  expect({ word: failure.word, border: failure.border }).toEqual({ word: "Failure", border: "transparent" });
 });

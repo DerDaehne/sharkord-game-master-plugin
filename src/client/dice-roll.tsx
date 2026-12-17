@@ -1,6 +1,19 @@
 import type { TPluginMessageComponentProps } from "@sharkord/plugin-sdk/client";
+import type { CSSProperties } from "react";
+import type { CheckOutcome, CheckResult } from "../dice/check";
 import type { RolledTerm, RollResult } from "../dice/dice";
 import { chatCardStyle } from "./chat-card";
+
+const cardStyle: CSSProperties = {
+  ...chatCardStyle,
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: 6,
+  width: "fit-content",
+  maxWidth: "100%",
+  padding: "6px 12px",
+};
 
 const dieStyle = {
   display: "inline-flex",
@@ -20,10 +33,7 @@ const dieStyle = {
 export function DiceRoll({ props }: TPluginMessageComponentProps) {
   const result = props as RollResult;
   return (
-    <div
-      aria-hidden
-      style={{ ...chatCardStyle, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, width: "fit-content", maxWidth: "100%", padding: "6px 12px" }}
-    >
+    <div aria-hidden style={cardStyle}>
       {result.terms.map((term, index) => (
         <Term key={index} term={term} first={index === 0} />
       ))}
@@ -49,5 +59,44 @@ function Term({ term, first }: { term: RolledTerm; first: boolean }) {
         ))
       )}
     </>
+  );
+}
+
+const OUTCOME_WORD: Record<CheckOutcome, string> = { success: "Success", failure: "Failure", dragon: "Dragon", demon: "Demon" };
+/** Dragon and demon also stand out by colour; the word says the same for everyone. */
+const OUTCOME_BORDER: Record<CheckOutcome, string> = {
+  success: "transparent",
+  failure: "transparent",
+  dragon: "var(--primary)",
+  demon: "var(--destructive)",
+};
+
+// The message text names the roller, the value, the dice and the outcome, so screen readers skip the drawing.
+export function CheckRoll({ props }: TPluginMessageComponentProps) {
+  const result = props as CheckResult;
+  const twoDice = result.rolls.length > 1;
+  return (
+    <div aria-hidden style={cardStyle}>
+      {result.rolls.map((face, index) => {
+        const kept = index === result.keptIndex;
+        return (
+          <span key={index} title={twoDice ? (kept ? "kept" : "not kept") : "d20"} style={kept ? dieStyle : { ...dieStyle, opacity: 0.5 }}>
+            {face}
+          </span>
+        );
+      })}
+      <span>≤ {result.value}</span>
+      <strong
+        style={{
+          padding: "1px 8px",
+          borderRadius: "calc(var(--radius) - 2px)",
+          borderWidth: 2,
+          borderStyle: "solid",
+          borderColor: OUTCOME_BORDER[result.outcome],
+        }}
+      >
+        {OUTCOME_WORD[result.outcome]}
+      </strong>
+    </div>
   );
 }
