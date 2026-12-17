@@ -47,8 +47,9 @@ checks with boons and banes, and secret rolls.
   only the server owner is game master. Players see and edit only their own
   characters; a game master sees and edits all of them. The server checks this on
   every action, so hiding a page from a player is only cosmetic.
-- **A voice channel** for `/combat start`: the game master and the players join
-  the same one. The game master does not take part in the initiative order.
+- **A voice channel** for starting a combat (`/combat`, `sub` = `start`): the
+  game master and the players join the same one. The game master does not take
+  part in the initiative order.
 - **The "your turn" notification** is optional; without it the turn still shows
   on the initiative card. A player gets it when all of these hold:
   - "Plugin Notifications" is switched on in their client under User Settings
