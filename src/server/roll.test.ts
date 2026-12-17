@@ -48,14 +48,14 @@ const inChannel: TInvokerContext = { userId: 7, source: "chat", locale: "en", ch
 test("the roll command is ephemeral so errors and help stay with the caller", () => {
   const { commands } = freshSetup();
 
-  expect(commands.get("roll")?.ephemeral).toBe(true);
+  expect(commands.get("db-roll")?.ephemeral).toBe(true);
 });
 
-test("/roll 2d6+1 posts one line with roller, notation and total, and the single dice only in the component", async () => {
+test("/db-roll 2d6+1 posts one line with roller, notation and total, and the single dice only in the component", async () => {
   const { commands, sent } = freshSetup();
   expect(sent).toHaveLength(0);
 
-  await commands.get("roll")!.executes(inChannel, { term: "2d6+1" });
+  await commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" });
 
   expect(sent).toHaveLength(1);
   const [message] = sent;
@@ -77,10 +77,10 @@ test("/roll 2d6+1 posts one line with roller, notation and total, and the single
   ]);
 });
 
-test("/roll answers the caller with the notation and total", async () => {
+test("/db-roll answers the caller with the notation and total", async () => {
   const { commands } = freshSetup();
 
-  const answer = await commands.get("roll")!.executes(inChannel, { term: "2d6", part2: "+1" });
+  const answer = await commands.get("db-roll")!.executes(inChannel, { term: "2d6", part2: "+1" });
 
   expect(answer).toBe("Rolled 2d6+1 = 8");
 });
@@ -88,7 +88,7 @@ test("/roll answers the caller with the notation and total", async () => {
 test("the roll arguments after the first say they are optional or to be left empty", () => {
   const { commands } = freshSetup();
 
-  const args = (commands.get("roll") as unknown as { args: { name: string; description: string }[] }).args;
+  const args = (commands.get("db-roll") as unknown as { args: { name: string; description: string }[] }).args;
 
   expect(args.map((arg) => arg.name)).toEqual(["term", "part2", "part3", "part4", "extra"]);
   expect(args[0]!.description).toStartWith("Dice");
@@ -99,7 +99,7 @@ test("the roll arguments after the first say they are optional or to be left emp
 test("the roll message is sent without link previews", async () => {
   const { commands, sent } = freshSetup();
 
-  await commands.get("roll")!.executes(inChannel, { term: "2d6+1" });
+  await commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" });
 
   expect(sent[0]!.options.previews).toBe(false);
 });
@@ -112,45 +112,45 @@ test("the fair die rolls every face from 1 to its sides and nothing else", () =>
   }
 });
 
-test("/roll in a thread answers in that thread", async () => {
+test("/db-roll in a thread answers in that thread", async () => {
   const { commands, sent } = freshSetup();
 
-  await commands.get("roll")!.executes({ ...inChannel, parentMessageId: 42 }, { term: "d20" });
+  await commands.get("db-roll")!.executes({ ...inChannel, parentMessageId: 42 }, { term: "d20" });
 
   expect(sent[0]!.channelId).toBe(5);
   expect(sent[0]!.options.parentMessageId).toBe(42);
 });
 
-test("/roll joins its parts, so 2d6 + 1 rolls 2d6+1", async () => {
+test("/db-roll joins its parts, so 2d6 + 1 rolls 2d6+1", async () => {
   const { commands, sent } = freshSetup();
 
-  await commands.get("roll")!.executes(inChannel, { term: "2d6", part2: "+", part3: "1" });
+  await commands.get("db-roll")!.executes(inChannel, { term: "2d6", part2: "+", part3: "1" });
 
   expect(sent[0]!.content).toContain("rolled 2d6+1 = <strong>8</strong>");
 });
 
-test("/roll with a subtracted modifier totals it as subtracted", async () => {
+test("/db-roll with a subtracted modifier totals it as subtracted", async () => {
   const { commands, sent } = freshSetup();
 
-  await commands.get("roll")!.executes(inChannel, { term: "3d6-2+1d4" });
+  await commands.get("db-roll")!.executes(inChannel, { term: "3d6-2+1d4" });
 
   expect(sent[0]!.content).toContain("rolled 3d6-2+1d4 = <strong>12</strong>");
 });
 
-test("/roll with invalid notation answers only the caller and posts nothing", async () => {
+test("/db-roll with invalid notation answers only the caller and posts nothing", async () => {
   const { commands, sent } = freshSetup();
 
-  const result = commands.get("roll")!.executes(inChannel, { term: "0d6" });
+  const result = commands.get("db-roll")!.executes(inChannel, { term: "0d6" });
 
   await expect(result).rejects.toThrow(`Cannot roll 0d6: a term needs at least 1 die. ${ROLL_HELP}`);
   await expect(result).rejects.toBeInstanceOf(DiceNotationError);
   expect(sent).toHaveLength(0);
 });
 
-test("/roll with more than four parts answers only the caller and posts nothing", async () => {
+test("/db-roll with more than four parts answers only the caller and posts nothing", async () => {
   const { commands, sent } = freshSetup();
 
-  const result = commands.get("roll")!.executes(inChannel, { term: "1", part2: "+", part3: "1", part4: "+", extra: "1" });
+  const result = commands.get("db-roll")!.executes(inChannel, { term: "1", part2: "+", part3: "1", part4: "+", extra: "1" });
 
   await expect(result).rejects.toThrow(`Cannot roll: a roll has at most four parts. ${ROLL_HELP}`);
   expect(sent).toHaveLength(0);
@@ -161,7 +161,7 @@ test("the roll action posts the same message as the command into the caller's ch
   const fromAction = freshSetup();
   const apiCaller: TInvokerContext = { ...inChannel, source: "api" };
 
-  await fromCommand.commands.get("roll")!.executes(inChannel, { term: "2d6+1" });
+  await fromCommand.commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" });
   await fromAction.actions.get("roll")!.executes(apiCaller, { kind: "dice", notation: "2d6+1" });
 
   expect(fromAction.sent).toHaveLength(1);
@@ -201,7 +201,7 @@ test("the roll action rejects a payload that is not a dice roll", async () => {
 test("a display name with markup is escaped in the message", async () => {
   const { commands, sent } = freshSetup("<img src=x onerror=alert(1)>");
 
-  await commands.get("roll")!.executes(inChannel, { term: "d20" });
+  await commands.get("db-roll")!.executes(inChannel, { term: "d20" });
 
   expect(sent[0]!.content).toStartWith("<p><strong>&lt;img src=x onerror=alert(1)&gt;</strong> rolled");
 });

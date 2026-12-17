@@ -20,7 +20,7 @@ const ROLL_ARGS: TCommandArg[] = [
 
 export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
   ctx.commands.register({
-    name: "roll",
+    name: "db-roll",
     // The composer offers every command whose description contains the typed line, and
     // choosing it drops what was typed; so no description shows a command with arguments.
     description: "Roll dice for everyone in the channel",

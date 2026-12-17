@@ -35,7 +35,7 @@ async function setup(extraPlayers: number[] = []) {
     registerCombat(fake.ctx, createWriteQueue(), gmRoleId, firstOption);
   };
   await load();
-  const run = (invoker: TInvokerContext, args: CombatArgs) => fake.commands.get("combat")!.executes(invoker, args);
+  const run = (invoker: TInvokerContext, args: CombatArgs) => fake.commands.get("db-combat")!.executes(invoker, args);
   const stored = () => JSON.parse(fake.stored.get(`combat:${CHANNEL}`) ?? "null") as (Combat & { messageId: number }) | null;
   return { fake, run, stored, reload: load };
 }
@@ -45,7 +45,7 @@ const turnHolder = (combat: Combat) => combat.participants[combat.current]!;
 test("the combat command is ephemeral so errors and help stay with the game master", async () => {
   const { fake } = await setup();
 
-  expect(fake.commands.get("combat")?.ephemeral).toBe(true);
+  expect(fake.commands.get("db-combat")?.ephemeral).toBe(true);
 });
 
 test("a player cannot run any subcommand and nothing changes", async () => {
@@ -356,7 +356,7 @@ test("start with names is refused with the voice channel and add hint, and chang
     expect(error.message).toMatch(/^COMBAT_START_TAKES_NO_NAMES/);
     expect(error.message).toMatch(/voice channel/);
     expect(error.message).toMatch(/game master does not count/);
-    expect(error.message).toContain("/combat, sub = add, who = <name>.");
+    expect(error.message).toContain("/db-combat, sub = add, who = <name>.");
   }
 
   expect(fake.messages.size).toBe(0);
@@ -371,7 +371,7 @@ test("start with nobody but the game master in voice says the game master does n
 
   expect(error.message).toMatch(/^COMBAT_NO_PARTICIPANTS/);
   expect(error.message).toMatch(/game master does not count/);
-  expect(error.message).toContain("/combat, sub = add, who = <name> (add works only after start)");
+  expect(error.message).toContain("/db-combat, sub = add, who = <name> (add works only after start)");
   expect(fake.messages.size).toBe(0);
   expect(stored()).toBeNull();
 });
@@ -379,7 +379,7 @@ test("start with nobody but the game master in voice says the game master does n
 test("the combat arguments are named for what goes in them and tell that start takes no names", async () => {
   const { fake } = await setup();
 
-  const args = (fake.commands.get("combat") as unknown as { args: { name: string; description: string }[] }).args;
+  const args = (fake.commands.get("db-combat") as unknown as { args: { name: string; description: string }[] }).args;
 
   expect(args.map((arg) => arg.name)).toEqual(["sub", "who", "with", "extra"]);
   expect(args.find((arg) => arg.name === "sub")!.description).toMatch(/start takes no names/);
@@ -498,12 +498,12 @@ test("every command error reads CODE: Sentence. with the agreed wording", async 
     COMBAT_NO_CHANNEL: "COMBAT_NO_CHANNEL: No channel is open. Open a text channel and try again.",
     COMBAT_BAD_SUBCOMMAND: `COMBAT_BAD_SUBCOMMAND: Unknown subcommand. ${help}`,
     COMBAT_START_TAKES_NO_NAMES:
-      "COMBAT_START_TAKES_NO_NAMES: Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat, sub = add, who = <name>.",
+      "COMBAT_START_TAKES_NO_NAMES: Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /db-combat, sub = add, who = <name>.",
     COMBAT_TOO_MANY_WORDS: `COMBAT_TOO_MANY_WORDS: Too many words for add. ${help} Write a name with spaces using underscores.`,
     COMBAT_IN_THREAD: "COMBAT_IN_THREAD: A thread message cannot be pinned. Start the combat in the channel, not in a thread.",
-    COMBAT_NOT_RUNNING: "COMBAT_NOT_RUNNING: No combat is running in this channel. Start one: /combat, sub = start.",
+    COMBAT_NOT_RUNNING: "COMBAT_NOT_RUNNING: No combat is running in this channel. Start one: /db-combat, sub = start.",
     COMBAT_NOT_IN_VOICE: "COMBAT_NOT_IN_VOICE: Join the voice channel of your players first. The combat starts with the people in it.",
-    COMBAT_RUNNING: "COMBAT_RUNNING: A combat is already running in this channel. End it first: /combat, sub = end.",
+    COMBAT_RUNNING: "COMBAT_RUNNING: A combat is already running in this channel. End it first: /db-combat, sub = end.",
     COMBAT_BAD_NAME: `COMBAT_BAD_NAME: A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. who = Goblin_Chief.`,
   });
   for (const message of Object.values(seen)) expect(/^[A-Z_]+: [A-Z].*\.$/.test(message)).toBe(true);

@@ -43,7 +43,7 @@ const fail = (code: string, message: string): never => {
 export function registerCombat(ctx: Context, queue: WriteQueue, gmRoleId: () => number, randomBelow: RandomBelow = randomInt) {
   const combat = new CombatCommand(ctx, queue, gmRoleId, randomBelow);
   ctx.commands.register({
-    name: "combat",
+    name: "db-combat",
     // No example in the description: see the roll command.
     description: "Game master: run the initiative order",
     args: COMBAT_ARGS,
@@ -81,7 +81,7 @@ class CombatCommand {
     if (sub === "start" && (given > 0 || extra !== undefined)) {
       fail(
         "COMBAT_START_TAKES_NO_NAMES",
-        "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /combat, sub = add, who = <name>.",
+        "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /db-combat, sub = add, who = <name>.",
       );
     }
     if (extra !== undefined || given > ARGUMENT_COUNT[sub as Subcommand]) {
@@ -94,7 +94,7 @@ class CombatCommand {
     if (invoker.parentMessageId !== undefined) {
       fail("COMBAT_IN_THREAD", "A thread message cannot be pinned. Start the combat in the channel, not in a thread.");
     }
-    if (await this.load(channelId)) fail("COMBAT_RUNNING", "A combat is already running in this channel. End it first: /combat, sub = end.");
+    if (await this.load(channelId)) fail("COMBAT_RUNNING", "A combat is already running in this channel. End it first: /db-combat, sub = end.");
     const combat = startCombat(await this.voiceEntries(invoker), this.randomBelow);
     const messageId = await this.postTracker(channelId, combat);
     await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
@@ -148,7 +148,7 @@ class CombatCommand {
   }
 
   private async loadRunning(channelId: number): Promise<StoredCombat> {
-    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", "No combat is running in this channel. Start one: /combat, sub = start.");
+    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", "No combat is running in this channel. Start one: /db-combat, sub = start.");
   }
 
   /** Shows `combat` in the tracker message, then stores it. */
