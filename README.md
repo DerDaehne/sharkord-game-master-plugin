@@ -24,10 +24,11 @@ What works:
 - a "GM" page with the live party
 - hit points, willpower and conditions on the voice cards
 - a character sheet beside the voice controls: hit points, willpower and
-  conditions change with one click, the whole sheet is there to read
+  conditions change with one click, a skill check rolls with one click into the
+  open channel, the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
 
-What is still missing: checks from the voice sheet, and secret rolls.
+What is still missing: secret rolls.
 
 ## Requirements
 
@@ -179,7 +180,14 @@ up as described under Requirements, and the plugin switched on.
    the voice channel). A panel opens on the right with your active character: under
    "Quick changes", "−1" and "+1" change hit points and willpower and the
    checkboxes set conditions, each saved at once and shown on your voice card and
-   the "GM" page. Below it is the whole sheet, read-only; edit it on the
+   the "GM" page. Under "Roll a skill", "Roll" beside a skill rolls a check
+   against its value; choose "Boon" or "Bane" under "Next roll" first if one
+   applies (the choice goes back to "No boon or bane" after each roll). The card
+   appears for everyone in the channel you have open, which the line "Rolls go
+   to" names: the text channel you last opened, or the voice channel's chat if
+   you opened that one, not necessarily the voice channel you are in. Rolls need
+   an open text channel; in direct messages, the thread list or a plugin page the
+   buttons are locked. Below it is the whole sheet, read-only; edit it on the
    "Dragonbane" page. With several characters, "Active character" switches
    between them. The button, Esc or the close button closes the panel; a click
    elsewhere leaves it open, so you can still talk and type. With hotkeys turned on
