@@ -17,6 +17,8 @@ What works:
 
 - a "Dragonbane" page with your characters and their sheets, and a Help area
 - `/db-roll` for dice, shown as a card in the channel
+- `/db-check` for a Dragonbane skill or attribute check with an optional boon or
+  bane, shown as a card in the channel
 - `/db-combat` for the game master: an initiative order as a card in the channel,
   and a "your turn" notification
 - a "GM" page with the live party
@@ -25,8 +27,7 @@ What works:
   conditions change with one click, the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
 
-What is still missing: Dragonbane skill checks with boons and banes (also from
-the voice sheet), and secret rolls.
+What is still missing: checks from the voice sheet, and secret rolls.
 
 ## Requirements
 
@@ -37,9 +38,9 @@ the voice sheet), and secret rolls.
   permission to install the plugin (the server owner has it).
 - **Players need the "Use plugins" permission.** The server owner always has it,
   but the default "Member" role does not. Without it a player sees neither the
-  "Dragonbane" nor the "GM" page in the sidebar, `/db-roll` is not offered, typing
-  it posts the text as an ordinary message, dice and initiative cards show only as
-  plain text, and there are no voice badges. On a new server, open Server
+  "Dragonbane" nor the "GM" page in the sidebar, `/db-roll` and `/db-check` are not
+  offered, typing one posts the text as an ordinary message, dice, check and
+  initiative cards show only as plain text, and there are no voice badges. On a new server, open Server
   Settings, Roles, pick "Member" (or the role your players have), switch on "Use
   plugins" and press "Save Changes". The pages appear for the players without a
   reload.
@@ -163,10 +164,17 @@ up as described under Requirements, and the plugin switched on.
    press the send button. A card with the dice and the total appears in the
    channel for everyone. A longer roll can be split over the optional
    `part2` to `part4` fields.
-8. Join a voice channel. Your voice card shows hit points and willpower of your
+8. For a check, type `/db-check` and press Enter. In the form, type the skill or
+   attribute value (0 to 20) in the `value` field, for example `12`, and `boon` or
+   `bane` in the `mode` field if you have one (leave it empty otherwise, also when
+   you have both), then send. A card appears in the channel for everyone: the d20
+   (two with a boon or bane, the one that does not count dimmed), the value and
+   the outcome as a word: Success, Failure, Dragon (a kept 1, always a success) or
+   Demon (a kept 20, always a failure).
+9. Join a voice channel. Your voice card shows hit points and willpower of your
    active character (and conditions, once it has some); the voice list shows hit
    points only. Both follow your sheet when you save it.
-9. In the voice channel, press the "Character sheet" button at the bottom of the
+10. In the voice channel, press the "Character sheet" button at the bottom of the
    left sidebar, beside camera and screen share (not in the bar in the middle of
    the voice channel). A panel opens on the right with your active character: under
    "Quick changes", "−1" and "+1" change hit points and willpower and the
