@@ -1,4 +1,4 @@
-import type { PluginContext, TCommandArg, TInvokerContext } from "@sharkord/plugin-sdk";
+import { ChannelPermission, Permission, type PluginContext, type TCommandArg, type TInvokerContext } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import {
   CHECK_MODES,
@@ -69,6 +69,7 @@ export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
     description: "Rolls dice notation or a check into the caller's open channel.",
     executes: async (invoker, payload) => {
       const request = readPayload(payload);
+      await assertCanWrite(ctx, invoker);
       if (request.kind === "dice") await postRoll(ctx, invoker, request.notation, rollDie);
       else await postCheck(ctx, invoker, request, rollDie);
     },
@@ -141,6 +142,16 @@ function openChannel(invoker: TInvokerContext): number {
     throw new Error("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
   }
   return invoker.channelId;
+}
+
+// The host checks this before a command runs, but lets an action through with the right to view
+// the channel alone, and the plugin's messages.send asks no rights at all.
+async function assertCanWrite(ctx: Context, invoker: TInvokerContext) {
+  const channelId = openChannel(invoker);
+  const canWrite =
+    (await ctx.permissions.userCan(invoker.userId, Permission.SEND_MESSAGES)) &&
+    (await ctx.permissions.userCanInChannel(invoker.userId, channelId, ChannelPermission.SEND_MESSAGES));
+  if (!canWrite) throw new Error("ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.");
 }
 
 async function rollerName(ctx: Context, invoker: TInvokerContext): Promise<string> {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { PluginContext, TInvokerContext, TPluginMessageComponent } from "@sharkord/plugin-sdk";
+import { ChannelPermission, Permission, type PluginContext, type TInvokerContext, type TPluginMessageComponent } from "@sharkord/plugin-sdk";
 // The host's limit lives in Sharkord's shared package, which the setup does not link.
 import { PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES } from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
 import { CHECK_ROLL_COMPONENT, DICE_ROLL_COMPONENT, type GameMasterContract } from "../contract";
@@ -33,7 +33,14 @@ function freshSetup(userName = "Alice", rollDie: RollDie = alternatingDie()) {
   const commands = new Map<string, Registered>();
   const actions = new Map<string, Registered>();
   const sent: Sent[] = [];
+  /** what the fake host answers; the caller may write unless a test says otherwise */
+  const rights = { global: true, inChannel: true };
+  const rightsAsked: unknown[][] = [];
   const ctx = {
+    permissions: {
+      userCan: async (...args: unknown[]) => (rightsAsked.push(["userCan", ...args]), rights.global),
+      userCanInChannel: async (...args: unknown[]) => (rightsAsked.push(["userCanInChannel", ...args]), rights.inChannel),
+    },
     commands: { register: (command: Registered) => commands.set(command.name, command) },
     actions: { register: (action: Registered) => actions.set(action.name, action) },
     users: { get: async (userId: number) => (userId === 7 ? { id: 7, name: userName } : undefined) },
@@ -45,7 +52,7 @@ function freshSetup(userName = "Alice", rollDie: RollDie = alternatingDie()) {
     },
   } as unknown as PluginContext<GameMasterContract>;
   registerRoll(ctx, rollDie);
-  return { commands, actions, sent };
+  return { commands, actions, sent, rights, rightsAsked };
 }
 
 const BAD_PAYLOAD =
@@ -351,4 +358,54 @@ test("a display name and a label with markup are escaped in the check message", 
   expect(sent[0]!.content).toBe(
     "<p><strong>&lt;img src=x onerror=alert(1)&gt;</strong> rolled &lt;b&gt;Sneak&lt;/b&gt; against 12: 5. <strong>Success.</strong></p>",
   );
+});
+
+const NO_WRITE = "ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.";
+const dicePayload = { kind: "dice", notation: "2d6+1" };
+const checkPayload = { kind: "check", value: 12, label: "Sneaking" };
+
+test("the roll action asks the host whether the caller may send messages, on the server and in the open channel", async () => {
+  const { actions, rightsAsked } = freshSetup();
+
+  await actions.get("roll")!.executes(inChannel, checkPayload);
+
+  expect(rightsAsked).toEqual([
+    ["userCan", 7, Permission.SEND_MESSAGES],
+    ["userCanInChannel", 7, 5, ChannelPermission.SEND_MESSAGES],
+  ]);
+});
+
+test.each([
+  ["on the server", "global", "dice", dicePayload],
+  ["on the server", "global", "check", checkPayload],
+  ["in the channel", "inChannel", "dice", dicePayload],
+  ["in the channel", "inChannel", "check", checkPayload],
+] as const)("the roll action refuses a caller who may not write %s (%s, %s) and posts nothing", async (_where, right, _kind, payload) => {
+  const { actions, sent, rights } = freshSetup();
+  rights[right] = false;
+
+  await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow(NO_WRITE);
+  expect(sent).toHaveLength(0);
+});
+
+test("the roll action reads the payload, then the channel, then the right to write", async () => {
+  const { actions, sent, rights, rightsAsked } = freshSetup();
+  rights.global = false;
+  rights.inChannel = false;
+  const noChannel: TInvokerContext = { userId: 7, source: "api", locale: "en" };
+
+  await expect(actions.get("roll")!.executes(noChannel, { kind: "check" })).rejects.toThrow(BAD_PAYLOAD);
+  await expect(actions.get("roll")!.executes(noChannel, checkPayload)).rejects.toThrow("ROLL_NO_CHANNEL: ");
+  expect([rightsAsked, sent]).toEqual([[], []]);
+});
+
+test("the roll and check commands ask no rights: the host checks them before a command runs", async () => {
+  const { commands, sent, rights, rightsAsked } = freshSetup();
+  rights.global = false;
+  rights.inChannel = false;
+
+  await commands.get("db-roll")!.executes(inChannel, { term: "d20" });
+  await commands.get("db-check")!.executes(inChannel, { value: "12" });
+
+  expect([sent.length, rightsAsked]).toEqual([2, []]);
 });
