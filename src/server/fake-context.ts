@@ -10,7 +10,7 @@ const STORAGE_LIST_MAX_LIMIT = 1000;
 type Handler = (invoker: TInvokerContext, payload: unknown) => Promise<unknown>;
 type EventHandler = (payload: unknown) => void | Promise<void>;
 type Push = GameMasterContract["push"];
-type Command = { name: string; ephemeral?: boolean; executes: Handler };
+type Command = { name: string; description?: string; args?: { name: string; description?: string }[]; ephemeral?: boolean; executes: Handler };
 /** A message the plugin sent, as the fake host keeps it. */
 export type FakeMessage = { channelId: number; content: string; components: unknown; pinned: boolean; edits: number; parentMessageId?: number };
 export type SentPush = { to: "users"; userIds: number[]; data: Push } | { to: "voice"; channelId: number; data: Push };
