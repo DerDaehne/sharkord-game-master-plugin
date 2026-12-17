@@ -20,5 +20,5 @@ export const HELP_LINES = [
   "/help-gamemaster shows a short reminder; press Enter twice (choose, then send).",
   'Game master: the server owner, plus the role set in the plugin setting "Game master role".',
   'The "your turn" notification needs plugin notifications switched on in your client.',
-  "In a voice channel, the character sheet button beside camera and screen share opens your active character: HP, WP and conditions change with one click.",
+  "In a voice channel, the character sheet button at the bottom of the left sidebar, beside camera and screen share, opens your active character: HP, WP and conditions change with one click.",
 ];

@@ -166,8 +166,9 @@ up as described under Requirements, and the plugin switched on.
 8. Join a voice channel. Your voice card shows hit points and willpower of your
    active character (and conditions, once it has some); the voice list shows hit
    points only. Both follow your sheet when you save it.
-9. In the voice channel, press the "Character sheet" button beside camera and
-   screen share. A panel opens on the right with your active character: under
+9. In the voice channel, press the "Character sheet" button at the bottom of the
+   left sidebar, beside camera and screen share (not in the bar in the middle of
+   the voice channel). A panel opens on the right with your active character: under
    "Quick changes", "−1" and "+1" change hit points and willpower and the
    checkboxes set conditions, each saved at once and shown on your voice card and
    the "GM" page. Below it is the whole sheet, read-only; edit it on the
