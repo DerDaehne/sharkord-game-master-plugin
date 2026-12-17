@@ -27,7 +27,7 @@ async function setup() {
   const fake = fakeContext({ users, gmRole: GM_ROLE, voice: new Map([[VOICE, [GM_ID, 2]]]) });
   const gmRoleId = await registerCharacters(fake.ctx, createWriteQueue());
   registerCombat(fake.ctx, createWriteQueue(), gmRoleId, () => 0);
-  registerRoll(fake.ctx, () => 1);
+  registerRoll(fake.ctx, gmRoleId, () => 1);
   registerHelp(fake.ctx);
   return { commands: fake.commands, command: (name: string) => fake.commands.get(name)! };
 }
@@ -128,6 +128,15 @@ test("the check command stays findable by typing check", async () => {
 
   expect(commands.has("check")).toBe(false);
   expect([...commands.keys()].filter((name) => name.includes("check"))).toEqual(["db-check"]);
+});
+
+test("typing secret finds the roll and the check command", async () => {
+  const { commands } = await setup();
+
+  expect([...commands.values()].filter(({ description }) => description?.toLowerCase().includes("secret")).map(({ name }) => name).sort()).toEqual([
+    "db-check",
+    "db-roll",
+  ]);
 });
 
 test("the roll, check and combat descriptions hold no typed line the composer would match, but keep their search word", async () => {

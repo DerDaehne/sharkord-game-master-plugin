@@ -14,8 +14,8 @@ const onLoad = async (ctx: PluginContext<GameMasterContract>) => {
     description: "Answers pong, so the client can check that it reaches the server.",
     executes: async () => "pong",
   });
-  registerRoll(ctx);
   const gmRoleId = await registerCharacters(ctx, writeQueue);
+  registerRoll(ctx, gmRoleId);
   registerCombat(ctx, writeQueue, gmRoleId);
   registerHelp(ctx);
 

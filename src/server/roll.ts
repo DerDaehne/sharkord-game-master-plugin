@@ -13,6 +13,7 @@ import {
 import { MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
 import { DiceNotationError, roll, ROLL_HELP, type RollDie, type RollResult } from "../dice/dice";
 import { CONTROL_CHARACTERS } from "./character-schema";
+import { gmUserIds } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
@@ -28,6 +29,12 @@ const ROLL_BAD_PAYLOAD =
 
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
+/** Ends a secret roll's answer: the plugin cannot tell which game masters are online. */
+export const SECRET_HINT = "Only you and the game master see it; a game master who is offline does not get it.";
+
+// Last in both commands, so the other fields keep their positions.
+const SECRET_ARG: TCommandArg = { name: "secret", type: "boolean", description: "Optional: Yes shows the result only to you and the game master" };
+
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so 2d6 + 1 typed in one line needs several slots and a fifth
 // slot to notice that more was typed.
@@ -37,31 +44,46 @@ const ROLL_ARGS: TCommandArg[] = [
   { name: "part3", type: "string", description: "Optional, e.g. 1" },
   { name: "part4", type: "string", description: "Optional" },
   { name: "extra", type: "string", description: "Leave empty: a roll has at most four parts" },
+  SECRET_ARG,
 ];
 
 const CHECK_ARGS: TCommandArg[] = [
   { name: "value", type: "string", required: true, description: `Skill or attribute value, ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}` },
   { name: "mode", type: "string", description: "Optional: boon or bane" },
+  SECRET_ARG,
 ];
 
-export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
+export function registerRoll(ctx: Context, gmRoleId: () => number, rollDie: RollDie = fairDie) {
   ctx.commands.register({
     name: "db-roll",
     // The composer offers every command whose description contains the typed line, and
     // choosing it drops what was typed; so no description shows a command with arguments.
-    description: "Roll dice for everyone in the channel",
+    // "secret" in both descriptions lets typing secret find both commands.
+    description: "Roll dice for everyone in the channel, or in secret for the game master",
     args: ROLL_ARGS,
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,
-    executes: async (invoker, args) => rollAnswer(await postRoll(ctx, invoker, joinParts(args), rollDie)),
+    executes: async (invoker, args) => {
+      const notation = joinParts(args);
+      if (!args.secret) return rollAnswer(await postRoll(ctx, invoker, notation, rollDie));
+      const result = roll(notation, rollDie);
+      await pushSecretRoll(ctx, invoker, gmRoleId(), rollText(result));
+      return rollAnswer(result, true);
+    },
   });
 
   ctx.commands.register({
     name: "db-check",
-    description: "Roll a skill or attribute check for the channel",
+    description: "Roll a skill or attribute check for the channel, or in secret for the game master",
     args: CHECK_ARGS,
     ephemeral: true,
-    executes: async (invoker, args) => checkAnswer(await postCheck(ctx, invoker, readCheckArgs(args), rollDie)),
+    executes: async (invoker, args) => {
+      const check = readCheckArgs(args);
+      if (!args.secret) return checkAnswer(await postCheck(ctx, invoker, check, rollDie));
+      const result = rollCheck(check.value, check.mode, rollDie);
+      await pushSecretRoll(ctx, invoker, gmRoleId(), checkAnswer(result));
+      return checkAnswer(result, true);
+    },
   });
 
   ctx.actions.register({
@@ -159,14 +181,24 @@ async function rollerName(ctx: Context, invoker: TInvokerContext): Promise<strin
   return user?.name ?? `User ${invoker.userId}`;
 }
 
+/** One push to each game master, the roller too if a game master; nothing goes to the channel. */
+async function pushSecretRoll(ctx: Context, invoker: TInvokerContext, gmRoleId: number, text: string) {
+  const name = await rollerName(ctx, invoker);
+  ctx.push.toUsers(gmUserIds(await ctx.users.list(), gmRoleId), { type: "secretRoll", userId: invoker.userId, name, text });
+}
+
 /** Who rolled what and the total; the single dice are only in the dice component. */
 export function describeRoll(name: string, result: RollResult): string {
   return `<p><strong>${Bun.escapeHTML(name)}</strong> rolled ${result.notation} = <strong>${result.total}</strong></p>`;
 }
 
+/** "2d6+1 = 8", plain text. */
+const rollText = (result: RollResult) => `${result.notation} = ${result.total}`;
+
 /** The caller's toast, plain text. */
-export function rollAnswer(result: RollResult): string {
-  return `Rolled ${result.notation} = ${result.total}`;
+export function rollAnswer(result: RollResult, secret = false): string {
+  const answer = `Rolled ${rollText(result)}`;
+  return secret ? `${answer}. ${SECRET_HINT}` : answer;
 }
 
 const OUTCOME_TEXT: Record<CheckOutcome, string> = {
@@ -189,6 +221,7 @@ export function describeCheck(name: string, result: CheckResult, label?: string)
 }
 
 /** The caller's toast for a check, plain text. */
-export function checkAnswer(result: CheckResult): string {
-  return `Check ${checkLine(result)} ${OUTCOME_TEXT[result.outcome]}`;
+export function checkAnswer(result: CheckResult, secret = false): string {
+  const answer = `Check ${checkLine(result)} ${OUTCOME_TEXT[result.outcome]}`;
+  return secret ? `${answer} ${SECRET_HINT}` : answer;
 }

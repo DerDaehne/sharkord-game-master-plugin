@@ -51,7 +51,7 @@ function freshSetup(userName = "Alice", rollDie: RollDie = alternatingDie()) {
       },
     },
   } as unknown as PluginContext<GameMasterContract>;
-  registerRoll(ctx, rollDie);
+  registerRoll(ctx, () => 0, rollDie);
   return { commands, actions, sent, rights, rightsAsked };
 }
 
@@ -108,9 +108,9 @@ test("the roll arguments after the first say they are optional or to be left emp
 
   const args = (commands.get("db-roll") as unknown as { args: { name: string; description: string }[] }).args;
 
-  expect(args.map((arg) => arg.name)).toEqual(["term", "part2", "part3", "part4", "extra"]);
+  expect(args.map((arg) => arg.name)).toEqual(["term", "part2", "part3", "part4", "extra", "secret"]);
   expect(args[0]!.description).toStartWith("Dice");
-  for (const arg of args.slice(1, 4)) expect(arg.description).toStartWith("Optional");
+  for (const arg of [...args.slice(1, 4), args[5]!]) expect(arg.description).toStartWith("Optional");
   expect(args[4]!.description).toStartWith("Leave empty");
 });
 
@@ -233,7 +233,7 @@ test("the largest rolls fit the host's size limit for message components", () =>
   }
 });
 
-test("the check command is ephemeral and declares value, then an optional mode, both as text", () => {
+test("the check command is ephemeral and declares value, then an optional mode, both as text, then an optional secret", () => {
   const { commands } = freshSetup();
 
   const command = commands.get("db-check") as unknown as { ephemeral: boolean; args: { name: string; type: string; required?: boolean }[] };
@@ -242,6 +242,7 @@ test("the check command is ephemeral and declares value, then an optional mode, 
   expect(command.args.map(({ name, type, required }) => ({ name, type, required: required === true }))).toEqual([
     { name: "value", type: "string", required: true },
     { name: "mode", type: "string", required: false },
+    { name: "secret", type: "boolean", required: false },
   ]);
 });
 
