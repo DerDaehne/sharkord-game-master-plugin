@@ -93,6 +93,14 @@ expect(container.querySelectorAll("li").length).toBe(2);
 
 `bun run check-types` enforces this (`src/client/expect-guard.ts`).
 
+## Trying a change in the dev server
+
+To become owner in the dev server, run `window.useToken("<token>")` in the client console with
+the token the server logs at its first start; then turn on "Plugins" under Server Settings,
+General, press "Save Changes", and give a player's role "Use plugins" (the default Member role
+lacks it). Names for new commands must hold a hyphen: the host also runs a chat line whose first
+word is a command name, with no slash.
+
 ## Commits
 
 - Commit with your GitHub noreply address (`git config user.email`).
