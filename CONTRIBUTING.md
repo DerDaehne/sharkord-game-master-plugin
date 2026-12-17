@@ -48,6 +48,28 @@ a pinned release binary with a SHA256 check, the script's regression tests, and 
 checks. To update gitleaks, change `GITLEAKS_VERSION` and `GITLEAKS_SHA256` together, the latter
 taken from the release's `checksums.txt`.
 
+`.github/workflows/ci.yml` runs on every push to `main`, every pull request and every push to a
+branch under `ci-proof/`. It installs Bun as a pinned release binary with a SHA256 check, runs
+`bun run setup`, and then the same commands you run locally, each as its own named step:
+
+```sh
+bun run check-types   # step "Type check"
+bun test              # step "Tests"
+bun run build         # step "Build"
+```
+
+A step "Lockfile drift" before them fails when `bun run setup` changed `bun.lock` or
+`package.json`: commit the lockfile. The first red step ends the job, so its name says which check
+failed; repeat that command locally. There is no cache.
+
+To update Bun, change `BUN_VERSION` and `BUN_SHA256` in `ci.yml` together: take the SHA256 of
+`bun-linux-x64.zip` from the release's `SHASUMS256.txt`, and keep the version in line with
+`@types/bun` in `package.json` and the Bun that Sharkord itself runs under.
+
+To try the workflow without a pull request, push a throwaway branch such as `ci-proof/my-check`,
+open the run under Actions, then delete the branch (`git push origin --delete ci-proof/my-check`).
+Never merge it; the logs and commit SHAs stay public, so put nothing sensitive in it.
+
 ## Changing the gate
 
 The regression tests run in a throwaway repository and never read `.privacy-patterns`:

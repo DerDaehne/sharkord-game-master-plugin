@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main, 'ci-proof/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Maintained by hand: the Bun the plugin runs under in production (Sharkord's binary and
+      # image, also @types/bun in package.json). Change both values together.
+      BUN_VERSION: '1.4.4'
+      # SHA256 of bun-linux-x64.zip from SHASUMS256.txt (https://github.com/oven-sh/bun/releases/tag/bun-v1.4.4)
+      BUN_SHA256: 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The release binary instead of a third-party action: same mechanism as gitleaks in
+      # privacy.yml, nothing more to pin.
+      - name: Install Bun (SHA256-checked)
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip"
+          echo "${BUN_SHA256}  bun-linux-x64.zip" | sha256sum -c -
+          unzip -q bun-linux-x64.zip
+          sudo install -m 0755 bun-linux-x64/bun /usr/local/bin/bun
+          bun --version
+
+      # Clones the pinned Sharkord and plugin-builder into .repos/ and links the SDK packages.
+      - name: Setup
+        run: bun run setup
+
+      # setup runs a non-frozen `bun install`; a changed lockfile means it was not committed.
+      - name: Lockfile drift
+        run: git diff --exit-code -- bun.lock package.json
+
+      - name: Type check
+        run: bun run check-types
+
+      - name: Tests
+        run: bun test
+
+      - name: Build
+        run: bun run build
