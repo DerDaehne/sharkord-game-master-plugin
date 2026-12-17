@@ -15,6 +15,7 @@ export type GameMasterContract = {
   };
   commands: {
     "db-roll": { args: RollArgs; response: string };
+    "db-check": { args: CheckArgs; response: string };
     "db-combat": { args: CombatArgs; response: string };
     "help-gamemaster": { args: void; response: string };
   };
@@ -38,13 +39,22 @@ export type InitiativeProps = {
 /** Sent to the one user whose turn it is. */
 export type CombatPush = { type: "yourTurn"; channelId: number; name: string };
 
-export type RollPayload = { kind: "dice"; notation: string };
+export const CHECK_MODES = ["boon", "bane"] as const;
+export type CheckMode = (typeof CHECK_MODES)[number];
+
+export type RollPayload = { kind: "dice"; notation: string } | { kind: "check"; value: number; mode?: CheckMode; label?: string };
 
 /** The notation's space-separated parts; `extra` only catches a fifth one. */
 export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string };
 
+/** `/db-check` as typed into its form; the server reads both as text so every mistake gets its own sentence. */
+export type CheckArgs = { value?: string; mode?: string };
+
 /** Name of the message component that draws a roll's dice. */
 export const DICE_ROLL_COMPONENT = "dice-roll";
+
+/** Name of the message component that draws a check's dice and outcome. */
+export const CHECK_ROLL_COMPONENT = "check-roll";
 
 export const CHARACTER_SCHEMA_VERSION = 1;
 export const MAX_CHARACTERS_PER_USER = 10;
