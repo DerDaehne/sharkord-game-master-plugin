@@ -22,11 +22,11 @@ const LayoutContext = createContext<FieldLayout>("row");
 
 // Taken from the host's Label, Input, Textarea and Button (@sharkord/ui): the host's CSS has
 // only the classes that occur in its ui sources, and a focus ring needs a class.
-const LABEL_CLASS = "text-sm leading-none font-medium";
+export const LABEL_CLASS = "text-sm leading-none font-medium";
 const SR_ONLY_CLASS = "sr-only";
 const CONTROL_CLASS =
   "placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input w-full min-w-0 rounded-md border bg-transparent px-3 text-base shadow-xs transition-[color,box-shadow] outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive";
-const INPUT_CLASS = `${CONTROL_CLASS} h-9 py-1`;
+export const INPUT_CLASS = `${CONTROL_CLASS} h-9 py-1`;
 const TEXTAREA_CLASS = `${CONTROL_CLASS} min-h-16 py-2`;
 const ERROR_CLASS = "text-sm text-destructive";
 const BUTTON_CLASS =
@@ -205,7 +205,7 @@ export function NumberField({ path, label, value, min, max, readOnly = false, on
 }
 
 // Native controls draw in the page's color scheme, which the host leaves at light.
-const nativeDarkStyle: CSSProperties = { colorScheme: "dark", accentColor: "var(--primary)" };
+export const nativeDarkStyle: CSSProperties = { colorScheme: "dark", accentColor: "var(--primary)" };
 
 // Checkboxes and selects have no readOnly state, so they are disabled instead.
 export function CheckField({ path, label, checked, onChange }: { path: string; label: string; checked: boolean; onChange: (checked: boolean) => void }) {

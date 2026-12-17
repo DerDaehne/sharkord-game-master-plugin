@@ -19,7 +19,13 @@ export const sdk = {
   rejectList: (_error: Error) => {},
   /** answers by action name; an action without an entry succeeds with no value */
   answers: {} as Record<string, (payload: unknown) => Promise<unknown>>,
+  /** what `useStoreSelector` reads as the user's hotkey setting */
+  hotkeysEnabled: false,
+  /** each hotkey action by id, as the most recently rendered component registered it */
+  hotkeys: {} as Record<string, { label: string; handler: (phase: "down" | "up") => void }>,
 };
+
+const HOTKEY_LABELS = { unbound: "Not bound", recording: "Press a key…", clear: "Clear", hint: "Esc cancels" };
 
 // The host's plugin store only exists in the running client.
 export function installSdkMock() {
@@ -38,7 +44,12 @@ export function installSdkMock() {
     usePush: (handler: (push: CharacterPush | CombatPush) => void) => {
       sdk.push = handler;
     },
-    useStoreSelector: <T,>(select: (state: Pick<typeof sdk, "ownUserId" | "users" | "currentVoiceChannelId">) => T) => select(sdk),
+    useStoreSelector: <T,>(select: (state: Pick<typeof sdk, "ownUserId" | "users" | "currentVoiceChannelId" | "hotkeysEnabled">) => T) =>
+      select(sdk),
+    useHotkey: ({ id, label }: { id: string; label: string }, handler: (phase: "down" | "up") => void) => {
+      sdk.hotkeys[id] = { label, handler };
+    },
+    useHotkeyBinding: () => ({ value: undefined, display: undefined, labels: HOTKEY_LABELS, error: undefined, onChange: () => undefined, onClear: () => {} }),
   }));
 }
 
@@ -66,11 +77,21 @@ const closesDialog =
 
 // Radix calls onCloseAutoFocus once the content is gone. Its fallback, the element
 // focused before the dialog opened, is left out: a page must not rely on it.
-function DialogContent({ onCloseAutoFocus, children }: Props) {
+function useCloseAutoFocus(onCloseAutoFocus: unknown) {
   const onClose = useRef<((event: Event) => void) | undefined>(undefined);
   onClose.current = onCloseAutoFocus as ((event: Event) => void) | undefined;
   useEffect(() => () => onClose.current?.(new Event("close-auto-focus", { cancelable: true })), []);
+}
+
+function DialogContent({ onCloseAutoFocus, children }: Props) {
+  useCloseAutoFocus(onCloseAutoFocus);
   return createElement(Fragment, null, children);
+}
+
+// Radix's own props stay off the div; a click outside is not simulated.
+function SheetContent({ onCloseAutoFocus, onInteractOutside: _outside, side: _side, close: _close, ...props }: Props) {
+  useCloseAutoFocus(onCloseAutoFocus);
+  return createElement("div", { ...props, "data-sheet": true });
 }
 
 // The ui components need the host (they bring their own React copy), so pages
@@ -108,9 +129,13 @@ export function installUiMock() {
   }));
   mock.module("@sharkord/ui/src/components/sheet", () => ({
     Sheet: ({ open, children }: Props) => (open ? createElement(Fragment, null, children) : null),
-    SheetContent: plain("div", { "data-sheet": true }),
+    SheetContent,
     SheetHeader: plain("div"),
     SheetTitle: plain("h2"),
     SheetDescription: plain("p"),
+  }));
+  // The key picker as its button, which shows the bound key or the unbound text.
+  mock.module("@sharkord/ui/src/components/hotkey-input", () => ({
+    HotkeyInput: ({ labels }: Props) => createElement("button", { type: "button", "data-hotkey-input": true }, (labels as typeof HOTKEY_LABELS).unbound),
   }));
 }
