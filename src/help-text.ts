@@ -14,6 +14,7 @@ export const HELP_LINES = [
   "Commands open a small form: type the command, press Enter, fill in the fields and send.",
   'Page "Dragonbane": create a character, set it as active, edit or delete it; its name is used in the combat order.',
   `/db-roll: dice for the whole channel; in the field term type e.g. ${ROLL_EXAMPLES.slice(0, -1).join(", ")} or ${ROLL_EXAMPLES.at(-1)}.`,
+  "/db-check: a check for the whole channel; type the skill value in the field value and, if you have one, boon or bane in mode.",
   "/db-combat (game master only): join the voice channel with your players, then type /db-combat, set sub to start; everyone in it takes part, you do not.",
   "sub = add and who = Goblin_Chief adds an NPC after start (underscore for a space).",
   "sub = next, swap (who = 1, with = 3) and end do the rest.",

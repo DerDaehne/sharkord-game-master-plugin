@@ -17,7 +17,7 @@ const fail = (path: string, message: string): never => {
   throw new CharacterError(`${path}: ${message}`);
 };
 
-const CONTROL_CHARACTERS = /[\u0000-\u001f]/;
+export const CONTROL_CHARACTERS = /[\u0000-\u001f]/;
 const CONTROL_CHARACTERS_BUT_NEWLINE = /[\u0000-\u0009\u000b-\u001f]/;
 
 function text(min: number, max: number, options: { multiline?: boolean; notBlank?: boolean } = {}): Check {

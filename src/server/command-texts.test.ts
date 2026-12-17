@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
-import type { CombatArgs } from "../contract";
+import type { CheckArgs, CombatArgs } from "../contract";
 import { roll, ROLL_HELP } from "../dice/dice";
 import { registerCharacters } from "./characters";
 import { registerCombat } from "./combat";
@@ -64,6 +64,8 @@ async function commandTexts(): Promise<Record<string, string>> {
   ];
   await command("db-combat").executes(gmInvoker, { sub: "start" });
   combatErrors.push(await combat({ sub: "start" }), await combat({ sub: "add" }));
+  const check = (args: CheckArgs) => failure(() => command("db-check").executes(gmInvoker, args));
+  const checkErrors = [await check({ value: "abc" }), await check({ value: "12", mode: "boonx" })];
 
   const registered = [...commands.values()].flatMap(({ name, description, args = [] }) => [
     [`${name} description`, description],
@@ -76,7 +78,7 @@ async function commandTexts(): Promise<Record<string, string>> {
     "dice error": await failure(() => roll("0d6", () => 1)),
     "roll error": await failure(() => command("db-roll").executes(gmInvoker, { term: "d6", extra: "1" })),
     ...Object.fromEntries(registered),
-    ...Object.fromEntries(combatErrors.map((message) => [message.slice(0, message.indexOf(":")), message])),
+    ...Object.fromEntries([...combatErrors, ...checkErrors].map((message) => [message.slice(0, message.indexOf(":")), message])),
   };
 }
 
@@ -85,9 +87,10 @@ test("no command text shows a command name followed by an argument", async () =>
   const { commands } = await setup();
   const withFields = [...commands.values()].filter(({ args }) => args?.length).map(({ name }) => name);
   const inline = inlineArgument(withFields);
-  expect(withFields.sort()).toEqual(["db-combat", "db-roll"]);
+  expect(withFields.sort()).toEqual(["db-check", "db-combat", "db-roll"]);
 
   expect(Object.keys(texts)).toContain("COMBAT_SAME_NUMBER");
+  expect(Object.keys(texts)).toContain("CHECK_BAD_MODE");
   for (const [where, text] of Object.entries(texts)) {
     expect(`${where}: ${text}`).not.toMatch(inline);
     expect(`${where}: ${text}`).not.toMatch(OLD_NAME);
@@ -107,7 +110,7 @@ test("the guard flags a typed command line in any case, and spares a name follow
 test("every registered command name holds a hyphen, so no chat line starts with it", async () => {
   const { commands } = await setup();
 
-  expect([...commands.keys()].sort()).toEqual(["db-combat", "db-roll", "help-gamemaster"]);
+  expect([...commands.keys()].sort()).toEqual(["db-check", "db-combat", "db-roll", "help-gamemaster"]);
   for (const name of commands.keys()) expect(name).toContain("-");
 });
 
@@ -120,14 +123,31 @@ test("the roll and combat commands stay findable by typing roll or combat", asyn
   expect([...commands.keys()].filter((name) => name.includes("combat"))).toEqual(["db-combat"]);
 });
 
-test("the roll and combat descriptions hold no typed line the composer would match, but keep their search word", async () => {
+test("the check command stays findable by typing check", async () => {
+  const { commands } = await setup();
+
+  expect(commands.has("check")).toBe(false);
+  expect([...commands.keys()].filter((name) => name.includes("check"))).toEqual(["db-check"]);
+});
+
+test("the roll, check and combat descriptions hold no typed line the composer would match, but keep their search word", async () => {
   const { command } = await setup();
 
-  for (const [name, searchWord] of [["db-roll", "dice"], ["db-combat", "initiative"]] as const) {
+  for (const [name, searchWord] of [["db-roll", "dice"], ["db-check", "check"], ["db-combat", "initiative"]] as const) {
     const description = command(name).description!.toLowerCase();
     expect(description).not.toContain("/");
     expect(description).not.toContain("e.g.");
-    for (const typedLine of ["roll 2d6+1", "roll d20", "combat start", "combat add", "combat swap", "db-roll d20", "db-combat start"]) {
+    for (const typedLine of [
+      "roll 2d6+1",
+      "roll d20",
+      "check 12",
+      "combat start",
+      "combat add",
+      "combat swap",
+      "db-roll d20",
+      "db-check 12",
+      "db-combat start",
+    ]) {
       expect(description).not.toContain(typedLine);
     }
     expect(description).toContain(searchWord);
@@ -141,10 +161,13 @@ test("the texts name only form fields the commands declare", async () => {
     ["HELP_SHORT", "db-roll", ["term"]],
     ["HELP_SHORT", "db-combat", ["sub"]],
     ["help line 4", "db-roll", ["term"]],
-    ["help line 5", "db-combat", ["sub"]],
-    ["help line 6", "db-combat", ["sub", "who"]],
-    ["help line 7", "db-combat", ["sub", "who", "with"]],
+    ["help line 5", "db-check", ["value", "mode"]],
+    ["help line 6", "db-combat", ["sub"]],
+    ["help line 7", "db-combat", ["sub", "who"]],
+    ["help line 8", "db-combat", ["sub", "who", "with"]],
     ["ROLL_HELP", "db-roll", ["term"]],
+    ["CHECK_BAD_VALUE", "db-check", ["value"]],
+    ["CHECK_BAD_MODE", "db-check", ["mode"]],
     ["COMBAT_BAD_SUBCOMMAND", "db-combat", ["sub", "who", "with"]],
     ["COMBAT_TOO_MANY_WORDS", "db-combat", ["sub", "who", "with"]],
     ["COMBAT_START_TAKES_NO_NAMES", "db-combat", ["sub", "who"]],

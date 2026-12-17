@@ -45,12 +45,13 @@ test("the short answer fits the host's four-second toast and names the page, rol
   );
 });
 
-test("the full text explains the form, the page, roll with term, combat with sub, who and with, the help command, the game master role, notifications and the voice sheet", () => {
+test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications and the voice sheet", () => {
   expect(HELP_LINES).toEqual([
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
     'Page "Dragonbane": create a character, set it as active, edit or delete it; its name is used in the combat order.',
     "/db-roll: dice for the whole channel; in the field term type e.g. d20, 2d6+1 or 3d6 + 2.",
+    "/db-check: a check for the whole channel; type the skill value in the field value and, if you have one, boon or bane in mode.",
     "/db-combat (game master only): join the voice channel with your players, then type /db-combat, set sub to start; everyone in it takes part, you do not.",
     "sub = add and who = Goblin_Chief adds an NPC after start (underscore for a space).",
     "sub = next, swap (who = 1, with = 3) and end do the rest.",

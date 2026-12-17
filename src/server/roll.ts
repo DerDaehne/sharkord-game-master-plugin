@@ -1,9 +1,30 @@
 import type { PluginContext, TCommandArg, TInvokerContext } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
-import { DICE_ROLL_COMPONENT, type GameMasterContract, type RollArgs } from "../contract";
+import {
+  CHECK_MODES,
+  CHECK_ROLL_COMPONENT,
+  DICE_ROLL_COMPONENT,
+  type CheckArgs,
+  type CheckMode,
+  type GameMasterContract,
+  type RollArgs,
+  type RollPayload,
+} from "../contract";
+import { MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
 import { DiceNotationError, roll, ROLL_HELP, type RollDie, type RollResult } from "../dice/dice";
+import { CONTROL_CHARACTERS } from "./character-schema";
 
 type Context = PluginContext<GameMasterContract>;
+type Check = { value: number; mode?: CheckMode; label?: string };
+
+/** The same limit as a skill's name, which a sheet sends as the label. */
+const MAX_LABEL_LENGTH = 40;
+
+const CHECK_BAD_VALUE = `CHECK_BAD_VALUE: The value must be a whole number from ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}. Fill in value, e.g. 12.`;
+const CHECK_BAD_MODE = "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.";
+const ROLL_BAD_PAYLOAD =
+  `ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'check', value: ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}, mode?: 'boon' | 'bane', label?: 1 to ${MAX_LABEL_LENGTH} characters }. ` +
+  "Send dice notation such as 2d6+1, or a check value such as 12.";
 
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
@@ -18,6 +39,11 @@ const ROLL_ARGS: TCommandArg[] = [
   { name: "extra", type: "string", description: "Leave empty: a roll has at most four parts" },
 ];
 
+const CHECK_ARGS: TCommandArg[] = [
+  { name: "value", type: "string", required: true, description: `Skill or attribute value, ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}` },
+  { name: "mode", type: "string", description: "Optional: boon or bane" },
+];
+
 export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
   ctx.commands.register({
     name: "db-roll",
@@ -30,11 +56,21 @@ export function registerRoll(ctx: Context, rollDie: RollDie = fairDie) {
     executes: async (invoker, args) => rollAnswer(await postRoll(ctx, invoker, joinParts(args), rollDie)),
   });
 
+  ctx.commands.register({
+    name: "db-check",
+    description: "Roll a skill or attribute check for the channel",
+    args: CHECK_ARGS,
+    ephemeral: true,
+    executes: async (invoker, args) => checkAnswer(await postCheck(ctx, invoker, readCheckArgs(args), rollDie)),
+  });
+
   ctx.actions.register({
     name: "roll",
-    description: "Rolls dice notation into the caller's open channel.",
+    description: "Rolls dice notation or a check into the caller's open channel.",
     executes: async (invoker, payload) => {
-      await postRoll(ctx, invoker, readNotation(payload), rollDie);
+      const request = readPayload(payload);
+      if (request.kind === "dice") await postRoll(ctx, invoker, request.notation, rollDie);
+      else await postCheck(ctx, invoker, request, rollDie);
     },
   });
 }
@@ -46,28 +82,70 @@ function joinParts({ term, part2, part3, part4, extra }: RollArgs): string {
   return [term, part2, part3, part4].join("");
 }
 
-function readNotation(payload: unknown): string {
-  const { kind, notation } = (payload ?? {}) as Partial<Record<string, unknown>>;
-  if (kind !== "dice" || typeof notation !== "string") {
-    throw new Error("ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }. Send dice notation such as 2d6+1.");
+/** A whole number in digits only, so "+5", "1e1" or "0x10" are no value. */
+function readCheckArgs({ value, mode }: CheckArgs): Check {
+  const digits = value?.trim() ?? "";
+  const number = Number(digits);
+  if (!/^\d+$/.test(digits) || !isCheckValue(number)) throw new Error(CHECK_BAD_VALUE);
+  return { value: number, mode: readMode(mode) };
+}
+
+function readMode(text: string | undefined): CheckMode | undefined {
+  const mode = text?.trim().toLowerCase() || undefined;
+  if (mode === undefined || isCheckMode(mode)) return mode;
+  throw new Error(CHECK_BAD_MODE);
+}
+
+const isCheckValue = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= MIN_CHECK_VALUE && (value as number) <= MAX_CHECK_VALUE;
+const isCheckMode = (mode: unknown): mode is CheckMode => (CHECK_MODES as readonly unknown[]).includes(mode);
+const isLabel = (label: unknown): label is string => {
+  if (typeof label !== "string") return false;
+  const text = label.trim();
+  return text.length >= 1 && text.length <= MAX_LABEL_LENGTH && text.isWellFormed() && !CONTROL_CHARACTERS.test(text);
+};
+
+function readPayload(payload: unknown): RollPayload {
+  const { kind, notation, value, mode, label } = (payload ?? {}) as Partial<Record<string, unknown>>;
+  if (kind === "dice" && typeof notation === "string") return { kind, notation };
+  if (kind === "check" && isCheckValue(value) && (mode === undefined || isCheckMode(mode)) && (label === undefined || isLabel(label))) {
+    return { kind, value, mode, label: label?.trim() };
   }
-  return notation;
+  throw new Error(ROLL_BAD_PAYLOAD);
 }
 
 async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie): Promise<RollResult> {
-  if (invoker.channelId === undefined) {
-    throw new Error("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
-  }
+  const channelId = openChannel(invoker);
   const result = roll(notation, rollDie);
-  const user = await ctx.users.get(invoker.userId);
-  const name = user?.name ?? `User ${invoker.userId}`;
-
-  await ctx.messages.send(invoker.channelId, describeRoll(name, result), {
+  await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker), result), {
     parentMessageId: invoker.parentMessageId,
     previews: false,
     components: [{ name: DICE_ROLL_COMPONENT, props: result }],
   });
   return result;
+}
+
+async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, label }: Check, rollDie: RollDie): Promise<CheckResult> {
+  const channelId = openChannel(invoker);
+  const result = rollCheck(value, mode, rollDie);
+  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker), result, label), {
+    parentMessageId: invoker.parentMessageId,
+    previews: false,
+    components: [{ name: CHECK_ROLL_COMPONENT, props: result }],
+  });
+  return result;
+}
+
+function openChannel(invoker: TInvokerContext): number {
+  if (invoker.channelId === undefined) {
+    throw new Error("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
+  }
+  return invoker.channelId;
+}
+
+async function rollerName(ctx: Context, invoker: TInvokerContext): Promise<string> {
+  const user = await ctx.users.get(invoker.userId);
+  return user?.name ?? `User ${invoker.userId}`;
 }
 
 /** Who rolled what and the total; the single dice are only in the dice component. */
@@ -78,4 +156,28 @@ export function describeRoll(name: string, result: RollResult): string {
 /** The caller's toast, plain text. */
 export function rollAnswer(result: RollResult): string {
   return `Rolled ${result.notation} = ${result.total}`;
+}
+
+const OUTCOME_TEXT: Record<CheckOutcome, string> = {
+  success: "Success.",
+  failure: "Failure.",
+  dragon: "Dragon, a success.",
+  demon: "Demon, a failure.",
+};
+
+/** "against 12 with a boon: 15 and 1, kept 1." */
+function checkLine({ value, mode, rolls, keptIndex }: CheckResult): string {
+  const dice = rolls.length === 1 ? `${rolls[0]}` : `${rolls.join(" and ")}, kept ${rolls[keptIndex]}`;
+  return `against ${value}${mode ? ` with a ${mode}` : ""}: ${dice}.`;
+}
+
+/** Everything the check card draws, as text for readers who see no plugin cards. */
+export function describeCheck(name: string, result: CheckResult, label?: string): string {
+  const what = label === undefined ? "a check" : Bun.escapeHTML(label);
+  return `<p><strong>${Bun.escapeHTML(name)}</strong> rolled ${what} ${checkLine(result)} <strong>${OUTCOME_TEXT[result.outcome]}</strong></p>`;
+}
+
+/** The caller's toast for a check, plain text. */
+export function checkAnswer(result: CheckResult): string {
+  return `Check ${checkLine(result)} ${OUTCOME_TEXT[result.outcome]}`;
 }
