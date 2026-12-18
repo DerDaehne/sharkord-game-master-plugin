@@ -17,7 +17,7 @@ import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL
 import { registerCharacters } from "./characters";
 import { fakeContext } from "./fake-context";
 import { fairDie, registerRoll } from "./roll";
-import { createWriteQueue } from "./write-queue";
+import { createWriteQueue, type WriteQueue } from "./write-queue";
 
 type Handler = (invoker: TInvokerContext, input: unknown) => Promise<unknown>;
 type Registered = { name: string; ephemeral?: boolean; executes: Handler };
@@ -590,6 +590,30 @@ const gmInChannel: TInvokerContext = { ...inChannel, userId: GM };
 /** a face above every value in these tests, so the roll fails */
 const FAIL = 15;
 
+/**
+ * Holds the roller's queue. `queued(n)` resolves once n tasks wait behind the held one, counted on the
+ * queue's run, so a test knows a push has taken its roll and waits there; `release` lets them run.
+ */
+function holdQueue(queue: WriteQueue) {
+  let release = () => {};
+  const held = queue.run(ROLLER, () => new Promise<void>((resolve) => (release = resolve)));
+  const run = queue.run;
+  let count = 0;
+  const waiting: { n: number; resolve: () => void }[] = [];
+  queue.run = ((key: number, task: () => Promise<unknown>) => {
+    count++;
+    for (const wait of waiting) if (count >= wait.n) wait.resolve();
+    return run(key, task);
+  }) as typeof run;
+  return {
+    queued: (n: number) => new Promise<void>((resolve) => (count >= n ? resolve() : waiting.push({ n, resolve }))),
+    release: () => {
+      release();
+      return held;
+    },
+  };
+}
+
 test("the push refusals are whole sentences with their code", () => {
   expect([ROLL_NO_PUSH, ROLL_PUSH_TAKEN]).toEqual([
     "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.",
@@ -810,17 +834,33 @@ test("a condition already active does not put the roll back over a newer failed 
   const character = await createCharacter(AWARENESS, SNEAKING);
   await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
   await call("roll", { kind: "skill", skillIndex: 1 });
-  // Holds the owner's queue, so the push has taken the roll and waits there while the newer roll is made.
-  let release = () => {};
-  const held = queue.run(ROLLER, () => new Promise<void>((resolve) => (release = resolve)));
+  const hold = holdQueue(queue);
   const taken = refusal(call("roll", pushPayload("dazed")));
+  await hold.queued(1);
   await call("roll", { kind: "skill", skillIndex: 0 });
-  release();
-  await held;
+  await hold.release();
 
   expect(await taken).toBe(ROLL_PUSH_TAKEN);
   await call("roll", pushPayload("angry"));
   expect(sent.at(-1)!.content).toStartWith("<p><strong>Alice</strong> pushed Awareness, taking Angry, against 9: 15.");
+});
+
+test.each([
+  ["a successful skill roll", skillPayload],
+  ["a dice roll", dicePayload],
+] as const)("%s made while a refused push waits leaves nothing to push: the older roll is not put back", async (_what, payload) => {
+  const { createCharacter, call, queue } = await freshSetup("Alice", facesDie(FAIL, 5, 5, 5));
+  const character = await createCharacter(SNEAKING);
+  await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
+  await call("roll", skillPayload);
+  const hold = holdQueue(queue);
+  const taken = refusal(call("roll", pushPayload("dazed")));
+  await hold.queued(1);
+  await call("roll", payload);
+  await hold.release();
+
+  expect(await taken).toBe(ROLL_PUSH_TAKEN);
+  expect(await refusal(call("roll", pushPayload("angry")))).toBe(ROLL_NO_PUSH);
 });
 
 test("a push for a character deleted since the roll is refused with ROLL_NO_CHARACTER, sends nothing and uses the roll up", async () => {

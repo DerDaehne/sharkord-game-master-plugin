@@ -67,7 +67,8 @@ type Roller = {
   store: CharacterStore;
   changeCharacter: Characters["changeCharacter"];
   rollDie: RollDie;
-  pushable: Map<number, Pushable>;
+  /** null: the caller's last roll left nothing to push, so a refused push does not put an older one back */
+  pushable: Map<number, Pushable | null>;
 };
 
 export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Characters, rollDie: RollDie = fairDie) {
@@ -118,7 +119,7 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
       if (request.kind === "skill") return rollSkill(roller, invoker, request);
       await postRoll(ctx, invoker, request.notation, rollDie);
-      roller.pushable.delete(invoker.userId);
+      roller.pushable.set(invoker.userId, null);
       return undefined;
     },
   });
@@ -136,14 +137,15 @@ async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex,
   const result = await postCheck(ctx, invoker, check, rollDie);
   if (result.outcome === "failure") {
     pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex, name: skill.name });
-  } else pushable.delete(invoker.userId);
+  } else pushable.set(invoker.userId, null);
   if (marksAdvancement(result.outcome)) await markForAdvancement(roller, character.id, skillIndex, skill.name);
   return result;
 }
 
 /**
  * Takes the failed roll before the first await, so a second push at the same time finds none.
- * Only a condition that is already active puts it back, unless a newer roll stands by then.
+ * Only a condition that is already active puts it back, unless another roll came through the action
+ * since, even one that left nothing to push.
  * Once the condition is saved it stays, even if the card cannot be sent.
  */
 async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
