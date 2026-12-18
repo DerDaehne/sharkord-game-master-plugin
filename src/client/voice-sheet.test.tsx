@@ -186,7 +186,11 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
   const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
   sdk.hotkeysEnabled = true;
+  sdk.answers.roll = async () => ({ value: 14, rolls: [20], keptIndex: 0, outcome: "failure" });
   await mount([asta, brann]);
+  // A failed roll adds the offer to push.
+  await click(named("Roll Sneaking (14)"));
+  expect(named("Push Sneaking") !== undefined).toBe(true);
   const classes = Array.from(container.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);
@@ -575,4 +579,215 @@ test("the plugin registers the voice sheet beside camera and screen share", () =
 
 test("the plugin registers the check card under the component name the server sends", () => {
   expect(messageComponents[CHECK_ROLL_COMPONENT] === CheckRoll).toBe(true);
+});
+
+const NO_PUSH = "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.";
+const PUSH_TAKEN = "ROLL_PUSH_TAKEN: That condition is already active. Choose another one.";
+const ALL_ACTIVE = "All conditions are active, so this roll cannot be pushed.";
+
+const pushGroup = () => rollSection()?.querySelector('[role="group"]') ?? undefined;
+const hasPushGroup = () => pushGroup() !== undefined;
+/** the visible line the group is named by */
+const pushLabel = () => document.getElementById(pushGroup()?.getAttribute("aria-labelledby") ?? "")?.textContent;
+const conditionChoice = () => labelled("Condition to take");
+const conditionOptions = () => Array.from(conditionChoice()?.options ?? []).map((option) => [option.textContent, option.value, option.disabled]);
+const pushes = () => rolls().filter((payload) => (payload as { kind: string }).kind === "push");
+/** skill rolls fail, pushes show `outcome` */
+const answerFailThenPush = (outcome: CheckOutcome) =>
+  (sdk.answers.roll = async (payload) => checkResult((payload as { kind: string }).kind === "push" ? outcome : "failure"));
+/** a failed roll of Sneaking, then pushes answered with `outcome` */
+async function failSneaking(character: CharacterView = asta, outcome: CheckOutcome = "success") {
+  answerFailThenPush(outcome);
+  await mount([character]);
+  await click(named("Roll Sneaking (14)"));
+}
+
+test("after a failed roll the section offers a push: a group named by its line, an empty choice, the conditions not active in order, and a locked Push", async () => {
+  answerRolls("failure");
+  await mount([asta]);
+  expect(hasPushGroup()).toBe(false);
+  await click(named("Roll Sneaking (14)"));
+  expect([pushLabel(), conditionChoice()?.value]).toEqual(["Push Sneaking: take a condition", ""]);
+  // Asta is dazed already.
+  expect(conditionOptions()).toEqual([
+    ["Choose a condition", "", true],
+    ["Exhausted", "exhausted", false],
+    ["Sickly", "sickly", false],
+    ["Angry", "angry", false],
+    ["Scared", "scared", false],
+    ["Disheartened", "disheartened", false],
+  ]);
+  const button = named("Push Sneaking")!;
+  expect([button.textContent, button.dataset.variant, button.getAttribute("aria-disabled"), button.disabled, button.style.opacity]).toEqual([
+    "Push",
+    "outline",
+    "true",
+    false,
+    "0.5",
+  ]);
+  await click(button);
+  expect(pushes()).toEqual([]);
+});
+
+test("Push sends exactly the chosen condition, a second click before the answer sends nothing, and the answer says what was pushed and ends the offer", async () => {
+  await failSneaking();
+  await choose(conditionChoice()!, "angry");
+  expect([named("Push Sneaking")!.hasAttribute("aria-disabled"), named("Push Sneaking")!.style.opacity]).toEqual([false, ""]);
+  const finish = holdAnswer("roll", checkResult("success"));
+  await press(named("Push Sneaking"));
+  await click(named("Push Sneaking"));
+  const button = named("Push Sneaking")!;
+  expect([rolls(), button.getAttribute("aria-disabled"), button.disabled, hasFocus(button), button.style.opacity]).toStrictEqual([
+    [{ kind: "skill", skillIndex: 0 }, { kind: "push", condition: "angry" }],
+    "true",
+    false,
+    true,
+    "",
+  ]);
+  await finish();
+  expect([rollStatus(), hasPushGroup(), sheetText().includes(ALL_ACTIVE)]).toEqual(["Pushed Sneaking, took Angry: Success.", false, false]);
+});
+
+test.each([
+  ["failure", "Pushed Sneaking, took Angry: Failure."],
+  ["dragon", "Pushed Sneaking, took Angry: Dragon. Sneaking is marked for advancement."],
+  ["demon", "Pushed Sneaking, took Angry: Demon. Sneaking is marked for advancement."],
+] as const)("a pushed %s says so, and a pushed roll is not offered again", async (outcome, status) => {
+  await failSneaking(asta, outcome);
+  await choose(conditionChoice()!, "angry");
+  await click(named("Push Sneaking"));
+  expect([rollStatus(), hasPushGroup()]).toEqual([status, false]);
+});
+
+test("a skill without a name is pushed as a check", async () => {
+  answerFailThenPush("success");
+  await mount([withSkills({ ...sneaking, name: "  " })]);
+  await click(named("Roll unnamed skill (14)"));
+  expect([pushLabel(), named("Push a check") !== undefined]).toEqual(["Push a check: take a condition", true]);
+  await choose(conditionChoice()!, "scared");
+  await click(named("Push a check"));
+  expect(rollStatus()).toBe("Pushed a check, took Scared: Success.");
+});
+
+test.each(["success", "dragon", "demon"] as const)("after a %s there is no push to offer", async (outcome) => {
+  answerRolls(outcome);
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect([hasPushGroup(), named("Push Sneaking") === undefined, sheetText().includes(ALL_ACTIVE)]).toEqual([false, true, false]);
+});
+
+test("with all six conditions active a failed roll says it cannot be pushed instead of offering it", async () => {
+  const conditions = { exhausted: true, sickly: true, dazed: true, angry: true, scared: true, disheartened: true };
+  await failSneaking({ ...asta, conditions });
+  expect([hasPushGroup(), named("Push Sneaking") === undefined, rollSection()?.textContent?.includes(ALL_ACTIVE)]).toEqual([false, true, true]);
+});
+
+test("the next Roll ends the offer at once, and a success leaves none", async () => {
+  await failSneaking();
+  const finish = holdAnswer("roll", checkResult("success"));
+  await click(named("Roll Sneaking (14)"));
+  expect(hasPushGroup()).toBe(false);
+  await finish();
+  expect([hasPushGroup(), rollStatus()]).toEqual([false, "Rolled Sneaking: Success."]);
+});
+
+test("a second failed roll offers the push afresh, with no condition chosen", async () => {
+  await failSneaking();
+  await choose(conditionChoice()!, "angry");
+  await click(named("Roll Sneaking (14)"));
+  expect([hasPushGroup(), conditionChoice()?.value]).toEqual([true, ""]);
+});
+
+test.each([
+  ["a push", () => act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: brann.id }))],
+  ["the choice", () => choose(labelled("Active character")!, brann.id)],
+])("another character shown after %s has no offer to push", async (_how, switchToBrann) => {
+  answerRolls("failure");
+  await mount([asta, brann]);
+  await click(named("Roll Sneaking (14)"));
+  expect(hasPushGroup()).toBe(true);
+  await switchToBrann();
+  expect([title(), hasPushGroup()]).toEqual(["Brann", false]);
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: asta.id }));
+  expect([title(), hasPushGroup()]).toEqual(["Asta", false]);
+});
+
+test("a push refused with ROLL_NO_PUSH ends the offer and says why", async () => {
+  await failSneaking();
+  sdk.answers.roll = () => Promise.reject(new Error(NO_PUSH));
+  await choose(conditionChoice()!, "angry");
+  await click(named("Push Sneaking"));
+  expect([hasPushGroup(), rollAlert(), rollStatus()]).toEqual([false, `Not rolled: ${NO_PUSH}`, ""]);
+});
+
+test.each([NO_WRITE, PUSH_TAKEN])("a push refused with another sentence (%s) keeps the offer and says why below it", async (message) => {
+  await failSneaking();
+  sdk.answers.roll = () => Promise.reject(new Error(message));
+  await choose(conditionChoice()!, "angry");
+  await click(named("Push Sneaking"));
+  const alert = rollSection()!.querySelector('[role="alert"]')!;
+  expect([hasPushGroup(), rollAlert(), Boolean(pushGroup()!.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual([
+    true,
+    `Not rolled: ${message}`,
+    true,
+  ]);
+  sdk.answers.roll = async () => checkResult("failure");
+  await click(named("Push Sneaking"));
+  expect([pushes().length, rollAlert(), rollStatus()]).toEqual([2, undefined, "Pushed Sneaking, took Angry: Failure."]);
+});
+
+test("a character push that makes the chosen condition active takes it out of the choice, which is empty again; another one keeps the choice", async () => {
+  await failSneaking();
+  await choose(conditionChoice()!, "angry");
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, scared: true } }, active: true }));
+  expect([conditionChoice()!.value, conditionOptions().map(([text]) => text)]).toEqual(["angry", ["Choose a condition", "Exhausted", "Sickly", "Angry", "Disheartened"]]);
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, scared: true, angry: true } }, active: true }));
+  expect([conditionChoice()!.value, conditionOptions().map(([text]) => text), named("Push Sneaking")!.getAttribute("aria-disabled")]).toEqual([
+    "",
+    ["Choose a condition", "Exhausted", "Sickly", "Disheartened"],
+    "true",
+  ]);
+  await click(named("Push Sneaking"));
+  expect(pushes()).toEqual([]);
+});
+
+test("with the offer shown, its choice and Push button follow the Roll buttons", async () => {
+  sdk.hotkeysEnabled = true;
+  answerRolls("failure");
+  await mount([asta, brann]);
+  await click(named("Roll Sneaking (14)"));
+  const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
+  const usable = controls.filter((control) => !control.disabled && !control.readOnly);
+  const nameOf = (control: HTMLElement) =>
+    control.getAttribute("aria-label") ?? sheet()!.querySelector(`label[for="${control.id}"]`)?.textContent ?? control.textContent;
+  expect(usable.map(nameOf)).toEqual([
+    "Active character",
+    "HP −1",
+    "HP +1",
+    "WP −1",
+    "WP +1",
+    "Exhausted",
+    "Sickly",
+    "Dazed",
+    "Angry",
+    "Scared",
+    "Disheartened",
+    "No boon or bane",
+    "Boon",
+    "Bane",
+    "Roll Sneaking (14)",
+    "Condition to take",
+    "Push Sneaking",
+    "Not bound",
+  ]);
+  expect(describedBy(named("Push Sneaking")!)).toBe("Rolls go to: #General");
+});
+
+test("after a push the condition's quick change shows the value the character push brings", async () => {
+  await failSneaking();
+  await choose(conditionChoice()!, "angry");
+  await click(named("Push Sneaking"));
+  expect(labelled("Angry")!.checked).toBe(false);
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, angry: true } }, active: true }));
+  expect([labelled("Angry")!.checked, labelled("Dazed")!.checked, rollStatus()]).toEqual([true, true, "Pushed Sneaking, took Angry: Success."]);
 });

@@ -5,7 +5,7 @@ import type { CheckResult } from "./dice/check";
 export type GameMasterContract = {
   actions: {
     ping: { payload: void; response: string };
-    /** a skill roll answers with what the card shows, a dice roll with nothing */
+    /** a skill roll and a push answer with what the card shows, a dice roll with nothing */
     roll: { payload: RollPayload; response: CheckResult | undefined };
     "char.create": { payload: CharacterPatch & { name: string }; response: CharacterView };
     "char.get": { payload: { characterId: string }; response: CharacterView };
@@ -48,8 +48,19 @@ export type SecretRollPush = { type: "secretRoll"; userId: number; name: string;
 export const CHECK_MODES = ["boon", "bane"] as const;
 export type CheckMode = (typeof CHECK_MODES)[number];
 
-/** `skillIndex` points into the skills of the caller's active character; the server reads value and name from the stored record. */
-export type RollPayload = { kind: "dice"; notation: string } | { kind: "skill"; skillIndex: number; mode?: CheckMode };
+/**
+ * `skillIndex` points into the skills of the caller's active character; the server reads value and name from the stored record.
+ * `push` rolls the caller's last skill roll again if it failed, and the character who rolled it takes `condition`.
+ */
+export type RollPayload =
+  | { kind: "dice"; notation: string }
+  | { kind: "skill"; skillIndex: number; mode?: CheckMode }
+  | { kind: "push"; condition: ConditionKey };
+
+/** What `roll` refuses a push with when the caller's last roll was no failed skill roll; the sheet compares the whole text. */
+export const ROLL_NO_PUSH = "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.";
+/** What `roll` refuses a push with when the character already has the condition; the roll can still be pushed with another one. */
+export const ROLL_PUSH_TAKEN = "ROLL_PUSH_TAKEN: That condition is already active. Choose another one.";
 
 /** The notation's space-separated parts; `extra` only catches a fifth one; `secret` keeps the roll out of the channel. */
 export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string; secret?: boolean };

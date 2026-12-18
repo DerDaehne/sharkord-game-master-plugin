@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import {
   CONDITION_ATTRIBUTE,
+  ROLL_NO_PUSH,
   type CharacterPatch,
   type CharacterView,
   type CheckMode,
@@ -242,17 +243,32 @@ function SkillRolls({ character }: { character: CharacterView }) {
   const error = formError;
   const [mode, setMode] = useState<CheckMode>();
   const [rolled, setRolled] = useState("");
+  /** the trimmed name of the skill whose failed roll may be pushed */
+  const [failed, setFailed] = useState<string>();
   const groupId = useId();
   const targetId = useId();
   const target = useRollTarget();
   const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
     setRolled("");
+    setFailed(undefined);
     const result = await run(() => callAction("roll", { kind: "skill", skillIndex, ...(mode && { mode }) }));
     if (result) {
       // Boon and bane depend on the moment, so the next roll starts without one.
       setMode(undefined);
-      setRolled(rolledText(skill.name.trim(), result.outcome));
+      const name = skill.name.trim();
+      setRolled(rolledText(`Rolled ${name || "a check"}`, name, result.outcome));
+      if (result.outcome === "failure") setFailed(name);
+    }
+  };
+  // A pushed roll cannot be pushed again, whatever it shows.
+  const push = async (name: string, condition: ConditionKey) => {
+    if (busy) return;
+    setRolled("");
+    const result = await run(() => callAction("roll", { kind: "push", condition }));
+    if (result) {
+      setFailed(undefined);
+      setRolled(rolledText(`Pushed ${name || "a check"}, took ${capitalize(condition)}`, name, result.outcome));
     }
   };
   return (
@@ -268,6 +284,16 @@ function SkillRolls({ character }: { character: CharacterView }) {
         busy={busy}
         onRoll={(skill, index) => void roll(skill, index)}
       />
+      {/* The server has no roll to push after ROLL_NO_PUSH; any other refusal leaves the offer to try again. */}
+      {failed !== undefined && error !== ROLL_NO_PUSH && (
+        <PushOffer
+          name={failed}
+          conditions={character.conditions}
+          targetId={targetId}
+          busy={busy}
+          onPush={(condition) => void push(failed, condition)}
+        />
+      )}
       {error && (
         <p role="alert" style={errorStyle}>
           Not rolled: {error}
@@ -282,9 +308,69 @@ function SkillRolls({ character }: { character: CharacterView }) {
 }
 
 /** "Rolled Sneaking: Dragon. Sneaking is marked for advancement." The card's words; the mark follows the outcome as on the server. */
-function rolledText(name: string, outcome: CheckOutcome): string {
-  const rolled = `Rolled ${name || "a check"}: ${OUTCOME_WORD[outcome]}.`;
+function rolledText(what: string, name: string, outcome: CheckOutcome): string {
+  const rolled = `${what}: ${OUTCOME_WORD[outcome]}.`;
   return marksAdvancement(outcome) ? `${rolled} ${name || "The skill"} is marked for advancement.` : rolled;
+}
+
+type PushOfferProps = {
+  name: string;
+  conditions: CharacterView["conditions"];
+  targetId: string;
+  busy: boolean;
+  onPush: (condition: ConditionKey) => void;
+};
+
+// The choice is read against the conditions still free, so one that becomes active elsewhere
+// leaves the choice empty. No condition is chosen for the user.
+function PushOffer({ name, conditions, targetId, busy, onPush }: PushOfferProps) {
+  const [picked, setPicked] = useState<ConditionKey>();
+  const labelId = useId();
+  const selectId = useId();
+  const free = CONDITIONS.filter((key) => !conditions[key]);
+  if (free.length === 0) return <p style={mutedStyle}>All conditions are active, so this roll cannot be pushed.</p>;
+  const condition = picked && free.includes(picked) ? picked : undefined;
+  const what = name || "a check";
+  return (
+    <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <span id={labelId} className={LABEL_CLASS}>
+        Push {what}: take a condition
+      </span>
+      <div style={lineStyle}>
+        <label htmlFor={selectId} className={LABEL_CLASS}>
+          Condition to take
+        </label>
+        <select
+          id={selectId}
+          value={condition ?? ""}
+          className={INPUT_CLASS}
+          style={{ ...nativeDarkStyle, width: "auto" }}
+          onChange={(event) => setPicked(event.currentTarget.value as ConditionKey)}
+        >
+          <option value="" disabled>
+            Choose a condition
+          </option>
+          {free.map((key) => (
+            <option key={key} value={key}>
+              {capitalize(key)}
+            </option>
+          ))}
+        </select>
+        {/* Locked until a condition is chosen (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Push ${what}`}
+          aria-describedby={targetId}
+          aria-disabled={!condition || busy || undefined}
+          style={condition ? undefined : lockedStyle}
+          onClick={() => condition && onPush(condition)}
+        >
+          Push
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 type ModeChoiceProps = { groupId: string; mode: CheckMode | undefined; onChange: (mode: CheckMode | undefined) => void };

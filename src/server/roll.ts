@@ -3,9 +3,13 @@ import { randomInt } from "node:crypto";
 import {
   CHECK_MODES,
   CHECK_ROLL_COMPONENT,
+  CONDITION_ATTRIBUTE,
   DICE_ROLL_COMPONENT,
+  ROLL_NO_PUSH,
+  ROLL_PUSH_TAKEN,
   type CheckArgs,
   type CheckMode,
+  type ConditionKey,
   type GameMasterContract,
   type RollArgs,
   type RollPayload,
@@ -17,12 +21,16 @@ import { gmUserIds } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
+/** A failed skill roll its roller may push: the same check again, for the character and skill it was rolled for. */
+type Pushable = Check & { characterId: string; skillIndex: number; name: string };
 
 const CHECK_BAD_VALUE = `CHECK_BAD_VALUE: The value must be a whole number from ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}. Fill in value, e.g. 12.`;
 const CHECK_BAD_MODE = "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.";
+const CONDITION_KEYS = Object.keys(CONDITION_ATTRIBUTE).map((key) => `'${key}'`).join(" | ");
 const ROLL_BAD_PAYLOAD =
-  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' }. " +
-  "Send dice notation such as 2d6+1, or the position of a skill on your active character's sheet, counted from 0.";
+  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
+  `or { kind: 'push', condition: ${CONDITION_KEYS} }. ` +
+  "Send dice notation such as 2d6+1, the position of a skill on your active character's sheet, counted from 0, or the condition to take for a push.";
 const ROLL_NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
 const ROLL_NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 
@@ -54,6 +62,10 @@ const CHECK_ARGS: TCommandArg[] = [
 
 export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Characters, rollDie: RollDie = fairDie) {
   const store = new CharacterStore(ctx);
+  // ponytail: in memory only, so a reload or restart forgets it; no expiry, it stands until the
+  // caller's next roll through the action, and a push through the API may come much later.
+  // Store it with a time if a stale push matters in play.
+  const pushable = new Map<number, Pushable>();
   ctx.commands.register({
     name: "db-roll",
     // The composer offers every command whose description contains the typed line, and
@@ -88,12 +100,17 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
 
   ctx.actions.register({
     name: "roll",
-    description: "Rolls dice notation, or a check of a skill of the caller's active character, into the caller's open channel.",
+    description:
+      "Rolls dice notation, or a check of a skill of the caller's active character, into the caller's open channel; " +
+      "or pushes the caller's last roll if it was a failed skill check.",
     executes: async (invoker, payload) => {
       const request = readPayload(payload);
       await assertCanWrite(ctx, invoker);
+      if (request.kind === "push") return push(invoker, request.condition);
+      // Each roll that reaches the channel replaces the caller's last one, which a push could take.
       if (request.kind === "dice") {
         await postRoll(ctx, invoker, request.notation, rollDie);
+        pushable.delete(invoker.userId);
         return undefined;
       }
       const character = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
@@ -101,11 +118,37 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
       // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
       // set. Add the expected name to the payload when that matters in play.
       const skill = character.skills[request.skillIndex] ?? fail(ROLL_NO_SKILL);
-      const result = await postCheck(ctx, invoker, { value: skill.value, mode: request.mode, label: skill.name.trim() || undefined }, rollDie);
+      const check = { value: skill.value, mode: request.mode, label: skill.name.trim() || undefined };
+      const result = await postCheck(ctx, invoker, check, rollDie);
+      if (result.outcome === "failure") {
+        pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex: request.skillIndex, name: skill.name });
+      } else pushable.delete(invoker.userId);
       if (marksAdvancement(result.outcome)) await markForAdvancement(character.id, request.skillIndex, skill.name);
       return result;
     },
   });
+
+  /**
+   * Takes the failed roll before the first await, so a second push at the same time finds none.
+   * Only a condition that is already active puts it back, unless a newer roll stands by then.
+   * Once the condition is saved it stays, even if the card cannot be sent.
+   */
+  async function push(invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
+    const { userId } = invoker;
+    const failed = pushable.get(userId) ?? fail(ROLL_NO_PUSH);
+    pushable.delete(userId);
+    const saved = await changeCharacter(failed.characterId, ({ conditions }) => {
+      if (conditions[condition]) fail(ROLL_PUSH_TAKEN);
+      return { conditions: { [condition]: true } };
+    }).catch((error: Error) => {
+      if (error.message === ROLL_PUSH_TAKEN && !pushable.has(userId)) pushable.set(userId, failed);
+      throw error;
+    });
+    if (!saved) fail(ROLL_NO_CHARACTER);
+    const result = await postCheck(ctx, invoker, failed, rollDie, condition);
+    if (marksAdvancement(result.outcome)) await markForAdvancement(failed.characterId, failed.skillIndex, failed.name);
+    return result;
+  }
 
   /** After the card is in the channel: a failed write is logged, so the sheet does not say "Not rolled" for a roll that stands. */
   async function markForAdvancement(characterId: string, skillIndex: number, name: string) {
@@ -150,12 +193,15 @@ const isCheckValue = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= MIN_CHECK_VALUE && (value as number) <= MAX_CHECK_VALUE;
 const isCheckMode = (mode: unknown): mode is CheckMode => (CHECK_MODES as readonly unknown[]).includes(mode);
 const isSkillIndex = (index: unknown): index is number => Number.isInteger(index) && (index as number) >= 0;
+// Own keys only: "toString" or "__proto__" are in every object, but no condition.
+const isCondition = (condition: unknown): condition is ConditionKey => typeof condition === "string" && Object.hasOwn(CONDITION_ATTRIBUTE, condition);
 
 /** The skill index is the only number a client sends; value and name come from the stored character. */
 function readPayload(payload: unknown): RollPayload {
-  const { kind, notation, skillIndex, mode } = (payload ?? {}) as Partial<Record<string, unknown>>;
+  const { kind, notation, skillIndex, mode, condition } = (payload ?? {}) as Partial<Record<string, unknown>>;
   if (kind === "dice" && typeof notation === "string") return { kind, notation };
   if (kind === "skill" && isSkillIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
+  if (kind === "push" && isCondition(condition)) return { kind, condition };
   throw new Error(ROLL_BAD_PAYLOAD);
 }
 
@@ -170,10 +216,11 @@ async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string
   return result;
 }
 
-async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, label }: Check, rollDie: RollDie): Promise<CheckResult> {
+/** `taken`: the condition a push took, which the message names. */
+async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, label }: Check, rollDie: RollDie, taken?: ConditionKey): Promise<CheckResult> {
   const channelId = openChannel(invoker);
   const result = rollCheck(value, mode, rollDie);
-  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker), result, label), {
+  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker), result, label, taken), {
     parentMessageId: invoker.parentMessageId,
     previews: false,
     components: [{ name: CHECK_ROLL_COMPONENT, props: result }],
@@ -236,11 +283,14 @@ function checkLine({ value, mode, rolls, keptIndex }: CheckResult): string {
   return `against ${value}${mode ? ` with a ${mode}` : ""}: ${dice}.`;
 }
 
-/** Everything the check card draws, as text for readers who see no plugin cards. */
-export function describeCheck(name: string, result: CheckResult, label?: string): string {
+/** Everything the check card draws, as text for readers who see no plugin cards; a push also names the condition it took. */
+export function describeCheck(name: string, result: CheckResult, label?: string, taken?: ConditionKey): string {
   const what = label === undefined ? "a check" : Bun.escapeHTML(label);
-  return `<p><strong>${Bun.escapeHTML(name)}</strong> rolled ${what} ${checkLine(result)} <strong>${OUTCOME_TEXT[result.outcome]}</strong></p>`;
+  const rolled = taken === undefined ? `rolled ${what}` : `pushed ${what}, taking ${capitalize(taken)},`;
+  return `<p><strong>${Bun.escapeHTML(name)}</strong> ${rolled} ${checkLine(result)} <strong>${OUTCOME_TEXT[result.outcome]}</strong></p>`;
 }
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The caller's toast for a check, plain text. */
 export function checkAnswer(result: CheckResult, secret = false): string {

@@ -2,7 +2,16 @@ import { expect, test } from "bun:test";
 import { ChannelPermission, Permission, type PluginContext, type TInvokerContext, type TPluginMessageComponent } from "@sharkord/plugin-sdk";
 // The host's limit lives in Sharkord's shared package, which the setup does not link.
 import { PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES } from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
-import { CHECK_ROLL_COMPONENT, DICE_ROLL_COMPONENT, type Character, type CharacterView, type GameMasterContract, type Skill } from "../contract";
+import {
+  CHECK_ROLL_COMPONENT,
+  DICE_ROLL_COMPONENT,
+  ROLL_NO_PUSH,
+  ROLL_PUSH_TAKEN,
+  type Character,
+  type CharacterView,
+  type GameMasterContract,
+  type Skill,
+} from "../contract";
 import type { CheckResult } from "../dice/check";
 import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL_HELP, type RollDie } from "../dice/dice";
 import { registerCharacters } from "./characters";
@@ -68,14 +77,15 @@ async function freshSetup(userName = "Alice", rollDie: RollDie = alternatingDie(
       },
     },
   } as unknown as PluginContext<GameMasterContract>;
-  registerRoll(ctx, await registerCharacters(ctx, createWriteQueue()), rollDie);
+  const queue = createWriteQueue();
+  registerRoll(ctx, await registerCharacters(ctx, queue), rollDie);
   const call = (name: string, payload: unknown, invoker: TInvokerContext = inChannel) => actions.get(name)!.executes(invoker, payload);
   /** the roller's first character, so the active one */
   const createCharacter = async (...skills: Skill[]) => (await call("char.create", { name: "Ylva", skills })) as CharacterView;
   const storedCharacter = (id: string) => JSON.parse(fake.stored.get(`char:${id}`)!) as Character;
   /** what storage holds and what was pushed, to compare before and after a roll */
   const traces = () => ({ stored: Object.fromEntries(fake.stored), pushes: fake.pushes.length });
-  return { ...fake, commands, actions, sent, rights, rightsAsked, whileSending, call, createCharacter, storedCharacter, traces };
+  return { ...fake, commands, actions, sent, rights, rightsAsked, whileSending, queue, call, createCharacter, storedCharacter, traces };
 }
 
 const skill = (name: string, value: number, advancement = false): Skill => ({ name, attribute: "AGL", value, trained: false, advancement });
@@ -83,8 +93,9 @@ const AWARENESS = skill("Awareness", 9);
 const SNEAKING = skill(" Sneaking ", 12);
 
 const BAD_PAYLOAD =
-  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' }. " +
-  "Send dice notation such as 2d6+1, or the position of a skill on your active character's sheet, counted from 0.";
+  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
+  "or { kind: 'push', condition: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened' }. " +
+  "Send dice notation such as 2d6+1, the position of a skill on your active character's sheet, counted from 0, or the condition to take for a push.";
 const NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
 const NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 const BAD_VALUE = "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12.";
@@ -566,4 +577,347 @@ test("the roll and check commands ask no rights: the host checks them before a c
   await commands.get("db-check")!.executes(inChannel, { value: "12" });
 
   expect([sent.length, rightsAsked]).toEqual([2, []]);
+});
+
+const pushPayload = (condition: unknown) => ({ kind: "push", condition });
+/** the message a call rejects with, or "resolved" */
+const refusal = (answer: Promise<unknown>) =>
+  answer.then(
+    () => "resolved",
+    (error: Error) => error.message,
+  );
+const gmInChannel: TInvokerContext = { ...inChannel, userId: GM };
+/** a face above every value in these tests, so the roll fails */
+const FAIL = 15;
+
+test("the push refusals are whole sentences with their code", () => {
+  expect([ROLL_NO_PUSH, ROLL_PUSH_TAKEN]).toEqual([
+    "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.",
+    "ROLL_PUSH_TAKEN: That condition is already active. Choose another one.",
+  ]);
+});
+
+test("a push after a failure saves the condition and nothing else, pushes the character to owner, game masters and voice channel, and rolls the same check again", async () => {
+  const { createCharacter, call, storedCharacter, pushes, sent, voice } = await freshSetup("Alice", facesDie(FAIL, 3, FAIL, 3));
+  const character = await createCharacter(AWARENESS, skill("Sneaking", 14));
+  voice.set(3, [ROLLER]);
+  await call("roll", { kind: "skill", skillIndex: 1, mode: "bane" });
+  const before = storedCharacter(character.id);
+  const pushed = pushes.length;
+
+  const answer = (await call("roll", pushPayload("dazed"), { ...inChannel, channelId: 6 })) as CheckResult;
+
+  const dazed = { ...before, conditions: { ...before.conditions, dazed: true } };
+  expect(storedCharacter(character.id)).toEqual(dazed);
+  expect(pushes.slice(pushed)).toEqual([
+    { to: "users", userIds: [ROLLER, GM], data: { type: "character", character: dazed, active: true } },
+    {
+      to: "voice",
+      channelId: 3,
+      data: { type: "voiceState", userId: ROLLER, state: { characterId: character.id, name: "Ylva", hp: dazed.hp, wp: dazed.wp, conditions: ["dazed"] } },
+    },
+  ]);
+  expect(answer).toEqual({ value: 14, mode: "bane", rolls: [FAIL, 3], keptIndex: 0, outcome: "failure" });
+  expect(sent.at(-1)).toEqual({
+    channelId: 6,
+    content: "<p><strong>Alice</strong> pushed Sneaking, taking Dazed, against 14 with a bane: 15 and 3, kept 15. <strong>Failure.</strong></p>",
+    options: { previews: false, components: [{ name: CHECK_ROLL_COMPONENT, props: answer }] },
+  });
+});
+
+test("a push of a skill without a name says it pushed a check", async () => {
+  const { createCharacter, call, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(skill("   ", 12));
+  await call("roll", skillPayload);
+
+  await call("roll", pushPayload("angry"));
+
+  expect(sent.at(-1)!.content).toBe("<p><strong>Alice</strong> pushed a check, taking Angry, against 12: 15. <strong>Failure.</strong></p>");
+});
+
+test("a pushed roll cannot be pushed again, even when it fails", async () => {
+  const { createCharacter, call, sent, traces } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const pushed = (await call("roll", pushPayload("dazed"))) as CheckResult;
+  const before = traces();
+
+  expect([pushed.outcome, await refusal(call("roll", pushPayload("angry")))]).toEqual(["failure", ROLL_NO_PUSH]);
+  expect([traces(), sent.length]).toEqual([before, 2]);
+});
+
+test.each([
+  ["a success", 5],
+  ["a dragon", 1],
+  ["a demon", 20],
+])("after %s a push is refused with ROLL_NO_PUSH and sends, saves and pushes nothing", async (_what, face) => {
+  const { createCharacter, call, sent, traces } = await freshSetup("Alice", facesDie(face));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const before = traces();
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(ROLL_NO_PUSH);
+  expect([traces(), sent.length]).toEqual([before, 1]);
+});
+
+test("without any roll a push is refused with ROLL_NO_PUSH and sends, saves and pushes nothing", async () => {
+  const { createCharacter, call, sent, traces } = await freshSetup();
+  await createCharacter(SNEAKING);
+  const before = traces();
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(ROLL_NO_PUSH);
+  expect([traces(), sent.length]).toEqual([before, 0]);
+});
+
+test.each([
+  ["a dice roll", dicePayload],
+  ["a successful skill roll", skillPayload],
+] as const)("%s after a failed roll replaces it, so a push is refused with ROLL_NO_PUSH", async (_what, payload) => {
+  const { createCharacter, call } = await freshSetup("Alice", facesDie(FAIL, 5));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  await call("roll", payload);
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(ROLL_NO_PUSH);
+});
+
+test("a second failed roll replaces the first, so a push rolls the second", async () => {
+  const { createCharacter, call, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL));
+  await createCharacter(AWARENESS, SNEAKING);
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  await call("roll", { kind: "skill", skillIndex: 0 });
+
+  await call("roll", pushPayload("dazed"));
+
+  expect(sent.at(-1)!.content).toStartWith("<p><strong>Alice</strong> pushed Awareness, taking Dazed, against 9: 15.");
+});
+
+test("refused rolls leave a failed roll to push: no right to write, no channel, no such skill, a bad payload", async () => {
+  const { createCharacter, call, rights, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+
+  rights.global = false;
+  expect(await refusal(call("roll", skillPayload))).toBe(NO_WRITE);
+  rights.global = true;
+  expect(await refusal(call("roll", skillPayload, noChannel))).toStartWith("ROLL_NO_CHANNEL: ");
+  expect(await refusal(call("roll", { kind: "skill", skillIndex: 4 }))).toBe(NO_SKILL);
+  expect(await refusal(call("roll", { kind: "skill", skillIndex: -1 }))).toBe(BAD_PAYLOAD);
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+  expect(sent.at(-1)!.content).toContain("pushed Sneaking, taking Dazed");
+});
+
+test("/db-check and /db-roll between a failed roll and its push leave the roll to push", async () => {
+  const { commands, createCharacter, call, sent } = await freshSetup("Alice", facesDie(FAIL, 5, 1, 1, FAIL));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+
+  await commands.get("db-check")!.executes(inChannel, { value: "12" });
+  await commands.get("db-roll")!.executes(inChannel, { term: "2d6" });
+  await commands.get("db-check")!.executes(inChannel, { value: "12", secret: true });
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+  expect(sent.at(-1)!.content).toContain("pushed Sneaking, taking Dazed");
+});
+
+test("another user cannot push the roller's failed roll: the game master is refused with ROLL_NO_PUSH, and the roller still can push", async () => {
+  const { createCharacter, call, sent, traces } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const before = traces();
+
+  expect(await refusal(call("roll", pushPayload("dazed"), gmInChannel))).toBe(ROLL_NO_PUSH);
+  expect([traces(), sent.length]).toEqual([before, 1]);
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+});
+
+test("the condition goes to the character who rolled, even after another one became active", async () => {
+  const { createCharacter, call, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  const ylva = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const brann = (await call("char.create", { name: "Brann", skills: [SNEAKING] })) as CharacterView;
+  await call("char.setActive", { characterId: brann.id });
+
+  await call("roll", pushPayload("scared"));
+
+  expect([storedCharacter(ylva.id).conditions.scared, storedCharacter(brann.id).conditions.scared]).toEqual([true, false]);
+});
+
+test("a push of a condition that is already active is refused with ROLL_PUSH_TAKEN, saves nothing and leaves the roll to push with another one", async () => {
+  const { createCharacter, call, sent, traces, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  const character = await createCharacter(SNEAKING);
+  await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
+  await call("roll", skillPayload);
+  const before = traces();
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(ROLL_PUSH_TAKEN);
+  expect([traces(), sent.length]).toEqual([before, 1]);
+
+  expect(await refusal(call("roll", pushPayload("angry")))).toBe("resolved");
+  const { dazed, angry } = storedCharacter(character.id).conditions;
+  expect([dazed, angry, sent.length]).toEqual([true, true, 2]);
+});
+
+test("a push with anything but one of the six conditions is refused with ROLL_BAD_PAYLOAD naming the push, and leaves the roll to push", async () => {
+  const { createCharacter, call, sent, traces } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const before = traces();
+
+  expect(BAD_PAYLOAD).toContain("{ kind: 'push', condition: ");
+  for (const condition of ["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf", "Dazed", "", 5, null, undefined]) {
+    expect(await refusal(call("roll", pushPayload(condition)))).toBe(BAD_PAYLOAD);
+  }
+  expect([traces(), sent.length]).toEqual([before, 1]);
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+});
+
+test("a push reads the payload, then the channel, then the right to write, then the failed roll; refusals before the roll leave it to push", async () => {
+  const { createCharacter, call, rights, rightsAsked, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(SNEAKING);
+  rights.global = false;
+
+  expect(await refusal(call("roll", pushPayload("toString"), noChannel))).toBe(BAD_PAYLOAD);
+  expect(await refusal(call("roll", pushPayload("dazed"), noChannel))).toStartWith("ROLL_NO_CHANNEL: ");
+  expect(rightsAsked).toEqual([]);
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(NO_WRITE);
+  rights.global = true;
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(ROLL_NO_PUSH);
+
+  await call("roll", skillPayload);
+  rights.inChannel = false;
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(NO_WRITE);
+  expect(await refusal(call("roll", pushPayload("dazed"), noChannel))).toStartWith("ROLL_NO_CHANNEL: ");
+  rights.inChannel = true;
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+  expect(sent.length).toBe(2);
+});
+
+test("two pushes at the same time post one card and save one condition, and the second is refused with ROLL_NO_PUSH", async () => {
+  const { createCharacter, call, sent, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL));
+  const character = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+
+  const answers = await Promise.all([refusal(call("roll", pushPayload("dazed"))), refusal(call("roll", pushPayload("angry")))]);
+
+  const { dazed, angry } = storedCharacter(character.id).conditions;
+  expect([answers, sent.length, dazed, angry]).toEqual([["resolved", ROLL_NO_PUSH], 2, true, false]);
+});
+
+test("a condition already active does not put the roll back over a newer failed roll, which is the one a push takes next", async () => {
+  const { createCharacter, call, queue, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL));
+  const character = await createCharacter(AWARENESS, SNEAKING);
+  await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  // Holds the owner's queue, so the push has taken the roll and waits there while the newer roll is made.
+  let release = () => {};
+  const held = queue.run(ROLLER, () => new Promise<void>((resolve) => (release = resolve)));
+  const taken = refusal(call("roll", pushPayload("dazed")));
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  release();
+  await held;
+
+  expect(await taken).toBe(ROLL_PUSH_TAKEN);
+  await call("roll", pushPayload("angry"));
+  expect(sent.at(-1)!.content).toStartWith("<p><strong>Alice</strong> pushed Awareness, taking Angry, against 9: 15.");
+});
+
+test("a push for a character deleted since the roll is refused with ROLL_NO_CHARACTER, sends nothing and uses the roll up", async () => {
+  const { createCharacter, call, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  const character = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  await call("char.delete", { characterId: character.id });
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe(NO_CHARACTER);
+  await createCharacter(SNEAKING);
+  expect([await refusal(call("roll", pushPayload("dazed"))), sent.length]).toEqual([ROLL_NO_PUSH, 1]);
+});
+
+test("a push whose character can no longer be read is refused with that sentence and uses the roll up", async () => {
+  const { createCharacter, call, stored, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  const character = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const saved = stored.get(`char:${character.id}`)!;
+  stored.set(`char:${character.id}`, JSON.stringify({ ...JSON.parse(saved), schemaVersion: 2 }));
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("This character was saved by a newer plugin version. Update the plugin.");
+  stored.set(`char:${character.id}`, saved);
+  expect([await refusal(call("roll", pushPayload("dazed"))), sent.length]).toEqual([ROLL_NO_PUSH, 1]);
+});
+
+test("a card that cannot be sent after the push leaves the condition saved and the roll used up", async () => {
+  const { createCharacter, call, storedCharacter, whileSending } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  const character = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  whileSending.run = async () => {
+    throw new Error("Channel not found.");
+  };
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("Channel not found.");
+  whileSending.run = undefined;
+  expect([storedCharacter(character.id).conditions.dazed, await refusal(call("roll", pushPayload("angry")))]).toEqual([true, ROLL_NO_PUSH]);
+});
+
+test.each([
+  ["dragon", 1],
+  ["demon", 20],
+])("a pushed %s marks the skill that was rolled for advancement", async (_what, face) => {
+  const { createCharacter, call, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, face));
+  const character = await createCharacter(AWARENESS, SNEAKING, skill("Climbing", 7));
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  const before = storedCharacter(character.id);
+
+  const answer = (await call("roll", pushPayload("sickly"))) as CheckResult;
+
+  expect(answer.rolls).toEqual([face]);
+  expect(storedCharacter(character.id)).toEqual({
+    ...before,
+    conditions: { ...before.conditions, sickly: true },
+    skills: before.skills.with(1, { ...before.skills[1]!, advancement: true }),
+  });
+});
+
+test("a pushed dragon keeps the changes saved while its card was sent: the mark is built from the fresh record", async () => {
+  const { createCharacter, call, storedCharacter, whileSending } = await freshSetup("Alice", facesDie(FAIL, 1));
+  const character = await createCharacter(AWARENESS, SNEAKING);
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  const awareness = { ...AWARENESS, value: 10 };
+  const sneaking = { ...SNEAKING, trained: true };
+  whileSending.run = () => call("char.update", { characterId: character.id, patch: { skills: [awareness, sneaking], conditions: { angry: true } } });
+
+  await call("roll", pushPayload("dazed"));
+
+  const stored = storedCharacter(character.id);
+  expect([stored.skills, stored.conditions.dazed, stored.conditions.angry]).toEqual([
+    [awareness, { ...sneaking, advancement: true }],
+    true,
+    true,
+  ]);
+});
+
+test("a pushed dragon on a skill renamed since the roll rolls the old check and marks nothing", async () => {
+  const { createCharacter, call, storedCharacter, sent } = await freshSetup("Alice", facesDie(FAIL, 1));
+  const character = await createCharacter(AWARENESS, SNEAKING);
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  const renamed = [AWARENESS, { ...SNEAKING, name: "Climbing", value: 3 }];
+  await call("char.update", { characterId: character.id, patch: { skills: renamed } });
+
+  await call("roll", pushPayload("dazed"));
+
+  expect(sent.at(-1)!.content).toStartWith("<p><strong>Alice</strong> pushed Sneaking, taking Dazed, against 12: 1.");
+  expect(storedCharacter(character.id).skills).toEqual(renamed);
+});
+
+test("a mark that cannot be saved after a pushed dragon is logged, and the push still answers with the card it posted", async () => {
+  const { createCharacter, call, sent, stored, errors, whileSending } = await freshSetup("Alice", facesDie(FAIL, 1));
+  const character = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  whileSending.run = async () => stored.set(`char:${character.id}`, JSON.stringify({ ...character, schemaVersion: 2 }));
+
+  const answer = (await call("roll", pushPayload("dazed"))) as CheckResult;
+
+  expect([answer.outcome, sent.length]).toEqual(["dragon", 2]);
+  expect(sent[1]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
+  expect(errors).toEqual([`Could not mark skill 0 of ${character.id} for advancement: This character was saved by a newer plugin version. Update the plugin.`]);
 });
