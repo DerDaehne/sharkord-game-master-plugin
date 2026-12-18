@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import type { CharacterPatch, CharacterView } from "../contract";
+import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView } from "../contract";
 import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, installUiMock, sdk, ui } from "./sdk-mock";
@@ -17,7 +17,8 @@ installUiMock();
 const { createRoot } = await import("react-dom/client");
 const { VoiceSheet } = await import("./voice-sheet");
 const { DragonbanePage } = await import("./dragonbane-page");
-const { components } = await import("./index");
+const { components, messageComponents } = await import("./index");
+const { CheckRoll } = await import("./dice-roll");
 
 // Written out, not taken from the component: a user's bound key is stored under this id.
 const HOTKEY_ID = "toggle-character-sheet";
@@ -344,4 +345,8 @@ test("a failed load shows the server's message instead of a choice", async () =>
 
 test("the plugin registers the voice sheet beside camera and screen share", () => {
   expect(components[PluginSlot.VOICE_CONTROLS]).toEqual([VoiceSheet]);
+});
+
+test("the plugin registers the check card under the component name the server sends", () => {
+  expect(messageComponents[CHECK_ROLL_COMPONENT] === CheckRoll).toBe(true);
 });

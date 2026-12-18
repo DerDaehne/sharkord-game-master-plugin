@@ -335,6 +335,7 @@ test("the roll action rejects a check without a valid value, mode or label and p
     { kind: "check", value: 12, label: "   " },
     { kind: "check", value: 12, label: "x".repeat(41) },
     { kind: "check", value: 12, label: "Sneak\ning" },
+    { kind: "check", value: 12, label: "Sneak\uD800" },
     { kind: "check", value: 12, label: 7 },
   ]) {
     await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow(BAD_PAYLOAD);
