@@ -343,6 +343,17 @@ test("the roll action with a skill rolls the stored skill of the caller's active
   expect(fromAction.sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
 });
 
+test("the roll action rolls and marks only the caller's own active character, whatever character or user the payload names", async () => {
+  const { call, createCharacter, sent, storedCharacter } = await freshSetup("Alice", facesDie(1));
+  const gwens = (await call("char.create", { name: "Brann", skills: [skill("Sneaking", 3)] }, { ...inChannel, userId: GM })) as CharacterView;
+  const alices = await createCharacter(skill("Sneaking", 12));
+
+  await call("roll", { kind: "skill", skillIndex: 0, characterId: gwens.id, userId: GM });
+
+  expect(sent.map((message) => message.content)).toEqual(["<p><strong>Alice</strong> rolled Sneaking against 12: 1. <strong>Dragon, a success.</strong></p>"]);
+  expect([storedCharacter(alices.id).skills[0]!.advancement, storedCharacter(gwens.id).skills[0]!.advancement]).toEqual([true, false]);
+});
+
 test("a skill name of only spaces rolls as a check, and a display name and a skill name with markup are escaped", async () => {
   const { sent, createCharacter, call } = await freshSetup("<img src=x onerror=alert(1)>", facesDie(5, 5));
   await createCharacter(skill("   ", 12), skill("<b>Sneak</b>", 12));
@@ -456,6 +467,17 @@ test("a skill renamed between the roll and the mark stays renamed and unmarked",
 
   expect(storedCharacter(character.id).skills).toEqual(renamed);
   expect(pushes.slice(pushed).map(({ data }) => data.type)).toEqual(["character"]);
+});
+
+test("a change to the skills between the roll and the mark is kept, and the mark is set on top of it", async () => {
+  const { createCharacter, call, storedCharacter, whileSending } = await freshSetup("Alice", facesDie(1));
+  const character = await createCharacter(AWARENESS, SNEAKING);
+  const changed = [{ ...AWARENESS, value: 10 }, { ...SNEAKING, trained: true }];
+  whileSending.run = () => call("char.update", { characterId: character.id, patch: { skills: changed } });
+
+  await call("roll", { kind: "skill", skillIndex: 1 });
+
+  expect(storedCharacter(character.id).skills).toEqual([changed[0]!, { ...changed[1]!, advancement: true }]);
 });
 
 test("a mark that cannot be saved is logged, and the roll still answers with the card it posted", async () => {
