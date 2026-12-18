@@ -202,7 +202,7 @@ up as described under Requirements, and the plugin switched on.
    condition at once (your voice card and the "GM" page show it), and a second
    card, "… pushed Sneaking, taking Dazed, …", rolls the same check again. Only
    a failure can be pushed, not a Demon, and only once; the next "Roll" ends the
-   offer. Below it is the whole sheet, read-only; edit it on the
+   offer. Below the section is the whole sheet, read-only; edit it on the
    "Dragonbane" page. With several characters, "Active character" switches
    between them. The button, Esc or the close button closes the panel; a click
    elsewhere leaves it open, so you can still talk and type. With hotkeys turned on
