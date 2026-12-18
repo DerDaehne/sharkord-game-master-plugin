@@ -1050,3 +1050,20 @@ test("a roll action registered again, as on a reload, has no failed roll to push
 
   expect(await refusal(second.call("roll", pushPayload("dazed")))).toBe(ROLL_NO_PUSH);
 });
+
+test("a newer failed roll pushed while a refused push waits keeps the older roll from coming back", async () => {
+  const { createCharacter, call, queue } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL, FAIL));
+  const character = await createCharacter(AWARENESS, SNEAKING);
+  await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  const hold = holdQueue(queue);
+  const taken = refusal(call("roll", pushPayload("dazed")));
+  await hold.queued(1);
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  const pushed = refusal(call("roll", pushPayload("angry")));
+  await hold.queued(2);
+  await hold.release();
+
+  expect([await taken, await pushed]).toEqual([ROLL_PUSH_TAKEN, "resolved"]);
+  expect(await refusal(call("roll", pushPayload("scared")))).toBe(ROLL_NO_PUSH);
+});

@@ -67,9 +67,11 @@ type Roller = {
   store: CharacterStore;
   changeCharacter: Characters["changeCharacter"];
   rollDie: RollDie;
-  /** null: the caller's last roll left nothing to push, so a refused push does not put an older one back */
-  pushable: Map<number, Pushable | null>;
+  /** null: the caller's last roll left nothing to push; Taking: a push of it is on its way */
+  pushable: Map<number, Pushable | Taking | null>;
 };
+/** Stands while a push waits, so any roll or push since replaces it and the push does not put its roll back. */
+type Taking = { taking: Pushable };
 
 export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Characters, rollDie: RollDie = fairDie) {
   // ponytail: the failed rolls live in memory only, so a reload or restart forgets them; no expiry,
@@ -151,15 +153,23 @@ async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex,
 async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
   const { ctx, changeCharacter, rollDie, pushable } = roller;
   const { userId } = invoker;
-  const failed = pushable.get(userId) ?? fail(ROLL_NO_PUSH);
-  pushable.delete(userId);
+  const entry = pushable.get(userId);
+  const failed = entry && !("taking" in entry) ? entry : fail(ROLL_NO_PUSH);
+  const taking: Taking = { taking: failed };
+  pushable.set(userId, taking);
+  const settle = (back?: Pushable) => {
+    if (pushable.get(userId) !== taking) return;
+    if (back) pushable.set(userId, back);
+    else pushable.delete(userId);
+  };
   const saved = await changeCharacter(failed.characterId, ({ conditions }) => {
     if (conditions[condition]) fail(ROLL_PUSH_TAKEN);
     return { conditions: { [condition]: true } };
   }).catch((error: Error) => {
-    if (error.message === ROLL_PUSH_TAKEN && !pushable.has(userId)) pushable.set(userId, failed);
+    settle(error.message === ROLL_PUSH_TAKEN ? failed : undefined);
     throw error;
   });
+  settle();
   if (!saved) fail(ROLL_NO_CHARACTER);
   const result = await postCheck(ctx, invoker, failed, rollDie, condition);
   if (marksAdvancement(result.outcome)) await markForAdvancement(roller, failed.characterId, failed.skillIndex, failed.name);
