@@ -27,6 +27,8 @@ export const sdk = {
   hotkeysEnabled: false,
   /** each hotkey action by id, as the most recently rendered component registered it */
   hotkeys: {} as Record<string, { label: string; handler: (phase: "down" | "up") => void }>,
+  /** every notification a component asked useNotify for, oldest first */
+  notifications: [] as { title: string; body?: string }[],
 };
 
 const HOTKEY_LABELS = { unbound: "Not bound", recording: "Press a key…", clear: "Clear", hint: "Esc cancels" };
@@ -56,8 +58,9 @@ export function installSdkMock() {
       sdk.hotkeys[id] = { label, handler };
     },
     useHotkeyBinding: () => ({ value: undefined, display: undefined, labels: HOTKEY_LABELS, error: undefined, onChange: () => undefined, onClear: () => {} }),
-    // the turn notifier's import, so the plugin's entry module loads in tests
-    useNotify: () => () => {},
+    useNotify: () => (notification: { title: string; body?: string }) => {
+      sdk.notifications.push(notification);
+    },
   }));
 }
 

@@ -228,7 +228,8 @@ up as described under Requirements, and the plugin switched on.
    appears in the top bar, with the number of rolls you have not looked at yet.
    It opens the latest 20 secret rolls of this session, newest first: time, who
    rolled, the roll and its result. With plugin notifications switched on (see
-   Requirements) you also get a notification. The limits:
+   Requirements) you also get a notification that says who rolled, but not the
+   result, since it can show over a shared screen. The limits:
    - Only game masters who are online at that moment get the roll; there is no
      history, and reloading the page empties the list.
    - The button needs "Use plugins", like the rest of the plugin.

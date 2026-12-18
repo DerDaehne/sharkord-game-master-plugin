@@ -17,6 +17,7 @@ let container: HTMLElement;
 
 beforeEach(() => {
   setSystemTime(new Date(2026, 11, 17, 9, 5));
+  sdk.notifications = [];
   container = document.createElement("div");
   root = createRoot(container);
   act(() => root.render(<SecretRolls />));
@@ -83,6 +84,12 @@ test("the list keeps the newest 20 rolls and the count stops at 20", () => {
 
   const shown = entries();
   expect([shown.length, shown[0], shown.at(-1)]).toEqual([20, "09:05 Bob: d20 = 25", "09:05 Bob: d20 = 6"]);
+});
+
+test("each secret roll asks for one notification that names the roller but not the result", () => {
+  secretRoll("Bob", "d20 = 5");
+
+  expect(sdk.notifications).toEqual([{ title: "Secret roll", body: "Bob rolled in secret" }]);
 });
 
 test("the status line announces each secret roll by the roller's name", () => {

@@ -34,7 +34,8 @@ export function SecretRolls() {
     setEntries((list) => [entry, ...list].slice(0, MAX_SECRET_ROLLS));
     if (!open) setUnseen((count) => Math.min(count + 1, MAX_SECRET_ROLLS));
     // Stays silent unless the user switched plugin notifications on; the button does not depend on it.
-    notify({ title: "Secret roll", body: `${data.name}: ${data.text}` });
+    // No result: a notification can show over a shared screen and stays in the system's notification centre.
+    notify({ title: "Secret roll", body: `${data.name} rolled in secret` });
   });
   const toggle = (next: boolean) => {
     setOpen(next);
