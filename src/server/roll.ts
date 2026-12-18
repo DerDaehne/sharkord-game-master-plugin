@@ -23,6 +23,7 @@ type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
 /** A failed skill roll its roller may push: the same check again, for the character and skill it was rolled for. */
 type Pushable = Check & { characterId: string; skillIndex: number; name: string };
+type SkillRequest = Extract<RollPayload, { kind: "skill" }>;
 
 const CHECK_BAD_VALUE = `CHECK_BAD_VALUE: The value must be a whole number from ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}. Fill in value, e.g. 12.`;
 const CHECK_BAD_MODE = "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.";
@@ -60,12 +61,20 @@ const CHECK_ARGS: TCommandArg[] = [
   SECRET_ARG,
 ];
 
+/** What the roll action works with: the host, the characters, the dice and each caller's failed roll to push. */
+type Roller = {
+  ctx: Context;
+  store: CharacterStore;
+  changeCharacter: Characters["changeCharacter"];
+  rollDie: RollDie;
+  pushable: Map<number, Pushable>;
+};
+
 export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Characters, rollDie: RollDie = fairDie) {
-  const store = new CharacterStore(ctx);
-  // ponytail: in memory only, so a reload or restart forgets it; no expiry, it stands until the
-  // caller's next roll through the action, and a push through the API may come much later.
-  // Store it with a time if a stale push matters in play.
-  const pushable = new Map<number, Pushable>();
+  // ponytail: the failed rolls live in memory only, so a reload or restart forgets them; no expiry,
+  // one stands until the caller's next roll through the action, and a push through the API may come
+  // much later. Store it with a time if a stale push matters in play.
+  const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, pushable: new Map() };
   ctx.commands.register({
     name: "db-roll",
     // The composer offers every command whose description contains the typed line, and
@@ -106,61 +115,65 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
     executes: async (invoker, payload) => {
       const request = readPayload(payload);
       await assertCanWrite(ctx, invoker);
-      if (request.kind === "push") return push(invoker, request.condition);
-      // Each roll that reaches the channel replaces the caller's last one, which a push could take.
-      if (request.kind === "dice") {
-        await postRoll(ctx, invoker, request.notation, rollDie);
-        pushable.delete(invoker.userId);
-        return undefined;
-      }
-      const character = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
-      // ponytail: rolls the skill at this index now; one changed between showing and clicking rolls
-      // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
-      // set. Add the expected name to the payload when that matters in play.
-      const skill = character.skills[request.skillIndex] ?? fail(ROLL_NO_SKILL);
-      const check = { value: skill.value, mode: request.mode, label: skill.name.trim() || undefined };
-      const result = await postCheck(ctx, invoker, check, rollDie);
-      if (result.outcome === "failure") {
-        pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex: request.skillIndex, name: skill.name });
-      } else pushable.delete(invoker.userId);
-      if (marksAdvancement(result.outcome)) await markForAdvancement(character.id, request.skillIndex, skill.name);
-      return result;
+      if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
+      if (request.kind === "skill") return rollSkill(roller, invoker, request);
+      await postRoll(ctx, invoker, request.notation, rollDie);
+      roller.pushable.delete(invoker.userId);
+      return undefined;
     },
   });
+}
 
-  /**
-   * Takes the failed roll before the first await, so a second push at the same time finds none.
-   * Only a condition that is already active puts it back, unless a newer roll stands by then.
-   * Once the condition is saved it stays, even if the card cannot be sent.
-   */
-  async function push(invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
-    const { userId } = invoker;
-    const failed = pushable.get(userId) ?? fail(ROLL_NO_PUSH);
-    pushable.delete(userId);
-    const saved = await changeCharacter(failed.characterId, ({ conditions }) => {
-      if (conditions[condition]) fail(ROLL_PUSH_TAKEN);
-      return { conditions: { [condition]: true } };
-    }).catch((error: Error) => {
-      if (error.message === ROLL_PUSH_TAKEN && !pushable.has(userId)) pushable.set(userId, failed);
-      throw error;
+/** Each roll that reaches the channel replaces the caller's last one, which only a failure leaves to push. */
+async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex, mode }: SkillRequest): Promise<CheckResult> {
+  const { ctx, store, rollDie, pushable } = roller;
+  const character = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
+  // ponytail: rolls the skill at this index now; one changed between showing and clicking rolls
+  // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
+  // set. Add the expected name to the payload when that matters in play.
+  const skill = character.skills[skillIndex] ?? fail(ROLL_NO_SKILL);
+  const check = { value: skill.value, mode, label: skill.name.trim() || undefined };
+  const result = await postCheck(ctx, invoker, check, rollDie);
+  if (result.outcome === "failure") {
+    pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex, name: skill.name });
+  } else pushable.delete(invoker.userId);
+  if (marksAdvancement(result.outcome)) await markForAdvancement(roller, character.id, skillIndex, skill.name);
+  return result;
+}
+
+/**
+ * Takes the failed roll before the first await, so a second push at the same time finds none.
+ * Only a condition that is already active puts it back, unless a newer roll stands by then.
+ * Once the condition is saved it stays, even if the card cannot be sent.
+ */
+async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
+  const { ctx, changeCharacter, rollDie, pushable } = roller;
+  const { userId } = invoker;
+  const failed = pushable.get(userId) ?? fail(ROLL_NO_PUSH);
+  pushable.delete(userId);
+  const saved = await changeCharacter(failed.characterId, ({ conditions }) => {
+    if (conditions[condition]) fail(ROLL_PUSH_TAKEN);
+    return { conditions: { [condition]: true } };
+  }).catch((error: Error) => {
+    if (error.message === ROLL_PUSH_TAKEN && !pushable.has(userId)) pushable.set(userId, failed);
+    throw error;
+  });
+  if (!saved) fail(ROLL_NO_CHARACTER);
+  const result = await postCheck(ctx, invoker, failed, rollDie, condition);
+  if (marksAdvancement(result.outcome)) await markForAdvancement(roller, failed.characterId, failed.skillIndex, failed.name);
+  return result;
+}
+
+/** After the card is in the channel: a failed write is logged, so the sheet does not say "Not rolled" for a roll that stands. */
+async function markForAdvancement({ ctx, changeCharacter }: Roller, characterId: string, skillIndex: number, name: string) {
+  try {
+    await changeCharacter(characterId, ({ skills }) => {
+      const skill = skills[skillIndex];
+      if (skill?.name !== name || skill.advancement) return undefined;
+      return { skills: skills.with(skillIndex, { ...skill, advancement: true }) };
     });
-    if (!saved) fail(ROLL_NO_CHARACTER);
-    const result = await postCheck(ctx, invoker, failed, rollDie, condition);
-    if (marksAdvancement(result.outcome)) await markForAdvancement(failed.characterId, failed.skillIndex, failed.name);
-    return result;
-  }
-
-  /** After the card is in the channel: a failed write is logged, so the sheet does not say "Not rolled" for a roll that stands. */
-  async function markForAdvancement(characterId: string, skillIndex: number, name: string) {
-    try {
-      await changeCharacter(characterId, ({ skills }) => {
-        const skill = skills[skillIndex];
-        if (skill?.name !== name || skill.advancement) return undefined;
-        return { skills: skills.with(skillIndex, { ...skill, advancement: true }) };
-      });
-    } catch (error) {
-      ctx.logger.error(`Could not mark skill ${skillIndex} of ${characterId} for advancement: ${(error as Error).message}`);
-    }
+  } catch (error) {
+    ctx.logger.error(`Could not mark skill ${skillIndex} of ${characterId} for advancement: ${(error as Error).message}`);
   }
 }
 
