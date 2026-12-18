@@ -54,7 +54,7 @@ export function SecretRolls() {
               Secret rolls{unseen > 0 && ` ${unseen}`}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end">
+          <PopoverContent align="end" aria-label="Secret rolls">
             <p style={titleStyle}>Secret rolls</p>
             <ol style={listStyle}>
               {entries.map(({ id, time, name, text }) => (

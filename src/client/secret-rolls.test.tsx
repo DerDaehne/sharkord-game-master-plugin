@@ -45,7 +45,7 @@ test("before a secret roll it shows no button and no text, and other pushes chan
   expect(status()).toBe("");
 });
 
-test("each secret roll counts on the button, which opens the rolls newest first as text and clears the count", () => {
+test("each secret roll counts on the button, which opens a panel named Secret rolls with the rolls newest first as text and clears the count", () => {
   secretRoll("Bob", "d20 = 5");
   setSystemTime(new Date(2026, 11, 17, 21, 40));
   secretRoll("<b>Eve</b>", "Check against 12: 3. Success.");
@@ -55,6 +55,7 @@ test("each secret roll counts on the button, which opens the rolls newest first 
 
   toggle();
 
+  expect(container.querySelector("[data-popover]")?.getAttribute("aria-label")).toBe("Secret rolls");
   expect(entries()).toEqual(["21:40 <b>Eve</b>: Check against 12: 3. Success.", "09:05 Bob: d20 = 5"]);
   expect(container.querySelector("li b") === null).toBe(true);
   expect([button()?.textContent, button()?.getAttribute("aria-label")]).toEqual(["Secret rolls", "Secret rolls"]);
