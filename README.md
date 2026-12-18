@@ -28,7 +28,8 @@ What works:
 - a character sheet beside the voice controls: hit points, willpower and
   conditions change with one click, a skill check rolls with one click into the
   open channel and says its result, a Dragon or Demon marks the skill for
-  advancement, the whole sheet is there to read
+  advancement, a failed check can be pushed once for a condition you choose,
+  the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
 
 ## Requirements
@@ -195,7 +196,13 @@ up as described under Requirements, and the plugin switched on.
    Sneaking: Failure.". A Dragon or a Demon marks the skill for advancement: the
    line says so, the skill's row shows "· marked for advancement" and the
    "Advancement" box of the skill is ticked on the "Dragonbane" page, where you
-   clear it again. Below it is the whole sheet, read-only; edit it on the
+   clear it again. After a failure, "Push <skill>: take a condition" appears
+   below the skills: choose one of the conditions your character does not have
+   yet under "Condition to take" and press "Push". Your character takes the
+   condition at once (your voice card and the "GM" page show it), and a second
+   card, "… pushed Sneaking, taking Dazed, …", rolls the same check again. Only
+   a failure can be pushed, not a Demon, and only once; the next "Roll" ends the
+   offer. Below it is the whole sheet, read-only; edit it on the
    "Dragonbane" page. With several characters, "Active character" switches
    between them. The button, Esc or the close button closes the panel; a click
    elsewhere leaves it open, so you can still talk and type. With hotkeys turned on

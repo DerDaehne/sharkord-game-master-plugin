@@ -24,4 +24,5 @@ export const HELP_LINES = [
   'The "your turn" notification needs plugin notifications switched on in your client.',
   "In a voice channel, the character sheet button at the bottom of the left sidebar, beside camera and screen share, opens your active character: HP, WP and conditions change with one click.",
   "In the sheet, Roll beside a skill rolls a check into the channel you have open; choose Boon or Bane first if one applies; a Dragon or Demon marks the skill for advancement.",
+  "After a failed roll in the sheet, Push rolls it once more and gives your character a condition you choose.",
 ];
