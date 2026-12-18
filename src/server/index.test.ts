@@ -58,6 +58,20 @@ test("onLoad registers the help-gamemaster command", async () => {
   expect(fake.commands.has("help-gamemaster")).toBe(true);
 });
 
+test("the loaded plugin sends a secret roll to the owner and the holders of the game master role", async () => {
+  const users = [
+    { id: 1, roleIds: [1], name: "Owner" },
+    { id: 2, roleIds: [5], name: "Gwen" },
+    { id: 7, roleIds: [2], name: "Alice" },
+  ];
+  const fake = fakeContext({ users, gmRole: 5 });
+  await onLoad(fake.ctx);
+
+  await fake.commands.get("db-roll")!.executes({ ...invoker, source: "chat", channelId: 3 }, { term: "d20", secret: true });
+
+  expect(fake.pushes.map((push) => (push.to === "users" ? push.userIds : []))).toEqual([[1, 2]]);
+});
+
 test("onUnload waits for character writes that are still running", async () => {
   const fake = fakeContext({ users: [{ id: 7, roleIds: [2] }], gmRole: 0, slowStorage: true });
   await onLoad(fake.ctx);
