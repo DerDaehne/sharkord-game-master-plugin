@@ -14,6 +14,8 @@ const { components } = await import("./index");
 
 let root: Root;
 let container: HTMLElement;
+// bun test runs in UTC unless TZ is set; deleting TZ instead would switch to the machine's zone.
+const zone = process.env.TZ ?? "Etc/UTC";
 
 beforeEach(() => {
   setSystemTime(new Date(2026, 11, 17, 9, 5));
@@ -26,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   setSystemTime();
+  process.env.TZ = zone;
 });
 
 const button = () => container.querySelector("button");
@@ -86,6 +89,17 @@ test("the list keeps the newest 20 rolls and the count stops at 20", () => {
   expect([shown.length, shown[0], shown.at(-1)]).toEqual([20, "09:05 Bob: d20 = 25", "09:05 Bob: d20 = 6"]);
 });
 
+test("the list shows the local time of arrival, not UTC", () => {
+  process.env.TZ = "Asia/Kolkata";
+  setSystemTime(new Date(Date.UTC(2026, 11, 17, 3, 35)));
+  expect(new Date().getTimezoneOffset()).toBe(-330);
+
+  secretRoll("Bob", "d20 = 5");
+  toggle();
+
+  expect(entries()).toEqual(["09:05 Bob: d20 = 5"]);
+});
+
 test("each secret roll asks for one notification that names the roller but not the result", () => {
   secretRoll("Bob", "d20 = 5");
 
@@ -98,4 +112,14 @@ test("the status line announces each secret roll by the roller's name", () => {
 
   secretRoll("Eve", "d20 = 6");
   expect(status()).toBe("Secret roll from Eve");
+});
+
+test("a second roll from the same name puts a new node into the status line, so it is announced again", () => {
+  secretRoll("Bob", "d20 = 5");
+  const first = container.querySelector('[role="status"] span');
+  secretRoll("Bob", "d20 = 6");
+
+  expect(first !== null).toBe(true);
+  expect(container.querySelector('[role="status"] span') === first).toBe(false);
+  expect(status()).toBe("Secret roll from Bob");
 });
