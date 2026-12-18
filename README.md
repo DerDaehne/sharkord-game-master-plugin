@@ -27,7 +27,8 @@ What works:
 - hit points, willpower and conditions on the voice cards
 - a character sheet beside the voice controls: hit points, willpower and
   conditions change with one click, a skill check rolls with one click into the
-  open channel, the whole sheet is there to read
+  open channel and says its result, a Dragon or Demon marks the skill for
+  advancement, the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
 
 ## Requirements
@@ -190,7 +191,11 @@ up as described under Requirements, and the plugin switched on.
    to" names: the text channel you last opened, or the voice channel's chat if
    you opened that one, not necessarily the voice channel you are in. Rolls need
    an open text channel; in direct messages, the thread list or a plugin page the
-   buttons are locked. Below it is the whole sheet, read-only; edit it on the
+   buttons are locked. The line below the skills says the result, e.g. "Rolled
+   Sneaking: Failure.". A Dragon or a Demon marks the skill for advancement: the
+   line says so, the skill's row shows "· marked for advancement" and the
+   "Advancement" box of the skill is ticked on the "Dragonbane" page, where you
+   clear it again. Below it is the whole sheet, read-only; edit it on the
    "Dragonbane" page. With several characters, "Active character" switches
    between them. The button, Esc or the close button closes the panel; a click
    elsewhere leaves it open, so you can still talk and type. With hotkeys turned on
