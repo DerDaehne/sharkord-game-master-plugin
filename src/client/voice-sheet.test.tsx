@@ -525,6 +525,17 @@ test("with no channel open the line says to open one, and every Roll button is d
   expect(rolls()).toEqual([]);
 });
 
+test("a locked click after the channel closes leaves the status line as it was", async () => {
+  await mount([withSkills(sneaking)]);
+  await click(named("Roll Sneaking (14)"));
+  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking.", 1]);
+  sdk.selectedChannelId = undefined;
+  act(() => sdk.push({ type: "character", character: withSkills(sneaking), active: true }));
+  expect(named("Roll Sneaking (14)")?.getAttribute("aria-disabled")).toBe("true");
+  await click(named("Roll Sneaking (14)"));
+  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking.", 1]);
+});
+
 test("the plugin registers the voice sheet beside camera and screen share", () => {
   expect(components[PluginSlot.VOICE_CONTROLS]).toEqual([VoiceSheet]);
 });
