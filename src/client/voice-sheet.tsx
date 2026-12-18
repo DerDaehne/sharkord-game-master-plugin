@@ -236,8 +236,8 @@ const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, dis
  * every action call, so the line above the buttons reads the same value.
  */
 function SkillRolls({ character }: { character: CharacterView }) {
-  const { run, busy, errors, formError } = useActionErrors({});
-  const error = formError ?? Object.values(errors)[0];
+  const { run, busy, formError } = useActionErrors({});
+  const error = formError;
   const [mode, setMode] = useState<CheckMode>();
   const [rolled, setRolled] = useState("");
   const groupId = useId();
