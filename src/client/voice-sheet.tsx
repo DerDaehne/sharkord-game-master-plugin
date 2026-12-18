@@ -259,47 +259,8 @@ function SkillRolls({ character }: { character: CharacterView }) {
       <p id={targetId} style={mutedStyle}>
         {target ?? "No channel is open: open a text channel to roll."}
       </p>
-      <fieldset style={fieldsetStyle}>
-        <legend className={LABEL_CLASS} style={{ padding: 0, marginBottom: 8 }}>
-          Next roll
-        </legend>
-        {MODE_CHOICES.map(([value, text]) => (
-          <span key={text} style={lineStyle}>
-            <input id={`${groupId}${text}`} type="radio" name={groupId} checked={mode === value} style={radioStyle} onChange={() => setMode(value)} />
-            <label htmlFor={`${groupId}${text}`} className={LABEL_CLASS}>
-              {text}
-            </label>
-          </span>
-        ))}
-      </fieldset>
-      {character.skills.length === 0 ? (
-        <p style={{ margin: 0 }}>No skills yet. Add them on the Dragonbane page.</p>
-      ) : (
-        <ul style={listStyle}>
-          {character.skills.map((skill, index) => {
-            const name = skill.name.trim();
-            return (
-              <li key={index} style={lineStyle}>
-                <span style={{ flex: 1 }}>
-                  {name || "Unnamed skill"} {skill.value}
-                </span>
-                {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Roll ${name || "unnamed skill"} (${skill.value})`}
-                  aria-describedby={targetId}
-                  aria-disabled={target === undefined || busy || undefined}
-                  style={target === undefined ? lockedStyle : undefined}
-                  onClick={() => void roll(skill)}
-                >
-                  Roll
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <ModeChoice groupId={groupId} mode={mode} onChange={setMode} />
+      <SkillRollList skills={character.skills} targetId={targetId} noChannel={target === undefined} busy={busy} onRoll={(skill) => void roll(skill)} />
       {error && (
         <p role="alert" style={errorStyle}>
           Not rolled: {error}
@@ -310,6 +271,54 @@ function SkillRolls({ character }: { character: CharacterView }) {
         {rolled}
       </p>
     </Section>
+  );
+}
+
+function ModeChoice({ groupId, mode, onChange }: { groupId: string; mode: CheckMode | undefined; onChange: (mode: CheckMode | undefined) => void }) {
+  return (
+    <fieldset style={fieldsetStyle}>
+      <legend className={LABEL_CLASS} style={{ padding: 0, marginBottom: 8 }}>
+        Next roll
+      </legend>
+      {MODE_CHOICES.map(([value, text]) => (
+        <span key={text} style={lineStyle}>
+          <input id={`${groupId}${text}`} type="radio" name={groupId} checked={mode === value} style={radioStyle} onChange={() => onChange(value)} />
+          <label htmlFor={`${groupId}${text}`} className={LABEL_CLASS}>
+            {text}
+          </label>
+        </span>
+      ))}
+    </fieldset>
+  );
+}
+
+function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: { skills: Skill[]; targetId: string; noChannel: boolean; busy: boolean; onRoll: (skill: Skill) => void }) {
+  if (skills.length === 0) return <p style={{ margin: 0 }}>No skills yet. Add them on the Dragonbane page.</p>;
+  return (
+    <ul style={listStyle}>
+      {skills.map((skill, index) => {
+        const name = skill.name.trim();
+        return (
+          <li key={index} style={lineStyle}>
+            <span style={{ flex: 1 }}>
+              {name || "Unnamed skill"} {skill.value}
+            </span>
+            {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Roll ${name || "unnamed skill"} (${skill.value})`}
+              aria-describedby={targetId}
+              aria-disabled={noChannel || busy || undefined}
+              style={noChannel ? lockedStyle : undefined}
+              onClick={() => onRoll(skill)}
+            >
+              Roll
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
