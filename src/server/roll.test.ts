@@ -961,3 +961,92 @@ test("a mark that cannot be saved after a pushed dragon is logged, and the push 
   expect(sent[1]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
   expect(errors).toEqual([`Could not mark skill 0 of ${character.id} for advancement: This character was saved by a newer plugin version. Update the plugin.`]);
 });
+
+test("a push writes only the roller's own rolled character, whatever character or user the payload names", async () => {
+  const { createCharacter, call, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL));
+  const own = await createCharacter(SNEAKING);
+  const gms = (await call("char.create", { name: "Gwen's", skills: [SNEAKING] }, gmInChannel)) as CharacterView;
+  await call("roll", skillPayload, gmInChannel);
+  await call("roll", skillPayload);
+
+  await call("roll", { kind: "push", condition: "dazed", characterId: gms.id, userId: GM });
+
+  expect([storedCharacter(own.id).conditions.dazed, storedCharacter(gms.id).conditions.dazed]).toEqual([true, false]);
+  expect(await refusal(call("roll", pushPayload("angry")))).toBe(ROLL_NO_PUSH);
+  expect(await refusal(call("roll", pushPayload("scared"), gmInChannel))).toBe("resolved");
+});
+
+test("a pushed dragon marks the character who rolled, even after another one became active", async () => {
+  const { createCharacter, call, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, 1));
+  const ylva = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const brann = (await call("char.create", { name: "Brann", skills: [SNEAKING] })) as CharacterView;
+  await call("char.setActive", { characterId: brann.id });
+
+  await call("roll", pushPayload("scared"));
+
+  expect([storedCharacter(ylva.id).skills[0]!.advancement, storedCharacter(brann.id).skills[0]!.advancement]).toEqual([true, false]);
+});
+
+test("a dice roll refused for its notation leaves the failed roll to push", async () => {
+  const { createCharacter, call } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+
+  expect(await refusal(call("roll", { kind: "dice", notation: "2x" }))).not.toBe("resolved");
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+});
+
+test("a skill roll whose card cannot be sent leaves the earlier failed roll to push", async () => {
+  const { createCharacter, call, whileSending, sent } = await freshSetup("Alice", facesDie(FAIL, 5, FAIL));
+  await createCharacter(AWARENESS, SNEAKING);
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  whileSending.run = async () => {
+    throw new Error("Channel not found.");
+  };
+  expect(await refusal(call("roll", { kind: "skill", skillIndex: 0 }))).toBe("Channel not found.");
+  whileSending.run = undefined;
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("resolved");
+  expect(sent.at(-1)!.content).toStartWith("<p><strong>Alice</strong> pushed Sneaking, taking Dazed, against 12: 15.");
+});
+
+test("a failed roll made while a push is on its way is still there to push afterwards", async () => {
+  const { createCharacter, call, queue, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL, FAIL));
+  await createCharacter(AWARENESS, SNEAKING);
+  await call("roll", { kind: "skill", skillIndex: 1 });
+  const hold = holdQueue(queue);
+  const pushed = refusal(call("roll", pushPayload("dazed")));
+  await hold.queued(1);
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  await hold.release();
+
+  expect(await pushed).toBe("resolved");
+  expect(await refusal(call("roll", pushPayload("angry")))).toBe("resolved");
+  expect(sent.at(-1)!.content).toStartWith("<p><strong>Alice</strong> pushed Awareness, taking Angry, against 9: 15.");
+});
+
+test("a change saved while the push waits for the queue is kept beside the condition: the condition lands on the fresh record", async () => {
+  const { createCharacter, call, queue, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  const character = await createCharacter(SNEAKING);
+  await call("roll", skillPayload);
+  const hold = holdQueue(queue);
+  const update = call("char.update", { characterId: character.id, patch: { conditions: { angry: true } } });
+  const pushed = refusal(call("roll", pushPayload("dazed")));
+  await hold.queued(2);
+  await Promise.all([hold.release(), update]);
+
+  expect(await pushed).toBe("resolved");
+  const { angry, dazed } = storedCharacter(character.id).conditions;
+  expect([angry, dazed]).toEqual([true, true]);
+});
+
+test("a roll action registered again, as on a reload, has no failed roll to push", async () => {
+  const first = await freshSetup("Alice", facesDie(FAIL));
+  await first.createCharacter(SNEAKING);
+  await first.call("roll", skillPayload);
+  const second = await freshSetup("Alice", facesDie(FAIL));
+  await second.createCharacter(SNEAKING);
+
+  expect(await refusal(second.call("roll", pushPayload("dazed")))).toBe(ROLL_NO_PUSH);
+});
