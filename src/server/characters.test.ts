@@ -34,7 +34,7 @@ const GM_ONLY = "Only the game master can see the whole party.";
 async function setup(options: Partial<FakeOptions> = {}) {
   const fake = fakeContext({ users: USERS, gmRole: GM_ROLE, voice: new Map([[VOICE, [ALICE, BOB]]]), ...options });
   const { changeCharacter } = await registerCharacters(fake.ctx, createWriteQueue());
-  const call =(name: string, userId: number, payload?: unknown, invoker: Partial<TInvokerContext> = {}) =>
+  const call = (name: string, userId: number, payload?: unknown, invoker: Partial<TInvokerContext> = {}) =>
     fake.actions.get(name)!({ userId, source: "api", locale: "en", ...invoker }, payload);
   const create = async (userId: number, name: string) => (await call("char.create", userId, { name })) as CharacterView;
   const listMine = async (userId: number) => (await call("char.listMine", userId)) as CharacterView[];
