@@ -2,9 +2,13 @@ import { expect, test } from "bun:test";
 import { ChannelPermission, Permission, type PluginContext, type TInvokerContext, type TPluginMessageComponent } from "@sharkord/plugin-sdk";
 // The host's limit lives in Sharkord's shared package, which the setup does not link.
 import { PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES } from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
-import { CHECK_ROLL_COMPONENT, DICE_ROLL_COMPONENT, type GameMasterContract } from "../contract";
+import { CHECK_ROLL_COMPONENT, DICE_ROLL_COMPONENT, type Character, type CharacterView, type GameMasterContract, type Skill } from "../contract";
+import type { CheckResult } from "../dice/check";
 import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL_HELP, type RollDie } from "../dice/dice";
+import { registerCharacters } from "./characters";
+import { fakeContext } from "./fake-context";
 import { fairDie, registerRoll } from "./roll";
+import { createWriteQueue } from "./write-queue";
 
 type Handler = (invoker: TInvokerContext, input: unknown) => Promise<unknown>;
 type Registered = { name: string; ephemeral?: boolean; executes: Handler };
@@ -29,48 +33,74 @@ function facesDie(...faces: number[]): RollDie {
   return () => faces.shift() ?? 10;
 }
 
-function freshSetup(userName = "Alice", rollDie: RollDie = alternatingDie()) {
+const ROLLER = 7;
+const GM = 9;
+const GM_ROLE = 5;
+
+/** The host as far as rolls depend on it, with the real character actions on slow storage. */
+async function freshSetup(userName = "Alice", rollDie: RollDie = alternatingDie()) {
+  const users = [
+    { id: ROLLER, roleIds: [2], name: userName },
+    { id: GM, roleIds: [GM_ROLE], name: "Gwen" },
+  ];
+  const fake = fakeContext({ users, gmRole: GM_ROLE, slowStorage: true });
   const commands = new Map<string, Registered>();
   const actions = new Map<string, Registered>();
   const sent: Sent[] = [];
   /** what the fake host answers; the caller may write unless a test says otherwise */
   const rights = { global: true, inChannel: true };
   const rightsAsked: unknown[][] = [];
+  /** runs while a message is sent: after the dice fell, before a mark is written */
+  const whileSending: { run?: () => Promise<unknown> } = {};
   const ctx = {
+    ...fake.ctx,
     permissions: {
       userCan: async (...args: unknown[]) => (rightsAsked.push(["userCan", ...args]), rights.global),
       userCanInChannel: async (...args: unknown[]) => (rightsAsked.push(["userCanInChannel", ...args]), rights.inChannel),
     },
     commands: { register: (command: Registered) => commands.set(command.name, command) },
     actions: { register: (action: Registered) => actions.set(action.name, action) },
-    users: { get: async (userId: number) => (userId === 7 ? { id: 7, name: userName } : undefined) },
     messages: {
       send: async (channelId: number, content: string, options: Sent["options"]) => {
         sent.push({ channelId, content, options });
+        await whileSending.run?.();
         return { messageId: sent.length };
       },
     },
   } as unknown as PluginContext<GameMasterContract>;
-  registerRoll(ctx, () => 0, rollDie);
-  return { commands, actions, sent, rights, rightsAsked };
+  registerRoll(ctx, await registerCharacters(ctx, createWriteQueue()), rollDie);
+  const call = (name: string, payload: unknown, invoker: TInvokerContext = inChannel) => actions.get(name)!.executes(invoker, payload);
+  /** the roller's first character, so the active one */
+  const createCharacter = async (...skills: Skill[]) => (await call("char.create", { name: "Ylva", skills })) as CharacterView;
+  const storedCharacter = (id: string) => JSON.parse(fake.stored.get(`char:${id}`)!) as Character;
+  /** what storage holds and what was pushed, to compare before and after a roll */
+  const traces = () => ({ stored: Object.fromEntries(fake.stored), pushes: fake.pushes.length });
+  return { ...fake, commands, actions, sent, rights, rightsAsked, whileSending, call, createCharacter, storedCharacter, traces };
 }
 
+const skill = (name: string, value: number, advancement = false): Skill => ({ name, attribute: "AGL", value, trained: false, advancement });
+const AWARENESS = skill("Awareness", 9);
+const SNEAKING = skill(" Sneaking ", 12);
+
 const BAD_PAYLOAD =
-  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'check', value: 0 to 20, mode?: 'boon' | 'bane', label?: 1 to 40 characters }. " +
-  "Send dice notation such as 2d6+1, or a check value such as 12.";
+  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' }. " +
+  "Send dice notation such as 2d6+1, or the position of a skill on your active character's sheet, counted from 0.";
+const NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
+const NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 const BAD_VALUE = "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12.";
 const BAD_MODE = "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.";
 
 const inChannel: TInvokerContext = { userId: 7, source: "chat", locale: "en", channelId: 5 };
+const noChannel: TInvokerContext = { userId: 7, source: "api", locale: "en" };
 
-test("the roll command is ephemeral so errors and help stay with the caller", () => {
-  const { commands } = freshSetup();
+test("the roll command is ephemeral so errors and help stay with the caller", async () => {
+  const { commands } = await freshSetup();
 
   expect(commands.get("db-roll")?.ephemeral).toBe(true);
 });
 
 test("/db-roll 2d6+1 posts one line with roller, notation and total, and the single dice only in the component", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
   expect(sent).toHaveLength(0);
 
   await commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" });
@@ -96,15 +126,15 @@ test("/db-roll 2d6+1 posts one line with roller, notation and total, and the sin
 });
 
 test("/db-roll answers the caller with the notation and total", async () => {
-  const { commands } = freshSetup();
+  const { commands } = await freshSetup();
 
   const answer = await commands.get("db-roll")!.executes(inChannel, { term: "2d6", part2: "+1" });
 
   expect(answer).toBe("Rolled 2d6+1 = 8");
 });
 
-test("the roll arguments after the first say they are optional or to be left empty", () => {
-  const { commands } = freshSetup();
+test("the roll arguments after the first say they are optional or to be left empty", async () => {
+  const { commands } = await freshSetup();
 
   const args = (commands.get("db-roll") as unknown as { args: { name: string; description: string }[] }).args;
 
@@ -115,7 +145,7 @@ test("the roll arguments after the first say they are optional or to be left emp
 });
 
 test("the roll message is sent without link previews", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
 
   await commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" });
 
@@ -131,7 +161,7 @@ test("the fair die rolls every face from 1 to its sides and nothing else", () =>
 });
 
 test("/db-roll in a thread answers in that thread", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
 
   await commands.get("db-roll")!.executes({ ...inChannel, parentMessageId: 42 }, { term: "d20" });
 
@@ -140,7 +170,7 @@ test("/db-roll in a thread answers in that thread", async () => {
 });
 
 test("/db-roll joins its parts, so 2d6 + 1 rolls 2d6+1", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
 
   await commands.get("db-roll")!.executes(inChannel, { term: "2d6", part2: "+", part3: "1" });
 
@@ -148,7 +178,7 @@ test("/db-roll joins its parts, so 2d6 + 1 rolls 2d6+1", async () => {
 });
 
 test("/db-roll with a subtracted modifier totals it as subtracted", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
 
   await commands.get("db-roll")!.executes(inChannel, { term: "3d6-2+1d4" });
 
@@ -156,7 +186,7 @@ test("/db-roll with a subtracted modifier totals it as subtracted", async () => 
 });
 
 test("/db-roll with invalid notation answers only the caller and posts nothing", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
 
   const result = commands.get("db-roll")!.executes(inChannel, { term: "0d6" });
 
@@ -166,7 +196,7 @@ test("/db-roll with invalid notation answers only the caller and posts nothing",
 });
 
 test("/db-roll with more than four parts answers only the caller and posts nothing", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
 
   const result = commands.get("db-roll")!.executes(inChannel, { term: "1", part2: "+", part3: "1", part4: "+", extra: "1" });
 
@@ -175,8 +205,8 @@ test("/db-roll with more than four parts answers only the caller and posts nothi
 });
 
 test("the roll action posts the same message as the command into the caller's channel", async () => {
-  const fromCommand = freshSetup();
-  const fromAction = freshSetup();
+  const fromCommand = await freshSetup();
+  const fromAction = await freshSetup();
   const apiCaller: TInvokerContext = { ...inChannel, source: "api" };
 
   await fromCommand.commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" });
@@ -188,7 +218,7 @@ test("the roll action posts the same message as the command into the caller's ch
 });
 
 test("the roll action ignores any channel in its payload", async () => {
-  const { actions, sent } = freshSetup();
+  const { actions, sent } = await freshSetup();
 
   await actions.get("roll")!.executes(inChannel, { kind: "dice", notation: "d20", channelId: 99 });
 
@@ -196,8 +226,7 @@ test("the roll action ignores any channel in its payload", async () => {
 });
 
 test("the roll action without an open channel fails and posts nothing", async () => {
-  const { actions, sent } = freshSetup();
-  const noChannel: TInvokerContext = { userId: 7, source: "api", locale: "en" };
+  const { actions, sent } = await freshSetup();
 
   await expect(actions.get("roll")!.executes(noChannel, { kind: "dice", notation: "2d6+1" })).rejects.toThrow(
     "ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.",
@@ -206,16 +235,16 @@ test("the roll action without an open channel fails and posts nothing", async ()
 });
 
 test("the roll action rejects a payload that is not a dice roll", async () => {
-  const { actions, sent } = freshSetup();
+  const { actions, sent } = await freshSetup();
 
-  for (const payload of [undefined, null, {}, { kind: "check", notation: "2d6" }, { kind: "dice", notation: 7 }]) {
+  for (const payload of [undefined, null, {}, { kind: "skill", notation: "2d6" }, { kind: "dice", notation: 7 }]) {
     await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow(BAD_PAYLOAD);
   }
   expect(sent).toHaveLength(0);
 });
 
 test("a display name with markup is escaped in the message", async () => {
-  const { commands, sent } = freshSetup("<img src=x onerror=alert(1)>");
+  const { commands, sent } = await freshSetup("<img src=x onerror=alert(1)>");
 
   await commands.get("db-roll")!.executes(inChannel, { term: "d20" });
 
@@ -233,8 +262,8 @@ test("the largest rolls fit the host's size limit for message components", () =>
   }
 });
 
-test("the check command is ephemeral and declares value, then an optional mode, both as text, then an optional secret", () => {
-  const { commands } = freshSetup();
+test("the check command is ephemeral and declares value, then an optional mode, both as text, then an optional secret", async () => {
+  const { commands } = await freshSetup();
 
   const command = commands.get("db-check") as unknown as { ephemeral: boolean; args: { name: string; type: string; required?: boolean }[] };
 
@@ -247,7 +276,7 @@ test("the check command is ephemeral and declares value, then an optional mode, 
 });
 
 test("/db-check with value 12 and a boon posts one check card into the caller's thread and answers in plain text", async () => {
-  const { commands, sent } = freshSetup("Alice", facesDie(15, 1));
+  const { commands, sent } = await freshSetup("Alice", facesDie(15, 1));
 
   const answer = await commands.get("db-check")!.executes({ ...inChannel, parentMessageId: 42 }, { value: "12", mode: "boon" });
 
@@ -274,7 +303,7 @@ test("/db-check reads value and mode around spaces and in any case, and without 
   ] as const;
 
   for (const [args, faces, expected] of cases) {
-    const { commands, sent } = freshSetup("Alice", facesDie(...faces));
+    const { commands, sent } = await freshSetup("Alice", facesDie(...faces));
 
     expect(await commands.get("db-check")!.executes(inChannel, args)).toBe(expected);
     expect(sent.length).toBe(1);
@@ -282,7 +311,7 @@ test("/db-check reads value and mode around spaces and in any case, and without 
 });
 
 test("/db-check with a value that is no whole number from 0 to 20, or another mode, answers only the caller and posts nothing", async () => {
-  const { commands, sent } = freshSetup();
+  const { commands, sent } = await freshSetup();
   const run = (args: Record<string, string | undefined>) => commands.get("db-check")!.executes(inChannel, args);
 
   for (const value of ["abc", "-1", "21", "12.5", "+5", "1e1", "0x10", "1 2", "", " ", undefined]) {
@@ -294,12 +323,14 @@ test("/db-check with a value that is no whole number from 0 to 20, or another mo
   expect(sent).toHaveLength(0);
 });
 
-test("the roll action with a check posts the command's message with the label in place of a check", async () => {
-  const fromCommand = freshSetup("Alice", facesDie(15, 3));
-  const fromAction = freshSetup("Alice", facesDie(15, 3));
+test("the roll action with a skill rolls the stored skill of the caller's active character, posts the command's message under its trimmed name and answers what the card shows", async () => {
+  const fromCommand = await freshSetup("Alice", facesDie(15, 3));
+  const fromAction = await freshSetup("Alice", facesDie(15, 3));
+  await fromAction.createCharacter(AWARENESS, SNEAKING);
+  const ignored = { value: 3, label: "Climbing", characterId: "8:00000000-0000-4000-8000-000000000000", channelId: 99 };
 
   await fromCommand.commands.get("db-check")!.executes(inChannel, { value: "12", mode: "bane" });
-  await fromAction.actions.get("roll")!.executes({ ...inChannel, source: "api" }, { kind: "check", value: 12, mode: "bane", label: " Sneaking ", channelId: 99 });
+  const answer = (await fromAction.call("roll", { kind: "skill", skillIndex: 1, mode: "bane", ...ignored }, { ...inChannel, source: "api" })) as CheckResult;
 
   expect(fromAction.sent).toEqual([
     {
@@ -308,67 +339,161 @@ test("the roll action with a check posts the command's message with the label in
     },
   ]);
   expect(fromCommand.sent[0]!.content).toContain("rolled a check against 12 with a bane");
+  expect(answer).toEqual({ value: 12, mode: "bane", rolls: [15, 3], keptIndex: 0, outcome: "failure" });
+  expect(fromAction.sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
 });
 
-test("the roll action posts a check with a label of 40 characters, and one without a label", async () => {
-  const { actions, sent } = freshSetup();
+test("a skill name of only spaces rolls as a check, and a display name and a skill name with markup are escaped", async () => {
+  const { sent, createCharacter, call } = await freshSetup("<img src=x onerror=alert(1)>", facesDie(5, 5));
+  await createCharacter(skill("   ", 12), skill("<b>Sneak</b>", 12));
 
-  await actions.get("roll")!.executes(inChannel, { kind: "check", value: 0, label: "x".repeat(40) });
-  await actions.get("roll")!.executes(inChannel, { kind: "check", value: 20 });
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  await call("roll", { kind: "skill", skillIndex: 1 });
 
-  expect(sent.map((message) => message.content.match(/rolled (.+) against/)![1])).toEqual(["x".repeat(40), "a check"]);
+  expect(sent.map((message) => message.content)).toEqual([
+    "<p><strong>&lt;img src=x onerror=alert(1)&gt;</strong> rolled a check against 12: 5. <strong>Success.</strong></p>",
+    "<p><strong>&lt;img src=x onerror=alert(1)&gt;</strong> rolled &lt;b&gt;Sneak&lt;/b&gt; against 12: 5. <strong>Success.</strong></p>",
+  ]);
 });
 
-test("the roll action with a check but no open channel fails and posts nothing", async () => {
-  const { actions, sent } = freshSetup();
+test("the roll action with a skill but no open channel fails and posts nothing", async () => {
+  const { sent, createCharacter, call } = await freshSetup();
+  await createCharacter(SNEAKING);
 
-  await expect(actions.get("roll")!.executes({ userId: 7, source: "api", locale: "en" }, { kind: "check", value: 12 })).rejects.toThrow(
-    "ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.",
-  );
+  await expect(call("roll", skillPayload, noChannel)).rejects.toThrow("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
   expect(sent).toHaveLength(0);
 });
 
-test("the roll action rejects a check without a valid value, mode or label and posts nothing", async () => {
-  const { actions, sent } = freshSetup();
+test("the roll action rejects the old check payload and a skill without a whole index from 0 or with another mode, and posts nothing", async () => {
+  const { sent, createCharacter, call } = await freshSetup();
+  await createCharacter(AWARENESS, SNEAKING);
 
   for (const payload of [
-    { kind: "check" },
-    { kind: "check", value: 21 },
-    { kind: "check", value: -1 },
-    { kind: "check", value: 12.5 },
-    { kind: "check", value: "12" },
-    { kind: "check", value: 12, mode: "x" },
-    { kind: "check", value: 12, mode: "Boon" },
-    { kind: "check", value: 12, label: "" },
-    { kind: "check", value: 12, label: "   " },
-    { kind: "check", value: 12, label: "x".repeat(41) },
-    { kind: "check", value: 12, label: "Sneak\ning" },
-    { kind: "check", value: 12, label: "Sneak\uD800" },
-    { kind: "check", value: 12, label: 7 },
+    { kind: "check", value: 12 },
+    { kind: "check", value: 12, mode: "boon", label: "Sneaking" },
+    { kind: "skill" },
+    { kind: "skill", skillIndex: -1 },
+    { kind: "skill", skillIndex: 1.5 },
+    { kind: "skill", skillIndex: "1" },
+    { kind: "skill", skillIndex: null },
+    { kind: "skill", skillIndex: Number.NaN },
+    { kind: "skill", skillIndex: 1, mode: "x" },
+    { kind: "skill", skillIndex: 1, mode: "Boon" },
   ]) {
-    await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow(BAD_PAYLOAD);
+    await expect(call("roll", payload)).rejects.toThrow(BAD_PAYLOAD);
   }
   expect(sent).toHaveLength(0);
 });
 
-test("a display name and a label with markup are escaped in the check message", async () => {
-  const { actions, sent } = freshSetup("<img src=x onerror=alert(1)>", facesDie(5));
+test("the roll action refuses a caller without an active character and an index past the skills, and sends, saves and pushes nothing", async () => {
+  const { sent, createCharacter, call, traces } = await freshSetup("Alice", facesDie(1, 1, 1, 1, 1));
+  const empty = traces();
+  await expect(call("roll", skillPayload)).rejects.toThrow(NO_CHARACTER);
+  expect(traces()).toEqual(empty);
 
-  await actions.get("roll")!.executes(inChannel, { kind: "check", value: 12, label: "<b>Sneak</b>" });
+  await createCharacter(AWARENESS, SNEAKING);
+  const withCharacter = traces();
+  for (const skillIndex of [2, 60, 1e9]) await expect(call("roll", { kind: "skill", skillIndex })).rejects.toThrow(NO_SKILL);
+  expect(traces()).toEqual(withCharacter);
 
-  expect(sent[0]!.content).toBe(
-    "<p><strong>&lt;img src=x onerror=alert(1)&gt;</strong> rolled &lt;b&gt;Sneak&lt;/b&gt; against 12: 5. <strong>Success.</strong></p>",
-  );
+  await call("char.setActive", { characterId: null });
+  const noneActive = traces();
+  await expect(call("roll", skillPayload)).rejects.toThrow(NO_CHARACTER);
+  expect([traces(), sent.length]).toEqual([noneActive, 0]);
+});
+
+test.each([
+  ["a dragon", undefined, [1]],
+  ["a demon", undefined, [20]],
+  ["a kept 1 with a boon beside an unkept 20", "boon", [20, 1]],
+  ["a kept 20 with a bane beside an unkept 1", "bane", [1, 20]],
+] as const)("%s marks the rolled skill for advancement, leaves the rest as it was and pushes the character to owner and game masters", async (_what, mode, faces) => {
+  const { createCharacter, call, storedCharacter, pushes } = await freshSetup("Alice", facesDie(...faces));
+  const character = await createCharacter(AWARENESS, SNEAKING, skill("Climbing", 7));
+  const before = storedCharacter(character.id);
+  const pushed = pushes.length;
+
+  await call("roll", { kind: "skill", skillIndex: 1, ...(mode && { mode }) });
+
+  const marked = { ...before, skills: before.skills.with(1, { ...before.skills[1]!, advancement: true }) };
+  expect(storedCharacter(character.id)).toEqual(marked);
+  expect(pushes.slice(pushed)).toEqual([{ to: "users", userIds: [ROLLER, GM], data: { type: "character", character: marked, active: true } }]);
+});
+
+test.each([
+  ["a success", undefined, [5], "success"],
+  ["a failure", undefined, [15], "failure"],
+  ["an unkept 20 with a boon", "boon", [20, 5], "success"],
+  ["an unkept 1 with a bane", "bane", [1, 15], "failure"],
+] as const)("%s marks nothing, saves nothing and pushes nothing", async (_what, mode, faces, outcome) => {
+  const { createCharacter, call, traces } = await freshSetup("Alice", facesDie(...faces));
+  await createCharacter(AWARENESS, SNEAKING);
+  const before = traces();
+
+  const answer = (await call("roll", { kind: "skill", skillIndex: 1, ...(mode && { mode }) })) as CheckResult;
+
+  expect([answer.outcome, traces()]).toEqual([outcome, before]);
+});
+
+test("a dragon on a skill that is already marked saves and pushes nothing", async () => {
+  const { createCharacter, call, traces } = await freshSetup("Alice", facesDie(1));
+  await createCharacter(AWARENESS, { ...SNEAKING, advancement: true });
+  const before = traces();
+
+  const answer = (await call("roll", { kind: "skill", skillIndex: 1 })) as CheckResult;
+
+  expect([answer.outcome, traces()]).toEqual(["dragon", before]);
+});
+
+test("a skill renamed between the roll and the mark stays renamed and unmarked", async () => {
+  const { createCharacter, call, storedCharacter, pushes, whileSending } = await freshSetup("Alice", facesDie(20));
+  const character = await createCharacter(AWARENESS, SNEAKING);
+  const renamed = [AWARENESS, { ...SNEAKING, name: "Climbing" }];
+  whileSending.run = () => call("char.update", { characterId: character.id, patch: { skills: renamed } });
+  const pushed = pushes.length;
+
+  await call("roll", { kind: "skill", skillIndex: 1 });
+
+  expect(storedCharacter(character.id).skills).toEqual(renamed);
+  expect(pushes.slice(pushed).map(({ data }) => data.type)).toEqual(["character"]);
+});
+
+test("a mark that cannot be saved is logged, and the roll still answers with the card it posted", async () => {
+  const { createCharacter, call, sent, stored, errors, whileSending } = await freshSetup("Alice", facesDie(1));
+  const character = await createCharacter(SNEAKING);
+  whileSending.run = async () => stored.set(`char:${character.id}`, JSON.stringify({ ...character, schemaVersion: 2 }));
+
+  const answer = (await call("roll", skillPayload)) as CheckResult;
+
+  expect([answer.outcome, sent.length]).toEqual(["dragon", 1]);
+  expect(sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
+  expect(errors).toEqual([`Could not mark skill 0 of ${character.id} for advancement: This character was saved by a newer plugin version. Update the plugin.`]);
+});
+
+test.each([false, true])("/db-check with value 12 and a 1 or a 20 (secret %p) saves nothing about a character and pushes no character", async (secret) => {
+  const { commands, createCharacter, traces, pushes } = await freshSetup("Alice", facesDie(1, 20));
+  await createCharacter(skill("Sneaking", 12));
+  const before = traces();
+
+  const answers = [
+    await commands.get("db-check")!.executes(inChannel, { value: "12", secret }),
+    await commands.get("db-check")!.executes(inChannel, { value: "12", secret }),
+  ];
+
+  expect(answers.map((answer) => (answer as string).match(/(Dragon|Demon)/)?.[1])).toEqual(["Dragon", "Demon"]);
+  expect(traces().stored).toEqual(before.stored);
+  expect(pushes.slice(before.pushes).filter(({ data }) => data.type === "character")).toEqual([]);
 });
 
 const NO_WRITE = "ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.";
 const dicePayload = { kind: "dice", notation: "2d6+1" };
-const checkPayload = { kind: "check", value: 12, label: "Sneaking" };
+const skillPayload = { kind: "skill", skillIndex: 0 };
 
 test("the roll action asks the host whether the caller may send messages, on the server and in the open channel", async () => {
-  const { actions, rightsAsked } = freshSetup();
+  const { rightsAsked, createCharacter, call } = await freshSetup();
+  await createCharacter(SNEAKING);
 
-  await actions.get("roll")!.executes(inChannel, checkPayload);
+  await call("roll", skillPayload);
 
   expect(rightsAsked).toEqual([
     ["userCan", 7, Permission.SEND_MESSAGES],
@@ -378,30 +503,40 @@ test("the roll action asks the host whether the caller may send messages, on the
 
 test.each([
   ["on the server", "global", "dice", dicePayload],
-  ["on the server", "global", "check", checkPayload],
+  ["on the server", "global", "skill", skillPayload],
   ["in the channel", "inChannel", "dice", dicePayload],
-  ["in the channel", "inChannel", "check", checkPayload],
+  ["in the channel", "inChannel", "skill", skillPayload],
 ] as const)("the roll action refuses a caller who may not write %s (%s, %s) and posts nothing", async (_where, right, _kind, payload) => {
-  const { actions, sent, rights } = freshSetup();
+  const { actions, sent, rights, createCharacter } = await freshSetup();
+  await createCharacter(SNEAKING);
   rights[right] = false;
 
   await expect(actions.get("roll")!.executes(inChannel, payload)).rejects.toThrow(NO_WRITE);
   expect(sent).toHaveLength(0);
 });
 
-test("the roll action reads the payload, then the channel, then the right to write", async () => {
-  const { actions, sent, rights, rightsAsked } = freshSetup();
+test("the roll action reads the payload, then the channel, then the right to write, then the character, then the skill", async () => {
+  const { sent, rights, rightsAsked, createCharacter, call, traces } = await freshSetup();
   rights.global = false;
   rights.inChannel = false;
-  const noChannel: TInvokerContext = { userId: 7, source: "api", locale: "en" };
+  const before = traces();
+  const pastTheSkills = { kind: "skill", skillIndex: 5 };
 
-  await expect(actions.get("roll")!.executes(noChannel, { kind: "check" })).rejects.toThrow(BAD_PAYLOAD);
-  await expect(actions.get("roll")!.executes(noChannel, checkPayload)).rejects.toThrow("ROLL_NO_CHANNEL: ");
-  expect([rightsAsked, sent]).toEqual([[], []]);
+  await expect(call("roll", { kind: "skill" }, noChannel)).rejects.toThrow(BAD_PAYLOAD);
+  await expect(call("roll", pastTheSkills, noChannel)).rejects.toThrow("ROLL_NO_CHANNEL: ");
+  expect(rightsAsked).toEqual([]);
+  await expect(call("roll", pastTheSkills)).rejects.toThrow(NO_WRITE);
+  rights.global = true;
+  rights.inChannel = true;
+  await expect(call("roll", pastTheSkills)).rejects.toThrow(NO_CHARACTER);
+  expect(traces()).toEqual(before);
+  await createCharacter(SNEAKING);
+  await expect(call("roll", pastTheSkills)).rejects.toThrow(NO_SKILL);
+  expect(sent).toEqual([]);
 });
 
 test("the roll and check commands ask no rights: the host checks them before a command runs", async () => {
-  const { commands, sent, rights, rightsAsked } = freshSetup();
+  const { commands, sent, rights, rightsAsked } = await freshSetup();
   rights.global = false;
   rights.inChannel = false;
 

@@ -31,7 +31,7 @@ async function setup(extraPlayers: number[] = []) {
   const voice = new Map([[VOICE, [GM_ID, PLAYER, PLAYER_B, ...extraPlayers]]]);
   const fake = fakeContext({ users, gmRole: GM_ROLE, voice });
   const load = async () => {
-    const gmRoleId = await registerCharacters(fake.ctx, createWriteQueue());
+    const { gmRoleId } = await registerCharacters(fake.ctx, createWriteQueue());
     registerCombat(fake.ctx, createWriteQueue(), gmRoleId, firstOption);
   };
   await load();

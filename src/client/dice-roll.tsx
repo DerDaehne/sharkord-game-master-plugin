@@ -62,7 +62,7 @@ function Term({ term, first }: { term: RolledTerm; first: boolean }) {
   );
 }
 
-const OUTCOME_WORD: Record<CheckOutcome, string> = { success: "Success", failure: "Failure", dragon: "Dragon", demon: "Demon" };
+export const OUTCOME_WORD: Record<CheckOutcome, string> = { success: "Success", failure: "Failure", dragon: "Dragon", demon: "Demon" };
 /** Dragon and demon also stand out by colour; the word says the same for everyone. */
 const OUTCOME_BORDER: Record<CheckOutcome, string> = {
   success: "transparent",

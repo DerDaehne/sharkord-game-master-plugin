@@ -1,9 +1,12 @@
+import type { CheckResult } from "./dice/check";
+
 // Shared by server and client; PluginContext<C> and createCallAction<C> check
 // it against TPluginContract.
 export type GameMasterContract = {
   actions: {
     ping: { payload: void; response: string };
-    roll: { payload: RollPayload; response: void };
+    /** a skill roll answers with what the card shows, a dice roll with nothing */
+    roll: { payload: RollPayload; response: CheckResult | undefined };
     "char.create": { payload: CharacterPatch & { name: string }; response: CharacterView };
     "char.get": { payload: { characterId: string }; response: CharacterView };
     "char.listMine": { payload: void; response: CharacterView[] };
@@ -45,7 +48,8 @@ export type SecretRollPush = { type: "secretRoll"; userId: number; name: string;
 export const CHECK_MODES = ["boon", "bane"] as const;
 export type CheckMode = (typeof CHECK_MODES)[number];
 
-export type RollPayload = { kind: "dice"; notation: string } | { kind: "check"; value: number; mode?: CheckMode; label?: string };
+/** `skillIndex` points into the skills of the caller's active character; the server reads value and name from the stored record. */
+export type RollPayload = { kind: "dice"; notation: string } | { kind: "skill"; skillIndex: number; mode?: CheckMode };
 
 /** The notation's space-separated parts; `extra` only catches a fifth one; `secret` keeps the roll out of the channel. */
 export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string; secret?: boolean };

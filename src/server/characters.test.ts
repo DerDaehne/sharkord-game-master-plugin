@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
-import { OWNER_ROLE_ID, PARTY_GM_ONLY, type Character, type CharacterView, type VoiceStateEntry } from "../contract";
+import { OWNER_ROLE_ID, PARTY_GM_ONLY, type Character, type CharacterPatch, type CharacterView, type VoiceStateEntry } from "../contract";
 import { applyPatch, newCharacter } from "./character-schema";
 import { registerCharacters } from "./characters";
 import { fakeContext, type FakeOptions } from "./fake-context";
@@ -33,13 +33,13 @@ const GM_ONLY = "Only the game master can see the whole party.";
 
 async function setup(options: Partial<FakeOptions> = {}) {
   const fake = fakeContext({ users: USERS, gmRole: GM_ROLE, voice: new Map([[VOICE, [ALICE, BOB]]]), ...options });
-  await registerCharacters(fake.ctx, createWriteQueue());
-  const call = (name: string, userId: number, payload?: unknown, invoker: Partial<TInvokerContext> = {}) =>
+  const { changeCharacter } = await registerCharacters(fake.ctx, createWriteQueue());
+  const call =(name: string, userId: number, payload?: unknown, invoker: Partial<TInvokerContext> = {}) =>
     fake.actions.get(name)!({ userId, source: "api", locale: "en", ...invoker }, payload);
   const create = async (userId: number, name: string) => (await call("char.create", userId, { name })) as CharacterView;
   const listMine = async (userId: number) => (await call("char.listMine", userId)) as CharacterView[];
   const storedCharacter = (id: string) => JSON.parse(fake.stored.get(`char:${id}`) ?? "null") as Character | null;
-  return { ...fake, call, create, listMine, storedCharacter };
+  return { ...fake, call, create, listMine, storedCharacter, changeCharacter };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<string> {
@@ -245,6 +245,71 @@ test("two concurrent updates of different fields of one character both persist",
 
   const saved = storedCharacter(alices.id)!;
   expect([saved.notes, saved.kin, saved.hp.current, saved.wp.current]).toEqual(["from Alice", "Human", 3, 2]);
+});
+
+const SNEAKING = { name: "Sneaking", attribute: "AGL", value: 14, trained: true, advancement: false } as const;
+const markFirstSkill = ({ skills }: Character): CharacterPatch => ({ skills: skills.with(0, { ...skills[0]!, advancement: true }) });
+
+test("a change the server makes waits in the owner's queue, so a concurrent update of another field and the change both persist", async () => {
+  const { call, create, storedCharacter, changeCharacter } = await setup({ slowStorage: true });
+  const alices = await create(ALICE, "Ylva");
+  await call("char.update", ALICE, { characterId: alices.id, patch: { skills: [SNEAKING] } });
+
+  await Promise.all([
+    changeCharacter(alices.id, markFirstSkill),
+    call("char.update", ALICE, { characterId: alices.id, patch: { notes: "Owes the ferryman." } }),
+  ]);
+
+  const saved = storedCharacter(alices.id)!;
+  expect([saved.skills[0]!.advancement, saved.notes]).toEqual([true, "Owes the ferryman."]);
+});
+
+test("a change the server makes is saved and pushed like an update, and resolves to the saved record", async () => {
+  const { call, create, storedCharacter, changeCharacter, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  await call("char.update", ALICE, { characterId: alices.id, patch: { skills: [SNEAKING] } });
+  pushes.length = 0;
+
+  const saved = await changeCharacter(alices.id, markFirstSkill);
+
+  expect([saved, saved?.skills]).toEqual([storedCharacter(alices.id)!, [{ ...SNEAKING, advancement: true }]]);
+  expect(pushes.map(({ to, data }) => [to, data.type])).toEqual([
+    ["users", "character"],
+    ["voice", "voiceState"],
+  ]);
+  expect(pushes[0]).toMatchObject({ data: { character: saved, active: true } });
+  expect(pushes[0]!.to === "users" && [...pushes[0]!.userIds].sort()).toEqual([OWNER, ALICE, GM]);
+});
+
+test("a change that fails the validation, or throws, saves and pushes nothing and rejects with its sentence", async () => {
+  const { create, storedCharacter, changeCharacter, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  const before = storedCharacter(alices.id);
+  pushes.length = 0;
+
+  expect(await rejection(changeCharacter(alices.id, () => ({ hp: { current: 99 } })))).toBe("hp.current: Must be a whole number from 0 to 30.");
+  const thrown = rejection(
+    changeCharacter(alices.id, () => {
+      throw new Error("ROLL_PUSH_TAKEN: Taken.");
+    }),
+  );
+  expect(await thrown).toBe("ROLL_PUSH_TAKEN: Taken.");
+  expect([storedCharacter(alices.id), pushes]).toEqual([before, []]);
+});
+
+test("a change of a missing character, or one that changes nothing, resolves to undefined and saves and pushes nothing", async () => {
+  const { create, stored, changeCharacter, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  const before = new Map(stored);
+  pushes.length = 0;
+  const seen: string[] = [];
+
+  const results = [
+    await changeCharacter(MISSING_ID, (character) => (seen.push(character.id), markFirstSkill(character))),
+    await changeCharacter(alices.id, (character) => (seen.push(character.id), undefined)),
+  ];
+
+  expect([results, seen, pushes, new Map(stored)]).toEqual([[undefined, undefined], [alices.id], [], before]);
 });
 
 test("listParty returns every character beyond one storage page", async () => {

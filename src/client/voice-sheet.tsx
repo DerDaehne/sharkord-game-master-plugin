@@ -15,7 +15,9 @@ import {
   type Pool,
   type Skill,
 } from "../contract";
+import { marksAdvancement, type CheckOutcome } from "../dice/check";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
+import { OUTCOME_WORD } from "./dice-roll";
 import { useActionErrors } from "./patch-editor";
 import { CharacterSheet } from "./sheet/blocks";
 import { CheckField, INPUT_CLASS, LABEL_CLASS, nativeDarkStyle, Section, SheetTiles } from "./sheet/fields";
@@ -243,15 +245,14 @@ function SkillRolls({ character }: { character: CharacterView }) {
   const groupId = useId();
   const targetId = useId();
   const target = useRollTarget();
-  const roll = async (skill: Skill) => {
+  const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
     setRolled("");
-    const label = skill.name.trim() || undefined;
-    const payload = { kind: "check" as const, value: skill.value, ...(mode && { mode }), ...(label && { label }) };
-    if (await run(() => callAction("roll", payload).then(() => true))) {
+    const result = await run(() => callAction("roll", { kind: "skill", skillIndex, ...(mode && { mode }) }));
+    if (result) {
       // Boon and bane depend on the moment, so the next roll starts without one.
       setMode(undefined);
-      setRolled(`Rolled ${label ?? "a check"}.`);
+      setRolled(rolledText(skill.name.trim(), result.outcome));
     }
   };
   return (
@@ -260,7 +261,13 @@ function SkillRolls({ character }: { character: CharacterView }) {
         {target ?? "No channel is open: open a text channel to roll."}
       </p>
       <ModeChoice groupId={groupId} mode={mode} onChange={setMode} />
-      <SkillRollList skills={character.skills} targetId={targetId} noChannel={target === undefined} busy={busy} onRoll={(skill) => void roll(skill)} />
+      <SkillRollList
+        skills={character.skills}
+        targetId={targetId}
+        noChannel={target === undefined}
+        busy={busy}
+        onRoll={(skill, index) => void roll(skill, index)}
+      />
       {error && (
         <p role="alert" style={errorStyle}>
           Not rolled: {error}
@@ -274,7 +281,15 @@ function SkillRolls({ character }: { character: CharacterView }) {
   );
 }
 
-function ModeChoice({ groupId, mode, onChange }: { groupId: string; mode: CheckMode | undefined; onChange: (mode: CheckMode | undefined) => void }) {
+/** "Rolled Sneaking: Dragon. Sneaking is marked for advancement." The card's words; the mark follows the outcome as on the server. */
+function rolledText(name: string, outcome: CheckOutcome): string {
+  const rolled = `Rolled ${name || "a check"}: ${OUTCOME_WORD[outcome]}.`;
+  return marksAdvancement(outcome) ? `${rolled} ${name || "The skill"} is marked for advancement.` : rolled;
+}
+
+type ModeChoiceProps = { groupId: string; mode: CheckMode | undefined; onChange: (mode: CheckMode | undefined) => void };
+
+function ModeChoice({ groupId, mode, onChange }: ModeChoiceProps) {
   return (
     <fieldset style={fieldsetStyle}>
       <legend className={LABEL_CLASS} style={{ padding: 0, marginBottom: 8 }}>
@@ -292,7 +307,9 @@ function ModeChoice({ groupId, mode, onChange }: { groupId: string; mode: CheckM
   );
 }
 
-function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: { skills: Skill[]; targetId: string; noChannel: boolean; busy: boolean; onRoll: (skill: Skill) => void }) {
+type SkillRollListProps = { skills: Skill[]; targetId: string; noChannel: boolean; busy: boolean; onRoll: (skill: Skill, index: number) => void };
+
+function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: SkillRollListProps) {
   if (skills.length === 0) return <p style={{ margin: 0 }}>No skills yet. Add them on the Dragonbane page.</p>;
   return (
     <ul style={listStyle}>
@@ -302,6 +319,7 @@ function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: { skills: 
           <li key={index} style={lineStyle}>
             <span style={{ flex: 1 }}>
               {name || "Unnamed skill"} {skill.value}
+              {skill.advancement && " · marked for advancement"}
             </span>
             {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
             <Button
@@ -311,7 +329,7 @@ function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: { skills: 
               aria-describedby={targetId}
               aria-disabled={noChannel || busy || undefined}
               style={noChannel ? lockedStyle : undefined}
-              onClick={() => onRoll(skill)}
+              onClick={() => onRoll(skill, index)}
             >
               Roll
             </Button>

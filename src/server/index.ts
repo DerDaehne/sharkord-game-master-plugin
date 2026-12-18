@@ -14,9 +14,9 @@ const onLoad = async (ctx: PluginContext<GameMasterContract>) => {
     description: "Answers pong, so the client can check that it reaches the server.",
     executes: async () => "pong",
   });
-  const gmRoleId = await registerCharacters(ctx, writeQueue);
-  registerRoll(ctx, gmRoleId);
-  registerCombat(ctx, writeQueue, gmRoleId);
+  const characters = await registerCharacters(ctx, writeQueue);
+  registerRoll(ctx, characters);
+  registerCombat(ctx, writeQueue, characters.gmRoleId);
   registerHelp(ctx);
 
   // Pages stay hidden until the plugin enables its UI.

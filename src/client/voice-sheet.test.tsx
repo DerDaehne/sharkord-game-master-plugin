@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView } from "../contract";
+import type { CheckOutcome, CheckResult } from "../dice/check";
 import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, installUiMock, sdk, ui } from "./sdk-mock";
@@ -375,6 +376,9 @@ const rolls = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "roll
 const rollAlert = () => rollSection()?.querySelector('[role="alert"]')?.textContent;
 const rollStatus = () => rollSection()?.querySelector('[role="status"]')?.textContent;
 const checkedMode = () => ["No boon or bane", "Boon", "Bane"].filter((text) => labelled(text)?.checked);
+/** what the server answers a skill roll with; the sheet reads only the outcome */
+const checkResult = (outcome: CheckOutcome): CheckResult => ({ value: 14, rolls: [7], keptIndex: 0, outcome });
+const answerRolls = (outcome: CheckOutcome) => (sdk.answers.roll = async () => checkResult(outcome));
 /** the text of what a Roll button points to with aria-describedby */
 const describedBy = (button: HTMLButtonElement) => document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent;
 
@@ -402,53 +406,81 @@ test("a pushed skill value changes the row and the button's name", async () => {
   expect([skillRows(), rollNames()]).toEqual([["Sneaking 15"], ["Roll Sneaking (15)"]]);
 });
 
-test("Roll sends one check with the skill's value and name and no mode, then says it rolled", async () => {
+test("Roll sends only the skill's index, no value, name or mode, then says what it rolled", async () => {
+  answerRolls("failure");
   await mount([withSkills(sneaking, awareness)]);
   await click(named("Roll Awareness (9)"));
-  expect(rolls()).toStrictEqual([{ kind: "check", value: 9, label: "Awareness" }]);
-  expect(rollStatus()).toBe("Rolled Awareness.");
+  expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 1 }]);
+  expect(rollStatus()).toBe("Rolled Awareness: Failure.");
 });
 
 test.each([
   ["Boon", "boon"],
   ["Bane", "bane"],
 ] as const)("with %s chosen Roll sends mode %s, and after the roll the choice is back to none", async (text, mode) => {
+  answerRolls("success");
   await mount([asta]);
   await click(labelled(text));
   expect(checkedMode()).toEqual([text]);
   await click(named("Roll Sneaking (14)"));
-  expect(rolls()).toStrictEqual([{ kind: "check", value: 14, mode, label: "Sneaking" }]);
-  expect([checkedMode(), rollStatus()]).toEqual([["No boon or bane"], "Rolled Sneaking."]);
+  expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 0, mode }]);
+  expect([checkedMode(), rollStatus()]).toEqual([["No boon or bane"], "Rolled Sneaking: Success."]);
 });
 
-test("a skill name is sent trimmed, and a blank one is sent without a label and shown as an unnamed skill", async () => {
+test.each([
+  ["dragon", "Rolled Sneaking: Dragon. Sneaking is marked for advancement."],
+  ["demon", "Rolled Sneaking: Demon. Sneaking is marked for advancement."],
+] as const)("a %s says the skill is marked for advancement", async (outcome, status) => {
+  answerRolls(outcome);
+  await mount([withSkills(awareness, sneaking)]);
+  await click(named("Roll Sneaking (14)"));
+  expect([rolls(), rollStatus()]).toEqual([[{ kind: "skill", skillIndex: 1 }], status]);
+});
+
+test("a skill name is shown trimmed, and a blank one as an unnamed skill that rolls as a check", async () => {
   await mount([withSkills({ ...sneaking, name: "  Sneaking " }, { ...awareness, name: "   " })]);
   expect([skillRows(), rollNames()]).toEqual([
     ["Sneaking 14", "Unnamed skill 9"],
     ["Roll Sneaking (14)", "Roll unnamed skill (9)"],
   ]);
+  answerRolls("success");
   await click(named("Roll Sneaking (14)"));
+  expect(rollStatus()).toBe("Rolled Sneaking: Success.");
+  await click(named("Roll unnamed skill (9)"));
+  expect(rollStatus()).toBe("Rolled a check: Success.");
+  answerRolls("dragon");
   await click(named("Roll unnamed skill (9)"));
   expect(rolls()).toStrictEqual([
-    { kind: "check", value: 14, label: "Sneaking" },
-    { kind: "check", value: 9 },
+    { kind: "skill", skillIndex: 0 },
+    { kind: "skill", skillIndex: 1 },
+    { kind: "skill", skillIndex: 1 },
   ]);
-  expect(rollStatus()).toBe("Rolled a check.");
+  expect(rollStatus()).toBe("Rolled a check: Dragon. The skill is marked for advancement.");
+});
+
+test("a skill marked for advancement says so in its row, and a push marks or clears it without reloading", async () => {
+  await mount([withSkills(sneaking, { ...awareness, advancement: true })]);
+  expect([skillRows(), rollNames()]).toEqual([
+    ["Sneaking 14", "Awareness 9 · marked for advancement"],
+    ["Roll Sneaking (14)", "Roll Awareness (9)"],
+  ]);
+  act(() => sdk.push({ type: "character", character: withSkills({ ...sneaking, advancement: true }, awareness), active: true }));
+  expect(skillRows()).toEqual(["Sneaking 14 · marked for advancement", "Awareness 9"]);
 });
 
 test("a second Roll before the answer sends nothing; the buttons are marked disabled, keep the focus and are not dimmed", async () => {
-  const finish = holdAnswer("roll", undefined);
+  const finish = holdAnswer("roll", checkResult("success"));
   await mount([asta]);
   await press(named("Roll Sneaking (14)"));
   await click(named("Roll Sneaking (14)"));
   const button = named("Roll Sneaking (14)")!;
   expect([rolls().length, button.getAttribute("aria-disabled"), button.disabled, hasFocus(button), button.style.opacity]).toEqual([1, "true", false, true, ""]);
   await finish();
-  expect([button.hasAttribute("aria-disabled"), rollStatus()]).toEqual([false, "Rolled Sneaking."]);
+  expect([button.hasAttribute("aria-disabled"), rollStatus()]).toEqual([false, "Rolled Sneaking: Success."]);
 });
 
 test("a roll on its way does not hold up a quick change, and a quick change on its way does not hold up a roll", async () => {
-  const finishRoll = holdAnswer("roll", undefined);
+  const finishRoll = holdAnswer("roll", checkResult("success"));
   const finishUpdate = holdAnswer("char.update", { ...asta, hp: { current: 8, max: 14 } });
   await mount([asta]);
   await click(named("Roll Sneaking (14)"));
@@ -463,10 +495,10 @@ test("a roll on its way does not hold up a quick change, and a quick change on i
 
 test("a refused roll clears the last Rolled line, shows the server's sentence with its code as an alert in the section and keeps the choice", async () => {
   let refuse = false;
-  sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve());
+  sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve(checkResult("failure")));
   await mount([asta]);
   await click(named("Roll Sneaking (14)"));
-  expect(rollStatus()).toBe("Rolled Sneaking.");
+  expect(rollStatus()).toBe("Rolled Sneaking: Failure.");
   refuse = true;
   await click(labelled("Bane"));
   await click(named("Roll Sneaking (14)"));
@@ -486,7 +518,7 @@ test.each([
   ["the choice", () => choose(labelled("Active character")!, brann.id)],
 ])("another character shown after %s has neither the old Not rolled line nor the old Rolled line", async (_how, switchToBrann) => {
   let refuse = true;
-  sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve());
+  sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve(checkResult("success")));
   await mount([asta, brann]);
   await click(named("Roll Sneaking (14)"));
   expect(rollAlert()).toBe(`Not rolled: ${NO_WRITE}`);
@@ -494,7 +526,7 @@ test.each([
   expect([title(), rollAlert()]).toEqual(["Brann", undefined]);
   refuse = false;
   await click(named("Roll Sneaking (14)"));
-  expect(rollStatus()).toBe("Rolled Sneaking.");
+  expect(rollStatus()).toBe("Rolled Sneaking: Success.");
   await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: asta.id }));
   expect([title(), rollStatus()]).toEqual(["Asta", ""]);
 });
@@ -526,14 +558,15 @@ test("with no channel open the line says to open one, and every Roll button is d
 });
 
 test("a locked click after the channel closes leaves the status line as it was", async () => {
+  answerRolls("success");
   await mount([withSkills(sneaking)]);
   await click(named("Roll Sneaking (14)"));
-  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking.", 1]);
+  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking: Success.", 1]);
   sdk.selectedChannelId = undefined;
   act(() => sdk.push({ type: "character", character: withSkills(sneaking), active: true }));
   expect(named("Roll Sneaking (14)")?.getAttribute("aria-disabled")).toBe("true");
   await click(named("Roll Sneaking (14)"));
-  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking.", 1]);
+  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking: Success.", 1]);
 });
 
 test("the plugin registers the voice sheet beside camera and screen share", () => {

@@ -3,6 +3,7 @@ import {
   PARTY_GM_ONLY,
   MAX_CHARACTERS_PER_USER,
   type Character,
+  type CharacterPatch,
   type CharacterPush,
   type CharacterView,
   type GameMasterContract,
@@ -67,8 +68,11 @@ export async function registerCharacters(ctx: Context, queue: WriteQueue) {
   ctx.actions.register({ name: "char.setActive", executes: characters.setActive });
   ctx.actions.register({ name: "char.voiceState", executes: characters.voiceState });
   ctx.events.on("user:joined_voice", characters.onJoinedVoice);
-  return () => settings.get("gmRole");
+  return { gmRoleId: () => settings.get("gmRole"), changeCharacter: characters.change };
 }
+
+/** What registerCharacters hands to the other parts of the server. */
+export type Characters = Awaited<ReturnType<typeof registerCharacters>>;
 
 /** The character actions; each checks the caller's rights itself. Methods are arrow fields so they can be registered as is. */
 class CharacterActions {
@@ -166,6 +170,25 @@ class CharacterActions {
       await this.announce.activeChanged(me.userId, character);
     });
   };
+
+  /**
+   * A change the server makes itself, saved and announced like char.update. It checks no rights:
+   * callers pass only the caller's own active character. `change` gets the stored record inside
+   * the owner's queue and must be synchronous and pure, since a storage read or an action from it
+   * would wait for the queue it runs in for ever. What `change` or the validation throws goes to
+   * the caller and nothing is saved. Resolves to the saved record, or undefined when nothing was
+   * saved: the record is missing, or `change` returned undefined.
+   */
+  change = (characterId: string, change: (stored: Character) => CharacterPatch | undefined): Promise<Character | undefined> =>
+    this.queue.run(ownerOf(characterId), async () => {
+      const stored = await this.store.load(characterId);
+      const patch = stored && change(stored);
+      if (!stored || !patch) return undefined;
+      const character = applyPatch(stored, patch);
+      await this.ctx.storage.set(characterKey(character.id), character);
+      await this.announce.saved(character, (await this.view(character)).active, false);
+      return character;
+    });
 
   voiceState = async (invoker: TInvokerContext, payload: unknown): Promise<VoiceStateEntry[]> => {
     await this.caller(invoker);

@@ -39,3 +39,6 @@ function outcomeOf(face: number, value: number): CheckOutcome {
   if (face === DEMON_FACE) return "demon";
   return face <= value ? "success" : "failure";
 }
+
+/** A kept dragon or demon marks the rolled skill for advancement. */
+export const marksAdvancement = (outcome: CheckOutcome) => outcome === "dragon" || outcome === "demon";

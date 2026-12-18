@@ -26,7 +26,8 @@ function setup(faces: number[] = []) {
   ];
   const fake = fakeContext({ users, gmRole: GM_ROLE });
   const gmRole = { id: GM_ROLE };
-  registerRoll(fake.ctx, () => gmRole.id, facesDie(...faces));
+  // The commands never change a character; roll.test.ts wires the real write path.
+  registerRoll(fake.ctx, { gmRoleId: () => gmRole.id, changeCharacter: async () => undefined }, facesDie(...faces));
   const run = (command: "db-roll" | "db-check", args: object, userId = PLAYER) =>
     fake.commands.get(command)!.executes({ userId, source: "chat", locale: "en", channelId: 5 } satisfies TInvokerContext, args);
   return { ...fake, gmRole, run };

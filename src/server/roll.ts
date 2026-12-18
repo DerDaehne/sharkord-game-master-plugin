@@ -10,22 +10,21 @@ import {
   type RollArgs,
   type RollPayload,
 } from "../contract";
-import { MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
+import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
 import { DiceNotationError, roll, ROLL_HELP, type RollDie, type RollResult } from "../dice/dice";
-import { CONTROL_CHARACTERS } from "./character-schema";
+import { CharacterStore, type Characters } from "./characters";
 import { gmUserIds } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
 
-/** The same limit as a skill's name, which a sheet sends as the label. */
-const MAX_LABEL_LENGTH = 40;
-
 const CHECK_BAD_VALUE = `CHECK_BAD_VALUE: The value must be a whole number from ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}. Fill in value, e.g. 12.`;
 const CHECK_BAD_MODE = "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.";
 const ROLL_BAD_PAYLOAD =
-  `ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'check', value: ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}, mode?: 'boon' | 'bane', label?: 1 to ${MAX_LABEL_LENGTH} characters }. ` +
-  "Send dice notation such as 2d6+1, or a check value such as 12.";
+  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string } or { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' }. " +
+  "Send dice notation such as 2d6+1, or the position of a skill on your active character's sheet, counted from 0.";
+const ROLL_NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
+const ROLL_NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
@@ -53,7 +52,8 @@ const CHECK_ARGS: TCommandArg[] = [
   SECRET_ARG,
 ];
 
-export function registerRoll(ctx: Context, gmRoleId: () => number, rollDie: RollDie = fairDie) {
+export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Characters, rollDie: RollDie = fairDie) {
+  const store = new CharacterStore(ctx);
   ctx.commands.register({
     name: "db-roll",
     // The composer offers every command whose description contains the typed line, and
@@ -88,15 +88,42 @@ export function registerRoll(ctx: Context, gmRoleId: () => number, rollDie: Roll
 
   ctx.actions.register({
     name: "roll",
-    description: "Rolls dice notation or a check into the caller's open channel.",
+    description: "Rolls dice notation, or a check of a skill of the caller's active character, into the caller's open channel.",
     executes: async (invoker, payload) => {
       const request = readPayload(payload);
       await assertCanWrite(ctx, invoker);
-      if (request.kind === "dice") await postRoll(ctx, invoker, request.notation, rollDie);
-      else await postCheck(ctx, invoker, request, rollDie);
+      if (request.kind === "dice") {
+        await postRoll(ctx, invoker, request.notation, rollDie);
+        return undefined;
+      }
+      const character = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
+      // ponytail: rolls the skill at this index now; one changed between showing and clicking rolls
+      // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
+      // set. Add the expected name to the payload when that matters in play.
+      const skill = character.skills[request.skillIndex] ?? fail(ROLL_NO_SKILL);
+      const result = await postCheck(ctx, invoker, { value: skill.value, mode: request.mode, label: skill.name.trim() || undefined }, rollDie);
+      if (marksAdvancement(result.outcome)) await markForAdvancement(character.id, request.skillIndex, skill.name);
+      return result;
     },
   });
+
+  /** After the card is in the channel: a failed write is logged, so the sheet does not say "Not rolled" for a roll that stands. */
+  async function markForAdvancement(characterId: string, skillIndex: number, name: string) {
+    try {
+      await changeCharacter(characterId, ({ skills }) => {
+        const skill = skills[skillIndex];
+        if (skill?.name !== name || skill.advancement) return undefined;
+        return { skills: skills.with(skillIndex, { ...skill, advancement: true }) };
+      });
+    } catch (error) {
+      ctx.logger.error(`Could not mark skill ${skillIndex} of ${characterId} for advancement: ${(error as Error).message}`);
+    }
+  }
 }
+
+const fail = (message: string): never => {
+  throw new Error(message);
+};
 
 function joinParts({ term, part2, part3, part4, extra }: RollArgs): string {
   if (extra !== undefined) {
@@ -122,18 +149,13 @@ function readMode(text: string | undefined): CheckMode | undefined {
 const isCheckValue = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= MIN_CHECK_VALUE && (value as number) <= MAX_CHECK_VALUE;
 const isCheckMode = (mode: unknown): mode is CheckMode => (CHECK_MODES as readonly unknown[]).includes(mode);
-const isLabel = (label: unknown): label is string => {
-  if (typeof label !== "string") return false;
-  const text = label.trim();
-  return text.length >= 1 && text.length <= MAX_LABEL_LENGTH && text.isWellFormed() && !CONTROL_CHARACTERS.test(text);
-};
+const isSkillIndex = (index: unknown): index is number => Number.isInteger(index) && (index as number) >= 0;
 
+/** The skill index is the only number a client sends; value and name come from the stored character. */
 function readPayload(payload: unknown): RollPayload {
-  const { kind, notation, value, mode, label } = (payload ?? {}) as Partial<Record<string, unknown>>;
+  const { kind, notation, skillIndex, mode } = (payload ?? {}) as Partial<Record<string, unknown>>;
   if (kind === "dice" && typeof notation === "string") return { kind, notation };
-  if (kind === "check" && isCheckValue(value) && (mode === undefined || isCheckMode(mode)) && (label === undefined || isLabel(label))) {
-    return { kind, value, mode, label: label?.trim() };
-  }
+  if (kind === "skill" && isSkillIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
   throw new Error(ROLL_BAD_PAYLOAD);
 }
 

@@ -25,9 +25,9 @@ async function setup() {
     { id: 2, roleIds: [2], name: "Player" },
   ];
   const fake = fakeContext({ users, gmRole: GM_ROLE, voice: new Map([[VOICE, [GM_ID, 2]]]) });
-  const gmRoleId = await registerCharacters(fake.ctx, createWriteQueue());
-  registerCombat(fake.ctx, createWriteQueue(), gmRoleId, () => 0);
-  registerRoll(fake.ctx, gmRoleId, () => 1);
+  const characters = await registerCharacters(fake.ctx, createWriteQueue());
+  registerCombat(fake.ctx, createWriteQueue(), characters.gmRoleId, () => 0);
+  registerRoll(fake.ctx, characters, () => 1);
   registerHelp(fake.ctx);
   return { commands: fake.commands, command: (name: string) => fake.commands.get(name)! };
 }
