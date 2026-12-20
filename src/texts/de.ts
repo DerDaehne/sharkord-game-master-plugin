@@ -2,7 +2,7 @@ import type { Texts } from "./en";
 
 // Game terms follow the German rulebook's chapters on skills, heroic abilities and gear (terms only, no sentence).
 // Unconfirmed, not covered by those chapters: "Beruf", "Alter", "Schwäche", "Andenken", "Bewegung", "Geübt",
-// "Steigerung", "Steig.", "Erfolg", "Fehlschlag", "Runde", "Notizen", "Attribute", "Zustände", "Münzen",
+// "Steigerung", "Steig.", "Reichw.", "Erfolg", "Fehlschlag", "Runde", "Notizen", "Attribute", "Zustände", "Münzen",
 // "Gegenstände", "keiner", "Trefferpunkte", "Willenskraft".
 export const de = {
   attributes: { STR: "STÄ", CON: "KON", AGL: "GEW", INT: "INT", WIL: "WIL", CHA: "CHA" },
@@ -86,6 +86,7 @@ export const de = {
     weapon: "Waffe",
     grip: "Griff",
     range: "Reichweite",
+    rangeShort: "Reichw.",
     damage: "Schaden",
     durability: "Haltbarkeit",
     features: "Merkmale",

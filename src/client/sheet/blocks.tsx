@@ -243,7 +243,7 @@ const NEW_WEAPON: Weapon = { name: "", grip: "1h", range: "", damage: "", durabi
 const weaponColumns = (t: Texts["sheet"]) => [
   { header: t.weapon, width: 112, grow: true },
   { header: t.grip, width: 72 },
-  { header: t.range, width: 72 },
+  { header: t.rangeShort, width: 72 },
   { header: t.damage, width: 72 },
   { header: t.durability, width: 88 },
   { header: t.features, width: 112, grow: true },

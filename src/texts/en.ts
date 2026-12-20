@@ -83,6 +83,8 @@ export const en = {
     weapon: "Weapon",
     grip: "Grip",
     range: "Range",
+    /** the column header, which has only the range field's width */
+    rangeShort: "Range",
     damage: "Damage",
     durability: "Durability",
     features: "Features",

@@ -113,7 +113,7 @@ test("the sheet shows its sections, fields and column headers in the rulebook's 
   expect(textsOf(sheet, "h3")).toEqual(["Waffen", "Rüstung", "Gegenstände", "Münzen"]);
   expect(textsOf(sheet, '[role="columnheader"]')).toEqual([
     ...["Fertigkeit", "Attribut", "Wert", "Geübt", "Steig.", "Entfernen"],
-    ...["Waffe", "Griff", "Reichweite", "Schaden", "Haltbarkeit", "Merkmale", "Entfernen"],
+    ...["Waffe", "Griff", "Reichw.", "Schaden", "Haltbarkeit", "Merkmale", "Entfernen"],
   ]);
   expect(textsOf(sheet, "label")).toEqual([
     ...["Name", "Volk", "Beruf", "Alter", "Schwäche", "Andenken"],
