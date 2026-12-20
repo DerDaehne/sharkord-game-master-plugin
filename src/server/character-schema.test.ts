@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { splitError } from "../client/character-list";
-import { type Character } from "../contract";
+import { CHARACTER_SCHEMA_VERSION, type Character } from "../contract";
 import { applyPatch, CharacterError, newCharacter, publicState, readStoredCharacter } from "./character-schema";
 
 const ID = "7:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44";
@@ -139,7 +139,7 @@ test("the length rules read as sentences, without a lower bound of 0", () => {
 });
 
 test("the refusals of a stored character are whole sentences without a prefix", () => {
-  const newer = rejection(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID));
+  const newer = rejection(() => readStoredCharacter({ ...base(), schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }, ID));
   const invalid = rejection(() => readStoredCharacter({ ...base(), name: "" }, ID));
   const foreign = rejection(() => readStoredCharacter(base(), "8:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44"));
 
@@ -171,7 +171,7 @@ test("a valid patch replaces lists and texts and merges pools one level deep", (
 });
 
 test("a stored character from a newer plugin version is refused as not found", () => {
-  expect(() => readStoredCharacter({ ...base(), schemaVersion: 2 }, ID)).toThrow(/^[A-Z][^:]*\.$/);
+  expect(() => readStoredCharacter({ ...base(), schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }, ID)).toThrow(/^[A-Z][^:]*\.$/);
 });
 
 test("a stored character without schemaVersion is refused as not found", () => {

@@ -3,6 +3,7 @@ import { ChannelPermission, Permission, type PluginContext, type TInvokerContext
 // The host's limit lives in Sharkord's shared package, which the setup does not link.
 import { PLUGIN_MESSAGE_COMPONENTS_MAX_BYTES } from "../../.repos/sharkord/packages/shared/src/plugins/primitives";
 import {
+  CHARACTER_SCHEMA_VERSION,
   CHECK_ROLL_COMPONENT,
   DICE_ROLL_COMPONENT,
   ROLL_NO_PUSH,
@@ -494,7 +495,7 @@ test("a change to the skills between the roll and the mark is kept, and the mark
 test("a mark that cannot be saved is logged, and the roll still answers with the card it posted", async () => {
   const { createCharacter, call, sent, stored, errors, whileSending } = await freshSetup("Alice", facesDie(1));
   const character = await createCharacter(SNEAKING);
-  whileSending.run = async () => stored.set(`char:${character.id}`, JSON.stringify({ ...character, schemaVersion: 2 }));
+  whileSending.run = async () => stored.set(`char:${character.id}`, JSON.stringify({ ...character, schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }));
 
   const answer = (await call("roll", skillPayload)) as CheckResult;
 
@@ -879,7 +880,7 @@ test("a push whose character can no longer be read is refused with that sentence
   const character = await createCharacter(SNEAKING);
   await call("roll", skillPayload);
   const saved = stored.get(`char:${character.id}`)!;
-  stored.set(`char:${character.id}`, JSON.stringify({ ...JSON.parse(saved), schemaVersion: 2 }));
+  stored.set(`char:${character.id}`, JSON.stringify({ ...JSON.parse(saved), schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }));
 
   expect(await refusal(call("roll", pushPayload("dazed")))).toBe("This character was saved by a newer plugin version. Update the plugin.");
   stored.set(`char:${character.id}`, saved);
@@ -953,7 +954,7 @@ test("a mark that cannot be saved after a pushed dragon is logged, and the push 
   const { createCharacter, call, sent, stored, errors, whileSending } = await freshSetup("Alice", facesDie(FAIL, 1));
   const character = await createCharacter(SNEAKING);
   await call("roll", skillPayload);
-  whileSending.run = async () => stored.set(`char:${character.id}`, JSON.stringify({ ...character, schemaVersion: 2 }));
+  whileSending.run = async () => stored.set(`char:${character.id}`, JSON.stringify({ ...character, schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }));
 
   const answer = (await call("roll", pushPayload("dazed"))) as CheckResult;
 
