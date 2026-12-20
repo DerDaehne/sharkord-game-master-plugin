@@ -213,10 +213,12 @@ const MIGRATIONS: Record<number, (old: StoredRecord) => StoredRecord> = {
 const isOlderVersion = (version: unknown): version is number =>
   Number.isInteger(version) && (version as number) >= 1 && (version as number) < CHARACTER_SCHEMA_VERSION;
 
-// Nothing is written back here: the next save stores the migrated record.
+// Nothing is written back here: the next save stores the migrated record. The loop counts the
+// version itself, so a step that forgets to raise it fails the validation instead of hanging the server.
 function migrate(stored: StoredRecord): StoredRecord {
+  if (!isOlderVersion(stored.schemaVersion)) return stored;
   let record = stored;
-  while (isOlderVersion(record.schemaVersion)) record = MIGRATIONS[record.schemaVersion]!(record);
+  for (let version = stored.schemaVersion; version < CHARACTER_SCHEMA_VERSION; version++) record = MIGRATIONS[version]!(record);
   return record;
 }
 
