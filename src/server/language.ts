@@ -1,8 +1,9 @@
-import type { PluginContext } from "@sharkord/plugin-sdk";
+import type { PluginContext, TInvokerContext } from "@sharkord/plugin-sdk";
 import type { GameMasterContract } from "../contract";
-import { isLanguage, type Language } from "../texts";
+import { isLanguage, TextError, type Language } from "../texts";
 
 type Context = PluginContext<GameMasterContract>;
+type Executes<I, R> = (invoker: TInvokerContext, input: I) => Promise<R>;
 
 /** The server's language, for what everyone reads, and each caller's, for what only the caller reads. */
 export type Languages = {
@@ -23,4 +24,20 @@ export function languagesOf(ctx: Context, setting: () => unknown): Languages {
     return isLanguage(language) ? language : server();
   };
   return { server, ofCaller };
+}
+
+/**
+ * `executes` with each refusal of the plugin's own worded in the caller's language, the one place an
+ * action or command translates; the host's errors and unexpected ones pass as they were thrown.
+ */
+export function inCallerLanguage<I, R>(languages: Languages, executes: Executes<I, R>): Executes<I, R> {
+  return async (invoker, input) => {
+    try {
+      return await executes(invoker, input);
+    } catch (error) {
+      // The same object goes on, so its class and prefix stay for whoever catches it next.
+      if (error instanceof TextError) error.message = error.textIn(await languages.ofCaller(invoker.userId));
+      throw error;
+    }
+  };
 }

@@ -5,8 +5,6 @@ import {
   CHECK_ROLL_COMPONENT,
   CONDITION_ATTRIBUTE,
   DICE_ROLL_COMPONENT,
-  ROLL_NO_PUSH,
-  ROLL_PUSH_TAKEN,
   type CheckArgs,
   type CheckMode,
   type ConditionKey,
@@ -15,8 +13,10 @@ import {
   type RollPayload,
 } from "../contract";
 import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
-import { DiceNotationError, roll, ROLL_HELP, type RollDie, type RollResult } from "../dice/dice";
+import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
+import { TextError, type Texts } from "../texts";
 import { CharacterStore, type Characters } from "./characters";
+import { inCallerLanguage } from "./language";
 import { gmUserIds, ROLL_PERMISSION } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
@@ -25,15 +25,20 @@ type Check = { value: number; mode?: CheckMode; label?: string };
 type Pushable = Check & { characterId: string; skillIndex: number; name: string };
 type SkillRequest = Extract<RollPayload, { kind: "skill" }>;
 
-const CHECK_BAD_VALUE = `CHECK_BAD_VALUE: The value must be a whole number from ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}. Fill in value, e.g. 12.`;
-const CHECK_BAD_MODE = "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.";
+/** Each refusal is made new when thrown: the caller's wrapper rewords the one it gets. */
+const refusal = (code: string, sentence: (t: Texts) => string) => () => new TextError(code, sentence);
+const CHECK_BAD_VALUE = refusal("CHECK_BAD_VALUE", (t) => t.server.roll.badValue(MIN_CHECK_VALUE, MAX_CHECK_VALUE));
+const CHECK_BAD_MODE = refusal("CHECK_BAD_MODE", (t) => t.server.roll.badMode);
 const CONDITION_KEYS = Object.keys(CONDITION_ATTRIBUTE).map((key) => `'${key}'`).join(" | ");
-const ROLL_BAD_PAYLOAD =
-  "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
-  `or { kind: 'push', condition: ${CONDITION_KEYS} }. ` +
-  "Send dice notation such as 2d6+1, the position of a skill on your active character's sheet, counted from 0, or the condition to take for a push.";
-const ROLL_NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
-const ROLL_NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
+const ROLL_BAD_PAYLOAD = refusal("ROLL_BAD_PAYLOAD", (t) => t.server.roll.badPayload(CONDITION_KEYS));
+const ROLL_NO_CHARACTER = refusal("ROLL_NO_CHARACTER", (t) => t.server.roll.noCharacter);
+const ROLL_NO_SKILL = refusal("ROLL_NO_SKILL", (t) => t.server.roll.noSkill);
+const ROLL_NO_PUSH = refusal("ROLL_NO_PUSH", (t) => t.server.roll.noPush);
+const ROLL_PUSH_TAKEN = refusal("ROLL_PUSH_TAKEN", (t) => t.server.roll.pushTaken);
+const ROLL_NO_CHANNEL = refusal("ROLL_NO_CHANNEL", (t) => t.server.roll.noChannel);
+const ROLL_NO_WRITE = refusal("ROLL_NO_WRITE", (t) => t.server.roll.noWrite);
+// By its code, never its text: the wrapper rewords the text for the caller.
+const isPushTaken = (error: unknown) => error instanceof TextError && error.prefix === "ROLL_PUSH_TAKEN";
 
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
@@ -73,7 +78,11 @@ type Roller = {
 /** Stands while a push waits, so any roll or push since replaces it and the push does not put its roll back. */
 type Taking = { taking: Pushable };
 
-export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Pick<Characters, "gmRoleId" | "changeCharacter">, rollDie: RollDie = fairDie) {
+export function registerRoll(
+  ctx: Context,
+  { gmRoleId, changeCharacter, languages }: Pick<Characters, "gmRoleId" | "changeCharacter" | "languages">,
+  rollDie: RollDie = fairDie,
+) {
   // ponytail: the failed rolls live in memory only, so a reload or restart forgets them; no expiry,
   // one stands until the caller's next roll through the action, and a push through the API may come
   // much later. Store it with a time if a stale push matters in play.
@@ -88,13 +97,13 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Pick<C
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,
     requiresPermission: ROLL_PERMISSION,
-    executes: async (invoker, args) => {
+    executes: inCallerLanguage(languages, async (invoker, args: RollArgs) => {
       const notation = joinParts(args);
       if (!args.secret) return rollAnswer(await postRoll(ctx, invoker, notation, rollDie));
       const result = roll(notation, rollDie);
       await pushSecretRoll(ctx, invoker, gmRoleId(), rollText(result));
       return rollAnswer(result, true);
-    },
+    }),
   });
 
   ctx.commands.register({
@@ -103,13 +112,13 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Pick<C
     args: CHECK_ARGS,
     ephemeral: true,
     requiresPermission: ROLL_PERMISSION,
-    executes: async (invoker, args) => {
+    executes: inCallerLanguage(languages, async (invoker, args: CheckArgs) => {
       const check = readCheckArgs(args);
       if (!args.secret) return checkAnswer(await postCheck(ctx, invoker, check, rollDie));
       const result = rollCheck(check.value, check.mode, rollDie);
       await pushSecretRoll(ctx, invoker, gmRoleId(), checkAnswer(result));
       return checkAnswer(result, true);
-    },
+    }),
   });
 
   ctx.actions.register({
@@ -118,7 +127,7 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Pick<C
       "Rolls dice notation, or a check of a skill of the caller's active character, into the caller's open channel; " +
       "or pushes the caller's last roll if it was a failed skill check.",
     requiresPermission: ROLL_PERMISSION,
-    executes: async (invoker, payload) => {
+    executes: inCallerLanguage(languages, async (invoker, payload: unknown) => {
       const request = readPayload(payload);
       await assertCanWrite(ctx, invoker);
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
@@ -126,7 +135,7 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Pick<C
       await postRoll(ctx, invoker, request.notation, rollDie);
       roller.pushable.set(invoker.userId, null);
       return undefined;
-    },
+    }),
   });
 }
 
@@ -168,8 +177,8 @@ async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, conditio
   const saved = await changeCharacter(failed.characterId, ({ conditions }) => {
     if (conditions[condition]) fail(ROLL_PUSH_TAKEN);
     return { conditions: { [condition]: true } };
-  }).catch((error: Error) => {
-    settle(error.message === ROLL_PUSH_TAKEN ? failed : undefined);
+  }).catch((error: unknown) => {
+    settle(isPushTaken(error) ? failed : undefined);
     throw error;
   });
   settle();
@@ -192,14 +201,12 @@ async function markForAdvancement({ ctx, changeCharacter }: Roller, characterId:
   }
 }
 
-const fail = (message: string): never => {
-  throw new Error(message);
+const fail = (refuse: () => TextError): never => {
+  throw refuse();
 };
 
 function joinParts({ term, part2, part3, part4, extra }: RollArgs): string {
-  if (extra !== undefined) {
-    throw new DiceNotationError(`Cannot roll: a roll has at most four parts. ${ROLL_HELP}`);
-  }
+  if (extra !== undefined) throw cannotRoll((t) => t.server.dice.tooManyParts);
   return [term, part2, part3, part4].join("");
 }
 
@@ -207,14 +214,14 @@ function joinParts({ term, part2, part3, part4, extra }: RollArgs): string {
 function readCheckArgs({ value, mode }: CheckArgs): Check {
   const digits = value?.trim() ?? "";
   const number = Number(digits);
-  if (!/^\d+$/.test(digits) || !isCheckValue(number)) throw new Error(CHECK_BAD_VALUE);
+  if (!/^\d+$/.test(digits) || !isCheckValue(number)) fail(CHECK_BAD_VALUE);
   return { value: number, mode: readMode(mode) };
 }
 
 function readMode(text: string | undefined): CheckMode | undefined {
   const mode = text?.trim().toLowerCase() || undefined;
   if (mode === undefined || isCheckMode(mode)) return mode;
-  throw new Error(CHECK_BAD_MODE);
+  return fail(CHECK_BAD_MODE);
 }
 
 const isCheckValue = (value: unknown): value is number =>
@@ -230,7 +237,7 @@ function readPayload(payload: unknown): RollPayload {
   if (kind === "dice" && typeof notation === "string") return { kind, notation };
   if (kind === "skill" && isSkillIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
   if (kind === "push" && isCondition(condition)) return { kind, condition };
-  throw new Error(ROLL_BAD_PAYLOAD);
+  return fail(ROLL_BAD_PAYLOAD);
 }
 
 async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie): Promise<RollResult> {
@@ -262,13 +269,11 @@ async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, 
  * caller's id, so a channel the caller cannot see is not taken for one.
  */
 async function openChannel(ctx: Context, invoker: TInvokerContext): Promise<number> {
-  if (invoker.channelId === undefined) {
-    throw new Error("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
-  }
-  if (!(await ctx.channels.get(invoker.channelId))) {
+  const channelId = invoker.channelId ?? fail(ROLL_NO_CHANNEL);
+  if (!(await ctx.channels.get(channelId))) {
     throw new Error("ROLL_IN_DM: Dice cannot be rolled into a direct message. Open a text channel and roll again.");
   }
-  return invoker.channelId;
+  return channelId;
 }
 
 // The host checks this before a command runs, but lets an action through with the right to view
@@ -278,7 +283,7 @@ async function assertCanWrite(ctx: Context, invoker: TInvokerContext) {
   const canWrite =
     (await ctx.permissions.userCan(invoker.userId, Permission.SEND_MESSAGES)) &&
     (await ctx.permissions.userCanInChannel(invoker.userId, channelId, ChannelPermission.SEND_MESSAGES));
-  if (!canWrite) throw new Error("ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.");
+  if (!canWrite) fail(ROLL_NO_WRITE);
 }
 
 async function rollerName(ctx: Context, invoker: TInvokerContext): Promise<string> {

@@ -33,8 +33,8 @@ async function setup(extraPlayers: number[] = []) {
   const fake = fakeContext({ users, gmRole: GM_ROLE, voice });
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const load = async () => {
-    const { gmRoleId } = await registerCharacters(fake.ctx, createWriteQueue());
-    registerCombat(fake.ctx, createWriteQueue(), gmRoleId, firstOption);
+    const characters = await registerCharacters(fake.ctx, createWriteQueue());
+    registerCombat(fake.ctx, createWriteQueue(), characters, firstOption);
   };
   await load();
   const run = (invoker: TInvokerContext, args: CombatArgs) => fake.commands.get("db-combat")!.executes(invoker, args);

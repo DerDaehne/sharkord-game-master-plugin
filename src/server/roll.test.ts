@@ -6,6 +6,7 @@ import {
   CHARACTER_SCHEMA_VERSION,
   CHECK_ROLL_COMPONENT,
   DICE_ROLL_COMPONENT,
+  isNoPush,
   ROLL_NO_PUSH,
   ROLL_PUSH_TAKEN,
   type Character,
@@ -1067,4 +1068,69 @@ test("a newer failed roll pushed while a refused push waits keeps the older roll
 
   expect([await taken, await pushed]).toEqual([ROLL_PUSH_TAKEN, "resolved"]);
   expect(await refusal(call("roll", pushPayload("scared")))).toBe(ROLL_NO_PUSH);
+});
+
+test("a German caller whose push is refused with ROLL_PUSH_TAKEN in German can still push the roll with another condition", async () => {
+  const { createCharacter, call, userData, storedCharacter } = await freshSetup("Alice", facesDie(FAIL, FAIL));
+  userData.set(ROLLER, { language: "de" });
+  const character = await createCharacter(SNEAKING);
+  await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
+  await call("roll", skillPayload);
+
+  expect(await refusal(call("roll", pushPayload("dazed")))).toBe("ROLL_PUSH_TAKEN: Dieser Zustand ist schon aktiv. Wähle einen anderen.");
+  expect(await refusal(call("roll", pushPayload("angry")))).toBe("resolved");
+  expect(storedCharacter(character.id).conditions.angry).toBe(true);
+});
+
+test("the roll action refuses a German caller in German with the English code in front, and the sheet still knows ROLL_NO_PUSH", async () => {
+  const refusals = async (language: string) => {
+    const { createCharacter, call, rights, userData } = await freshSetup("Alice", facesDie(FAIL));
+    userData.set(ROLLER, { language });
+    const found = {
+      payload: await refusal(call("roll", { kind: "roll" })),
+      channel: await refusal(call("roll", skillPayload, noChannel)),
+      character: await refusal(call("roll", skillPayload)),
+      push: await refusal(call("roll", pushPayload("dazed"))),
+      skill: "",
+      write: "",
+    };
+    await createCharacter();
+    found.skill = await refusal(call("roll", skillPayload));
+    rights.global = false;
+    found.write = await refusal(call("roll", skillPayload));
+    return found;
+  };
+  const english = await refusals("en");
+
+  const german = await refusals("de");
+
+  expect(english).toEqual({
+    payload: BAD_PAYLOAD,
+    channel: "ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.",
+    character: NO_CHARACTER,
+    push: ROLL_NO_PUSH,
+    skill: NO_SKILL,
+    write: "ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.",
+  });
+  const code = (message: string) => message.slice(0, message.indexOf(": "));
+  for (const [what, text] of Object.entries(german)) {
+    const englishText = english[what as keyof typeof english];
+    expect({ what, code: code(text), differs: text !== englishText }).toEqual({ what, code: code(englishText), differs: true });
+  }
+  expect(german.push).toBe("ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.");
+  expect([isNoPush(german.push), isNoPush(english.push), isNoPush(german.skill)]).toEqual([true, true, false]);
+});
+
+test("a successful update and roll read no user data; only a text for the caller does", async () => {
+  const { createCharacter, call, reads } = await freshSetup("Alice", facesDie(FAIL, 3));
+  const character = await createCharacter(SNEAKING);
+
+  await call("char.update", { characterId: character.id, patch: { hp: { current: 5 } } });
+  await call("roll", skillPayload);
+  await call("roll", pushPayload("dazed"));
+  await call("roll", { kind: "dice", notation: "2d6" });
+  expect(reads.userData).toBe(0);
+
+  await refusal(call("roll", pushPayload("angry")));
+  expect(reads.userData).toBe(1);
 });

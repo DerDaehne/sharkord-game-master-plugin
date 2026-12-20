@@ -1,4 +1,5 @@
 // The combat rules without any Sharkord import: drawing cards and moving the turn.
+import { TextError, type Texts } from "../texts";
 
 export const MIN_CARD = 1;
 export const MAX_CARD = 10;
@@ -21,9 +22,10 @@ export type Combat = {
 };
 export type Entry = Omit<Participant, "card">;
 
-export class CombatError extends Error {
-  constructor(code: string, message: string) {
-    super(`${code}: ${message}`);
+/** "<code>: <sentence>", the code the same in every language. */
+export class CombatError extends TextError {
+  constructor(code: string, sentence: (t: Texts) => string) {
+    super(code, sentence);
   }
 }
 
@@ -39,7 +41,7 @@ export function drawCards(count: number, randomBelow: RandomBelow): number[] {
 
 function checkRoom(count: number) {
   if (count > MAX_PARTICIPANTS) {
-    throw new CombatError("COMBAT_TOO_MANY", `More than ${MAX_PARTICIPANTS} participants. There are only ${MAX_PARTICIPANTS} cards, so remove someone first.`);
+    throw new CombatError("COMBAT_TOO_MANY", (t) => t.server.combat.tooMany(MAX_PARTICIPANTS));
   }
 }
 
@@ -48,7 +50,7 @@ const byCard = (a: Participant, b: Participant) => a.card - b.card;
 export function startCombat(entries: Entry[], randomBelow: RandomBelow): Combat {
   checkRoom(entries.length);
   if (entries.length === 0) {
-    throw new CombatError("COMBAT_NO_PARTICIPANTS", "Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /db-combat, sub = add, who = <name> (add works only after start).");
+    throw new CombatError("COMBAT_NO_PARTICIPANTS", (t) => t.server.combat.noParticipants);
   }
   const cards = drawCards(entries.length, randomBelow);
   const participants = entries.map((entry, index) => ({ ...entry, card: cards[index]! })).sort(byCard);
@@ -84,10 +86,10 @@ export function swapCards(combat: Combat, first: number, second: number): Combat
   const count = combat.participants.length;
   for (const position of [first, second]) {
     if (!Number.isInteger(position) || position < 1 || position > count) {
-      throw new CombatError("COMBAT_BAD_NUMBER", `Positions are whole numbers from 1 to ${count}, as numbered in the tracker.`);
+      throw new CombatError("COMBAT_BAD_NUMBER", (t) => t.server.combat.badNumber(count));
     }
   }
-  if (first === second) throw new CombatError("COMBAT_SAME_NUMBER", "Swap needs two different positions, e.g. who = 1, with = 3.");
+  if (first === second) throw new CombatError("COMBAT_SAME_NUMBER", (t) => t.server.combat.sameNumber);
   const [a, b] = [combat.participants[first - 1]!, combat.participants[second - 1]!];
   const swapped = combat.participants.map((participant) => {
     if (participant === a) return { ...a, card: b.card };

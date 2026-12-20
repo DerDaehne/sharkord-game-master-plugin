@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
 import { ROLL_HELP, type RollDie } from "../dice/dice";
 import { fakeContext } from "./fake-context";
+import { languagesOf } from "./language";
 import { PLUGIN_PERMISSIONS } from "./rights";
 import { registerRoll } from "./roll";
 
@@ -29,7 +30,8 @@ function setup(faces: number[] = []) {
   const gmRole = { id: GM_ROLE };
   // The commands never change a character; roll.test.ts wires the real write path.
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
-  registerRoll(fake.ctx, { gmRoleId: () => gmRole.id, changeCharacter: async () => undefined }, facesDie(...faces));
+  const languages = languagesOf(fake.ctx, () => fake.settings.language);
+  registerRoll(fake.ctx, { gmRoleId: () => gmRole.id, changeCharacter: async () => undefined, languages }, facesDie(...faces));
   const run = (command: "db-roll" | "db-check", args: object, userId = PLAYER) =>
     fake.commands.get(command)!.executes({ userId, source: "chat", locale: "en", channelId: 5 } satisfies TInvokerContext, args);
   return { ...fake, gmRole, run };

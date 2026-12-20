@@ -1,5 +1,6 @@
-// Every text the plugin's client draws, in English; its shape is the type every other language fills.
-// A text with values is a function, so the compiler checks each language's keys and parameters.
+// Every text the plugin's client draws and its server writes, in English; its shape is the type every
+// other language fills. A text with values is a function, so the compiler checks each language's keys
+// and parameters.
 
 export const en = {
   attributes: { STR: "STR", CON: "CON", AGL: "AGL", INT: "INT", WIL: "WIL", CHA: "CHA" },
@@ -212,6 +213,86 @@ export const en = {
     card: "Card",
     cardLower: "card",
     onTurn: "On turn",
+  },
+  /** What the server writes; a refusal reaches only its caller, in the caller's language. */
+  server: {
+    /** the sentence after a field's path */
+    fields: {
+      text: "Must be text.",
+      atMost: (max: number) => `Must be at most ${max} characters long.`,
+      between: (min: number, max: number) => `Must be ${min} to ${max} characters long.`,
+      notBlank: "Must not be blank.",
+      badCharacters: "Contains characters that are not allowed.",
+      wholeNumber: "Must be a whole number.",
+      wholeNumberFrom: (min: number, max: number) => `Must be a whole number from ${min} to ${max}.`,
+      trueOrFalse: "Must be true or false.",
+      oneOf: (values: string) => `Must be one of ${values}.`,
+      unknown: "Unknown field.",
+      unknownNamed: (key: string) => `Unknown field ${key}.`,
+      object: "Must be an object.",
+      list: "Must be a list.",
+      atMostEntries: (max: number) => `Must have at most ${max} entries.`,
+      /** `label` is the pool's maximum as the sheet labels it */
+      poolCurrent: (label: string, max: number) => `Must be from 0 to ${label} (${max}).`,
+      serverSets: "The server sets this field; it cannot be changed.",
+    },
+    characters: {
+      notFound: "No such character. Reload the list.",
+      limit: (max: number) => `You already have ${max} characters. Delete one first.`,
+      partyGmOnly: "Only the game master can see the whole party.",
+      notInVoice: "You are not connected to this voice channel.",
+      unknownAccount: "Your account was not found. Sign in again.",
+      newerVersion: "This character was saved by a newer plugin version. Update the plugin.",
+      invalid: "This character's stored data is invalid. Ask the game master to delete it.",
+    },
+    roll: {
+      badValue: (min: number, max: number) => `The value must be a whole number from ${min} to ${max}. Fill in value, e.g. 12.`,
+      badMode: "Leave the field mode empty, or fill it with boon or bane.",
+      badPayload: (conditions: string) =>
+        "Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
+        `or { kind: 'push', condition: ${conditions} }. ` +
+        "Send dice notation such as 2d6+1, the position of a skill on your active character's sheet, counted from 0, or the condition to take for a push.",
+      noCharacter: "You have no active character. Choose one in the character sheet.",
+      noSkill: "This skill is no longer on the sheet. Roll again from the updated list.",
+      noPush: "There is no failed roll to push. Roll a skill first.",
+      pushTaken: "That condition is already active. Choose another one.",
+      noChannel: "No channel is open. Open a text channel and roll again.",
+      noWrite: "You cannot write in this channel. Open a channel you can write in and roll again.",
+    },
+    dice: {
+      help: (dice: number, minSides: number, maxSides: number, modifier: number) =>
+        `Example for the field term: 2d6+1 (at most ${dice} dice, d${minSides} to d${maxSides}, modifiers up to ${modifier})`,
+      cannotRoll: (notation: string, reason: string, help: string) => `Cannot roll ${notation}: ${reason}. ${help}`,
+      cannotRollAtAll: (reason: string, help: string) => `Cannot roll: ${reason}. ${help}`,
+      nothing: "there is nothing to roll",
+      tooLong: (max: number) => `the notation is longer than ${max} characters`,
+      tooManyParts: "a roll has at most four parts",
+      notNotation: (rest: string) => `"${rest}" is not dice notation`,
+      noDice: "there are no dice in it",
+      tooManyDice: (max: number) => `that is more than ${max} dice`,
+      modifierTooBig: (max: number) => `a modifier is above ${max}`,
+      noDie: "a term needs at least 1 die",
+      sides: (min: number, max: number) => `dice have ${min} to ${max} sides`,
+    },
+    combat: {
+      help: "Fill in sub: start, add (with who = name), next, swap (who and with = positions) or end.",
+      notGm: "Only the game master controls the combat.",
+      noChannel: "No channel is open. Open a text channel and try again.",
+      badSubcommand: (help: string) => `Unknown subcommand. ${help}`,
+      startTakesNoNames:
+        "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /db-combat, sub = add, who = <name>.",
+      tooManyWords: (sub: string, help: string) => `Too many words for ${sub}. ${help} Write a name with spaces using underscores.`,
+      inThread: "A thread message cannot be pinned. Start the combat in the channel, not in a thread.",
+      running: "A combat is already running in this channel. End it first: /db-combat, sub = end.",
+      badName: (max: number) => `A name needs 1 to ${max} characters, e.g. who = Goblin_Chief.`,
+      notInVoice: "Join the voice channel of your players first. The combat starts with the people in it.",
+      notRunning: "No combat is running in this channel. Start one: /db-combat, sub = start.",
+      tooMany: (max: number) => `More than ${max} participants. There are only ${max} cards, so remove someone first.`,
+      noParticipants:
+        "Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /db-combat, sub = add, who = <name> (add works only after start).",
+      badNumber: (count: number) => `Positions are whole numbers from 1 to ${count}, as numbered in the tracker.`,
+      sameNumber: "Swap needs two different positions, e.g. who = 1, with = 3.",
+    },
   },
 };
 

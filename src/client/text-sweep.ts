@@ -27,10 +27,13 @@ export function flatTexts(texts: object, prefix = ""): Record<string, string> {
   return flat;
 }
 
-/** The English texts' own words: a text with values in its pieces between them, each holding a letter. */
+// The server's texts reach a surface only as the server sent them, in the caller's language; the server's tests check those.
+const { server: _server, ...clientTexts } = en;
+
+/** The English client texts' own words: a text with values in its pieces between them, each holding a letter. */
 const ENGLISH_PIECES = [
   ...new Set(
-    Object.values(flatTexts(en))
+    Object.values(flatTexts(clientTexts))
       .flatMap((text) => text.split(VALUE).map((piece) => piece.trim()))
       .filter((piece) => /[A-Za-z]/.test(piece) && !SAME_IN_BOTH.includes(piece)),
   ),

@@ -9,6 +9,8 @@ import {
   type CharacterView,
   type VoiceStateEntry,
 } from "../contract";
+import { errorField } from "../client/character-list";
+import { sampleCharacter } from "../client/sample-character";
 import { applyPatch, newCharacter } from "./character-schema";
 import { registerCharacters } from "./characters";
 import { fakeContext, type FakeOptions } from "./fake-context";
@@ -36,6 +38,8 @@ const MISSING_ID = `${ALICE}:00000000-0000-4000-8000-000000000000`;
 const NOT_FOUND = "No such character. Reload the list.";
 const NOT_IN_VOICE = "You are not connected to this voice channel.";
 const UNKNOWN_USER = "Your account was not found. Sign in again.";
+// No user of the host has this id.
+const UNKNOWN = 4242;
 const LIMIT = "You already have 10 characters. Delete one first.";
 const GM_ONLY = "Only the game master can see the whole party.";
 const NEWER = "This character was saved by a newer plugin version. Update the plugin.";
@@ -606,4 +610,66 @@ test("an active pointer that names another user's character or no id counts as n
 
   expect(party.map(({ id, active }) => ({ id, active }))).toEqual([{ id: alices.id, active: false }]);
   expect(states).toEqual([]);
+});
+
+/** What stands before the first ": " as the client reads a field's path: a code, a path or nothing. */
+const head = (text: string) => /^([\w.[\]]+): /.exec(text)?.[1] ?? "";
+
+test("each character action refuses a German caller in German, with the same field path or none in front, and the English caller as before", async () => {
+  const { call, create, stored, userData } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  for (let count = 1; count < 10; count++) await create(ALICE, `Hero ${count}`);
+  const broken = await create(BOB, "Brann");
+  const newer = await create(BOB, "Ama");
+  stored.set(`char:${broken.id}`, JSON.stringify({ ...broken, name: "" }));
+  stored.set(`char:${newer.id}`, JSON.stringify({ ...newer, schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }));
+  const inVoice = { currentVoiceChannelId: VOICE };
+  const refusals = async () => ({
+    get: await rejection(call("char.get", ALICE, { characterId: MISSING_ID })),
+    update: await rejection(call("char.update", ALICE, { characterId: alices.id, patch: { hp: { max: 40 } } })),
+    delete: await rejection(call("char.delete", ALICE, { characterId: MISSING_ID })),
+    setActive: await rejection(call("char.setActive", ALICE, { characterId: MISSING_ID })),
+    create: await rejection(call("char.create", ALICE, { name: "One too many" })),
+    listParty: await rejection(call("char.listParty", ALICE, { voiceOnly: false })),
+    voiceOnly: await rejection(call("char.listParty", GM, { voiceOnly: "yes" })),
+    channelId: await rejection(call("char.voiceState", ALICE, { channelId: "20" }, inVoice)),
+    voiceState: await rejection(call("char.voiceState", ALICE, { channelId: 21 }, inVoice)),
+    listMine: await rejection(call("char.listMine", UNKNOWN)),
+    invalid: await rejection(call("char.get", BOB, { characterId: broken.id })),
+    newer: await rejection(call("char.get", BOB, { characterId: newer.id })),
+  });
+  const english = await refusals();
+  for (const userId of [ALICE, BOB, GM, UNKNOWN]) userData.set(userId, { language: "de" });
+
+  const german = await refusals();
+
+  expect(english).toEqual({
+    get: NOT_FOUND,
+    update: "hp.max: Must be a whole number from 1 to 30.",
+    delete: NOT_FOUND,
+    setActive: NOT_FOUND,
+    create: LIMIT,
+    listParty: GM_ONLY,
+    voiceOnly: "voiceOnly: Must be true or false.",
+    channelId: "channelId: Must be a whole number.",
+    voiceState: NOT_IN_VOICE,
+    listMine: UNKNOWN_USER,
+    invalid: "This character's stored data is invalid. Ask the game master to delete it.",
+    newer: NEWER,
+  });
+  for (const [action, text] of Object.entries(german)) {
+    const englishText = english[action as keyof typeof english];
+    const field = errorField(englishText, sampleCharacter());
+    expect({ action, head: head(text), differs: text !== englishText, field: errorField(text, sampleCharacter()) }).toEqual({
+      action,
+      head: head(englishText),
+      differs: true,
+      field,
+    });
+  }
+  expect([german.update, german.get, german.listParty]).toEqual([
+    "hp.max: Muss eine ganze Zahl von 1 bis 30 sein.",
+    "Diesen Charakter gibt es nicht. Lade die Liste neu.",
+    "Nur die Spielleitung sieht die ganze Gruppe.",
+  ]);
 });

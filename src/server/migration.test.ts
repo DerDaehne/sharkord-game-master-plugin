@@ -93,7 +93,7 @@ async function setup(rollDie: RollDie = () => 10) {
   ctx.permissions.register(PLUGIN_PERMISSIONS);
   const characters = await registerCharacters(ctx, queue);
   registerRoll(ctx, characters, rollDie);
-  registerCombat(ctx, queue, characters.gmRoleId, () => 0);
+  registerCombat(ctx, queue, characters, () => 0);
   fake.stored.set(KEY, V1_TEXT);
   fake.stored.set(`active:${ALICE}`, JSON.stringify(ID));
   const invoker = (userId: number): TInvokerContext => ({ userId, source: "chat", locale: "en", channelId: CHANNEL, currentVoiceChannelId: VOICE });

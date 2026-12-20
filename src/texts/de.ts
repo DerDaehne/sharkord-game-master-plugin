@@ -217,4 +217,83 @@ export const de = {
     cardLower: "Karte",
     onTurn: "Am Zug",
   },
+  // Field names (term, value, mode, sub, who, with), typed words (boon, bane, start, add …) and the JSON in
+  // badPayload stay English: they are what is typed or sent.
+  server: {
+    fields: {
+      text: "Muss Text sein.",
+      atMost: (max: number) => `Darf höchstens ${max} Zeichen lang sein.`,
+      between: (min: number, max: number) => `Muss ${min} bis ${max} Zeichen lang sein.`,
+      notBlank: "Darf nicht leer sein.",
+      badCharacters: "Enthält Zeichen, die nicht erlaubt sind.",
+      wholeNumber: "Muss eine ganze Zahl sein.",
+      wholeNumberFrom: (min: number, max: number) => `Muss eine ganze Zahl von ${min} bis ${max} sein.`,
+      trueOrFalse: "Muss true oder false sein.",
+      oneOf: (values: string) => `Muss einer dieser Werte sein: ${values}.`,
+      unknown: "Unbekanntes Feld.",
+      unknownNamed: (key: string) => `Unbekanntes Feld ${key}.`,
+      object: "Muss ein Objekt sein.",
+      list: "Muss eine Liste sein.",
+      atMostEntries: (max: number) => `Darf höchstens ${max} Einträge haben.`,
+      poolCurrent: (label: string, max: number) => `Muss von 0 bis ${label} (${max}) reichen.`,
+      serverSets: "Dieses Feld setzt der Server; es lässt sich nicht ändern.",
+    },
+    characters: {
+      notFound: "Diesen Charakter gibt es nicht. Lade die Liste neu.",
+      limit: (max: number) => `Du hast schon ${max} Charaktere. Lösche zuerst einen.`,
+      partyGmOnly: "Nur die Spielleitung sieht die ganze Gruppe.",
+      notInVoice: "Du bist nicht mit diesem Voice-Kanal verbunden.",
+      unknownAccount: "Dein Konto wurde nicht gefunden. Melde dich neu an.",
+      newerVersion: "Dieser Charakter wurde von einer neueren Plugin-Version gespeichert. Aktualisiere das Plugin.",
+      invalid: "Die gespeicherten Daten dieses Charakters sind ungültig. Bitte die Spielleitung, ihn zu löschen.",
+    },
+    roll: {
+      badValue: (min: number, max: number) => `Der Wert muss eine ganze Zahl von ${min} bis ${max} sein. Fülle value aus, z. B. 12.`,
+      badMode: "Lass das Feld mode leer oder fülle es mit boon (Vorteil) oder bane (Nachteil).",
+      badPayload: (conditions: string) =>
+        "Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
+        `oder { kind: 'push', condition: ${conditions} }. ` +
+        "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit im Bogen deines aktiven Charakters, gezählt ab 0, oder den Zustand, den ein Strapazieren nimmt.",
+      noCharacter: "Du hast keinen aktiven Charakter. Wähle einen im Charakterbogen.",
+      noSkill: "Diese Fertigkeit steht nicht mehr im Bogen. Würfle noch einmal aus der neuen Liste.",
+      noPush: "Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.",
+      pushTaken: "Dieser Zustand ist schon aktiv. Wähle einen anderen.",
+      noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und würfle noch einmal.",
+      noWrite: "Du kannst in diesem Kanal nicht schreiben. Öffne einen Kanal, in dem du schreiben kannst, und würfle noch einmal.",
+    },
+    dice: {
+      help: (dice: number, minSides: number, maxSides: number, modifier: number) =>
+        `Beispiel für das Feld term: 2d6+1 (höchstens ${dice} Würfel, d${minSides} bis d${maxSides}, Modifikatoren bis ${modifier})`,
+      cannotRoll: (notation: string, reason: string, help: string) => `Kann ${notation} nicht würfeln: ${reason}. ${help}`,
+      cannotRollAtAll: (reason: string, help: string) => `Kann nicht würfeln: ${reason}. ${help}`,
+      nothing: "es gibt nichts zu würfeln",
+      tooLong: (max: number) => `die Notation ist länger als ${max} Zeichen`,
+      tooManyParts: "ein Wurf hat höchstens vier Teile",
+      notNotation: (rest: string) => `„${rest}“ ist keine Würfelnotation`,
+      noDice: "es sind keine Würfel darin",
+      tooManyDice: (max: number) => `das sind mehr als ${max} Würfel`,
+      modifierTooBig: (max: number) => `ein Modifikator ist größer als ${max}`,
+      noDie: "ein Term braucht mindestens 1 Würfel",
+      sides: (min: number, max: number) => `Würfel haben ${min} bis ${max} Seiten`,
+    },
+    combat: {
+      help: "Fülle sub aus: start, add (mit who = Name), next, swap (who und with = Positionen) oder end.",
+      notGm: "Nur die Spielleitung steuert den Kampf.",
+      noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und versuch es noch einmal.",
+      badSubcommand: (help: string) => `Unbekannter Unterbefehl. ${help}`,
+      startTakesNoNames:
+        "Start nimmt keine Namen: Es fügt alle in deinem Voice-Kanal hinzu (die Spielleitung zählt nicht). Gegner und NSC fügst du danach mit /db-combat, sub = add, who = <Name> hinzu.",
+      tooManyWords: (sub: string, help: string) => `Zu viele Wörter für ${sub}. ${help} Schreib Leerzeichen in einem Namen als Unterstrich.`,
+      inThread: "Eine Nachricht in einem Thread lässt sich nicht anheften. Starte den Kampf im Kanal, nicht in einem Thread.",
+      running: "In diesem Kanal läuft schon ein Kampf. Beende ihn zuerst: /db-combat, sub = end.",
+      badName: (max: number) => `Ein Name braucht 1 bis ${max} Zeichen, z. B. who = Goblin_Chief.`,
+      notInVoice: "Geh zuerst in den Voice-Kanal deiner Spieler. Der Kampf beginnt mit allen darin.",
+      notRunning: "In diesem Kanal läuft kein Kampf. Starte einen: /db-combat, sub = start.",
+      tooMany: (max: number) => `Mehr als ${max} Teilnehmer. Es gibt nur ${max} Karten, nimm also zuerst jemanden heraus.`,
+      noParticipants:
+        "Außer dir ist niemand in deinem Voice-Kanal, und die Spielleitung zählt nicht. Hol die Spieler dazu, starte, und füge dann NSC mit /db-combat, sub = add, who = <Name> hinzu (add geht erst nach start).",
+      badNumber: (count: number) => `Positionen sind ganze Zahlen von 1 bis ${count}, wie in der Initiative nummeriert.`,
+      sameNumber: "Für swap braucht es zwei verschiedene Positionen, z. B. who = 1, with = 3.",
+    },
+  },
 } satisfies Texts;

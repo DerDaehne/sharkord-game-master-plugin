@@ -28,6 +28,27 @@ export function effectiveLanguage(stored: unknown, browserLanguages: readonly st
   return "en";
 }
 
+/** A refusal's text: a code or field path stays in front in every language, an empty one leaves the sentence alone. */
+export const worded = (prefix: string, sentence: string) => (prefix === "" ? sentence : `${prefix}: ${sentence}`);
+
+/**
+ * A refusal of the plugin that its reader gets in their own language: `prefix`, a code or a field path,
+ * stays in front, the sentence follows the language. Its message is English until the server words it
+ * for the caller, so logs and comparisons inside the server never see a translated text.
+ */
+export class TextError extends Error {
+  constructor(
+    readonly prefix: string,
+    readonly sentence: (t: Texts) => string,
+  ) {
+    super(worded(prefix, sentence(en)));
+  }
+
+  textIn(language: Language): string {
+    return worded(this.prefix, this.sentence(TEXTS[language]));
+  }
+}
+
 type ParameterCounts<T> = {
   [K in keyof T]: T[K] extends (...args: infer P) => string ? P["length"] : T[K] extends string ? true : ParameterCounts<T[K]>;
 };

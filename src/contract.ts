@@ -1,5 +1,5 @@
 import type { CheckResult } from "./dice/check";
-import type { Language } from "./texts";
+import { LANGUAGES, TEXTS, worded, type Language, type Texts } from "./texts";
 
 // Shared by server and client; PluginContext<C> and createCallAction<C> check
 // it against TPluginContract.
@@ -61,11 +61,11 @@ export type RollPayload =
   | { kind: "push"; condition: ConditionKey };
 
 /** What `roll` refuses a push with when the caller's last roll was no failed skill roll. */
-export const ROLL_NO_PUSH = "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.";
-/** Whether a refusal of `roll` is ROLL_NO_PUSH: the whole text, never a part of it. */
-export const isNoPush = (text: string | undefined) => text === ROLL_NO_PUSH;
+export const ROLL_NO_PUSH = worded("ROLL_NO_PUSH", TEXTS.en.server.roll.noPush);
+/** Whether a refusal of `roll` is ROLL_NO_PUSH in any language: the whole text, never a part of it. */
+export const isNoPush = (text: string | undefined) => isRefusal(text, (t) => worded("ROLL_NO_PUSH", t.server.roll.noPush));
 /** What `roll` refuses a push with when the character already has the condition; the roll can still be pushed with another one. */
-export const ROLL_PUSH_TAKEN = "ROLL_PUSH_TAKEN: That condition is already active. Choose another one.";
+export const ROLL_PUSH_TAKEN = worded("ROLL_PUSH_TAKEN", TEXTS.en.server.roll.pushTaken);
 
 /** The notation's space-separated parts; `extra` only catches a fifth one; `secret` keeps the roll out of the channel. */
 export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string; secret?: boolean };
@@ -180,9 +180,17 @@ export type CharacterPush =
   | { type: "voiceState"; userId: number; state: PublicCharacterState | null };
 
 /** What char.listParty rejects a caller without the game master role with. */
-export const PARTY_GM_ONLY = "Only the game master can see the whole party.";
+export const PARTY_GM_ONLY = TEXTS.en.server.characters.partyGmOnly;
 /**
- * Whether a refusal of char.listParty is PARTY_GM_ONLY. The host passes an action's error text
- * through unchanged, so "no access" is told from other load failures by the whole text.
+ * Whether a refusal of char.listParty is PARTY_GM_ONLY in any language. The host passes an action's error
+ * text through unchanged, so "no access" is told from other load failures by the whole text.
  */
-export const isPartyGmOnly = (text: string | undefined) => text === PARTY_GM_ONLY;
+export const isPartyGmOnly = (text: string | undefined) => isRefusal(text, (t) => t.server.characters.partyGmOnly);
+
+/**
+ * Whether `text` is the whole refusal in one of the languages: a client may get one in another language
+ * than it shows, between a change of the choice and the server reading it.
+ */
+function isRefusal(text: string | undefined, wording: (t: Texts) => string): boolean {
+  return LANGUAGES.some((language) => text === wording(TEXTS[language]));
+}

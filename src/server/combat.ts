@@ -1,6 +1,7 @@
 import type { PluginContext, TCommandArg, TInvokerContext, TPluginMessageComponent } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import { INITIATIVE_COMPONENT, type CombatArgs, type GameMasterContract, type InitiativeProps } from "../contract";
+import type { Texts } from "../texts";
 import {
   addParticipant,
   CombatError,
@@ -12,7 +13,8 @@ import {
   type Entry,
   type RandomBelow,
 } from "./combat-core";
-import { CharacterStore, voiceUserIds } from "./characters";
+import { CharacterStore, voiceUserIds, type Characters } from "./characters";
+import { inCallerLanguage } from "./language";
 import { COMBAT_PERMISSION, isGm } from "./rights";
 import type { WriteQueue } from "./write-queue";
 
@@ -22,7 +24,6 @@ type Subcommand = "start" | "add" | "next" | "swap" | "end";
 
 const STORAGE_PREFIX = "combat:";
 const combatKey = (channelId: number) => `${STORAGE_PREFIX}${channelId}`;
-const HELP = "Fill in sub: start, add (with who = name), next, swap (who and with = positions) or end.";
 
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so a fourth slot is declared only to notice that more was typed.
@@ -36,11 +37,16 @@ const COMBAT_ARGS: TCommandArg[] = [
 /** How many of `who` and `with` each subcommand takes. */
 const ARGUMENT_COUNT: Record<Subcommand, number> = { start: 0, add: 1, next: 0, swap: 2, end: 0 };
 
-const fail = (code: string, message: string): never => {
-  throw new CombatError(code, message);
+const fail = (code: string, sentence: (t: Texts) => string): never => {
+  throw new CombatError(code, sentence);
 };
 
-export function registerCombat(ctx: Context, queue: WriteQueue, gmRoleId: () => number, randomBelow: RandomBelow = randomInt) {
+export function registerCombat(
+  ctx: Context,
+  queue: WriteQueue,
+  { gmRoleId, languages }: Pick<Characters, "gmRoleId" | "languages">,
+  randomBelow: RandomBelow = randomInt,
+) {
   const combat = new CombatCommand(ctx, queue, gmRoleId, randomBelow);
   ctx.commands.register({
     name: "db-combat",
@@ -50,7 +56,7 @@ export function registerCombat(ctx: Context, queue: WriteQueue, gmRoleId: () => 
     // Errors, help and the short answers reach only the game master; the tracker is a plugin message.
     ephemeral: true,
     requiresPermission: COMBAT_PERMISSION,
-    executes: combat.execute,
+    executes: inCallerLanguage(languages, combat.execute),
   });
 }
 
@@ -69,37 +75,34 @@ class CombatCommand {
   execute = async (invoker: TInvokerContext, args: CombatArgs): Promise<string> => {
     // The rights check comes first, so nobody else learns anything about a combat.
     const user = await this.ctx.users.get(invoker.userId);
-    if (!user || !isGm(user.roleIds, this.gmRoleId())) fail("COMBAT_NOT_GM", "Only the game master controls the combat.");
+    if (!user || !isGm(user.roleIds, this.gmRoleId())) fail("COMBAT_NOT_GM", (t) => t.server.combat.notGm);
     const sub = this.readSubcommand(args);
-    if (invoker.channelId === undefined) fail("COMBAT_NO_CHANNEL", "No channel is open. Open a text channel and try again.");
+    if (invoker.channelId === undefined) fail("COMBAT_NO_CHANNEL", (t) => t.server.combat.noChannel);
     const channelId = invoker.channelId!;
     // The host hides direct messages from a plugin and refuses its messages there, so the tracker could not be posted.
     if (!(await this.ctx.channels.get(channelId))) {
-      fail("COMBAT_IN_DM", "A combat cannot run in a direct message. Open a text channel and try again.");
+      throw new Error("COMBAT_IN_DM: A combat cannot run in a direct message. Open a text channel and try again.");
     }
     return this.queue.run(channelId, () => this[sub](channelId, invoker, args));
   };
 
   private readSubcommand({ sub, who, with: second, extra }: CombatArgs): Subcommand {
-    if (!sub || !Object.hasOwn(ARGUMENT_COUNT, sub)) return fail("COMBAT_BAD_SUBCOMMAND", `Unknown subcommand. ${HELP}`);
+    if (!sub || !Object.hasOwn(ARGUMENT_COUNT, sub)) return fail("COMBAT_BAD_SUBCOMMAND", (t) => t.server.combat.badSubcommand(t.server.combat.help));
     const given = [who, second].filter((word) => word !== undefined).length;
     if (sub === "start" && (given > 0 || extra !== undefined)) {
-      fail(
-        "COMBAT_START_TAKES_NO_NAMES",
-        "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /db-combat, sub = add, who = <name>.",
-      );
+      fail("COMBAT_START_TAKES_NO_NAMES", (t) => t.server.combat.startTakesNoNames);
     }
     if (extra !== undefined || given > ARGUMENT_COUNT[sub as Subcommand]) {
-      fail("COMBAT_TOO_MANY_WORDS", `Too many words for ${sub}. ${HELP} Write a name with spaces using underscores.`);
+      fail("COMBAT_TOO_MANY_WORDS", (t) => t.server.combat.tooManyWords(sub, t.server.combat.help));
     }
     return sub as Subcommand;
   }
 
   private async start(channelId: number, invoker: TInvokerContext): Promise<string> {
     if (invoker.parentMessageId !== undefined) {
-      fail("COMBAT_IN_THREAD", "A thread message cannot be pinned. Start the combat in the channel, not in a thread.");
+      fail("COMBAT_IN_THREAD", (t) => t.server.combat.inThread);
     }
-    if (await this.load(channelId)) fail("COMBAT_RUNNING", "A combat is already running in this channel. End it first: /db-combat, sub = end.");
+    if (await this.load(channelId)) fail("COMBAT_RUNNING", (t) => t.server.combat.running);
     const combat = startCombat(await this.voiceEntries(invoker), this.randomBelow);
     const messageId = await this.postTracker(channelId, combat);
     await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
@@ -110,7 +113,7 @@ class CombatCommand {
     const stored = await this.loadRunning(channelId);
     const name = (who ?? "").replaceAll("_", " ").trim();
     if (name === "" || name.length > MAX_NAME_LENGTH) {
-      fail("COMBAT_BAD_NAME", `A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. who = Goblin_Chief.`);
+      fail("COMBAT_BAD_NAME", (t) => t.server.combat.badName(MAX_NAME_LENGTH));
     }
     const combat = addParticipant(stored, { name }, this.randomBelow);
     await this.save(channelId, stored, combat);
@@ -153,7 +156,7 @@ class CombatCommand {
   }
 
   private async loadRunning(channelId: number): Promise<StoredCombat> {
-    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", "No combat is running in this channel. Start one: /db-combat, sub = start.");
+    return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", (t) => t.server.combat.notRunning);
   }
 
   /** Shows `combat` in the tracker message, then stores it. */
@@ -189,7 +192,7 @@ class CombatCommand {
   /** Voice users other than the game master, named after their active character when they have one. */
   private async voiceEntries(invoker: TInvokerContext): Promise<Entry[]> {
     if (invoker.currentVoiceChannelId === undefined) {
-      fail("COMBAT_NOT_IN_VOICE", "Join the voice channel of your players first. The combat starts with the people in it.");
+      fail("COMBAT_NOT_IN_VOICE", (t) => t.server.combat.notInVoice);
     }
     const userIds = voiceUserIds(this.ctx, invoker.currentVoiceChannelId!).filter((userId) => userId !== invoker.userId);
     const entries = await Promise.all(userIds.map((userId) => this.entryOf(userId)));

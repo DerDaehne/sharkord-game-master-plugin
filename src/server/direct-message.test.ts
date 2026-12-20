@@ -41,7 +41,7 @@ async function setup() {
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const characters = await registerCharacters(fake.ctx, queue);
   registerRoll(fake.ctx, characters, countingDie);
-  registerCombat(fake.ctx, queue, characters.gmRoleId, () => 0);
+  registerCombat(fake.ctx, queue, characters, () => 0);
   registerHelp(fake.ctx);
   const command = (name: string, channelId: number, args: unknown, userId = ROLLER) => fake.commands.get(name)!.executes(invoker(userId, channelId), args);
   const action = (name: string, channelId: number, payload: unknown) => fake.actions.get(name)!(invoker(ROLLER, channelId), payload);

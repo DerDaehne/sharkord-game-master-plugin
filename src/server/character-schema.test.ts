@@ -289,3 +289,25 @@ test.each(TEXT_LIMITS)("$path takes a text of its greatest length and refuses on
   expect(applyPatch(base(), longest)).toMatchObject(longest);
   expect(rejection(() => applyPatch(base(), textPatch(path, text(max + 1))))).toBe(`${path}: Must be ${allowed} characters long.`);
 });
+
+for (const [path, wrong, patch] of invalidPatches) {
+  test(`${path}: the German message for ${wrong} keeps the path in front and is a German sentence shown at the same place`, () => {
+    let error: unknown;
+    try {
+      applyPatch(base(), patch);
+    } catch (thrown) {
+      error = thrown;
+    }
+    const [english, german] = (["en", "de"] as const).map((language) => (error as CharacterError).textIn(language)) as [string, string];
+    const sentence = german.slice(`${path}: `.length);
+
+    expect({ english, front: german.startsWith(`${path}: `), differs: german !== english, sentence: SENTENCE.test(sentence), path: FIELD_PATH.test(sentence) }).toEqual({
+      english: (error as Error).message,
+      front: true,
+      differs: true,
+      sentence: true,
+      path: false,
+    });
+    expect(splitError(german, base())).toEqual(FORM_LEVEL.has(path) ? { errors: {}, formError: german } : { errors: { [path]: sentence } });
+  });
+}

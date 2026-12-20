@@ -126,8 +126,9 @@ test("a subtracted dice term counts against the total", () => {
   expect(roll("d20-1d4", die).total).toBe(7);
 });
 
-test("the dice core imports no module, so nothing from Sharkord", async () => {
+test("the dice core imports only the texts, which import nothing from outside, so nothing from Sharkord", async () => {
   const source = await Bun.file(new URL("./dice.ts", import.meta.url)).text();
+  const specifiers = [...source.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g)].map((match) => match[1] ?? match[2]);
 
-  expect(source).not.toMatch(/^import /m);
+  expect(specifiers).toEqual(["../texts"]);
 });

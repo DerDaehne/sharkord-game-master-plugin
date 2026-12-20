@@ -1,6 +1,7 @@
 // Dice notation such as "d20", "2d6+1" or "3d6-2+1d4": terms joined by + or -,
 // each either NdX (N dice with X sides, N defaults to 1) or a flat modifier.
 // Kept free of Sharkord imports so the sheet and the tests can use it as is.
+import { TEXTS, TextError, type Texts } from "../texts";
 
 export const MAX_NOTATION_LENGTH = 100;
 /** Dice in one roll, summed over all its terms. */
@@ -19,24 +20,37 @@ export type RollResult = { notation: string; terms: RolledTerm[]; total: number 
 /** Returns one die's face, from 1 to `sides`. */
 export type RollDie = (sides: number) => number;
 
-export class DiceNotationError extends Error {
+type Reason = (t: Texts) => string;
+
+/** A whole sentence without a code, ending in the help for the term field. */
+export class DiceNotationError extends TextError {
   override name = "DiceNotationError";
+
+  constructor(sentence: Reason) {
+    super("", sentence);
+  }
 }
 
-export const ROLL_HELP = `Example for the field term: 2d6+1 (at most ${MAX_DICE} dice, d${MIN_SIDES} to d${MAX_SIDES}, modifiers up to ${MAX_MODIFIER})`;
+const help: Reason = (t) => t.server.dice.help(MAX_DICE, MIN_SIDES, MAX_SIDES, MAX_MODIFIER);
+export const ROLL_HELP = help(TEXTS.en);
 
-function invalid(notation: string, reason: string) {
-  return new DiceNotationError(`Cannot roll ${notation}: ${reason}. ${ROLL_HELP}`);
+function invalid(notation: string, reason: Reason) {
+  return new DiceNotationError((t) => t.server.dice.cannotRoll(notation, reason(t), help(t)));
+}
+
+/** A roll refused before there is a notation to name. */
+export function cannotRoll(reason: Reason) {
+  return new DiceNotationError((t) => t.server.dice.cannotRollAtAll(reason(t), help(t)));
 }
 
 /** Throws DiceNotationError naming the broken rule; whitespace is ignored. */
 export function parseNotation(input: string): { notation: string; terms: Term[] } {
   const notation = input.replace(/\s+/g, "").toLowerCase();
   if (notation === "") {
-    throw new DiceNotationError(`Cannot roll: there is nothing to roll. ${ROLL_HELP}`);
+    throw cannotRoll((t) => t.server.dice.nothing);
   }
   if (notation.length > MAX_NOTATION_LENGTH) {
-    throw new DiceNotationError(`Cannot roll: the notation is longer than ${MAX_NOTATION_LENGTH} characters. ${ROLL_HELP}`);
+    throw cannotRoll((t) => t.server.dice.tooLong(MAX_NOTATION_LENGTH));
   }
 
   const terms = splitTerms(notation);
@@ -52,7 +66,7 @@ function splitTerms(notation: string): Term[] {
     const match = termPattern.exec(notation);
     // Every term after the first needs its own sign, so "1d6d6" is no roll.
     if (!match || (start > 0 && match[1] === "")) {
-      throw invalid(notation, `"${notation.slice(start)}" is not dice notation`);
+      throw invalid(notation, (t) => t.server.dice.notNotation(notation.slice(start)));
     }
     terms.push(toTerm(match));
   }
@@ -70,25 +84,25 @@ function toTerm([, signText, countText, sidesText, modifierText]: RegExpExecArra
 function checkLimits(notation: string, terms: Term[]) {
   const diceTerms = terms.filter((term): term is DiceTerm => term.kind === "dice");
   if (diceTerms.length === 0) {
-    throw invalid(notation, "there are no dice in it");
+    throw invalid(notation, (t) => t.server.dice.noDice);
   }
   for (const term of terms) {
     checkTerm(notation, term);
   }
   const dice = diceTerms.reduce((sum, term) => sum + term.count, 0);
   if (dice > MAX_DICE) {
-    throw invalid(notation, `that is more than ${MAX_DICE} dice`);
+    throw invalid(notation, (t) => t.server.dice.tooManyDice(MAX_DICE));
   }
 }
 
 function checkTerm(notation: string, term: Term) {
   if (term.kind === "modifier") {
-    if (Math.abs(term.value) > MAX_MODIFIER) throw invalid(notation, `a modifier is above ${MAX_MODIFIER}`);
+    if (Math.abs(term.value) > MAX_MODIFIER) throw invalid(notation, (t) => t.server.dice.modifierTooBig(MAX_MODIFIER));
     return;
   }
-  if (term.count < 1) throw invalid(notation, "a term needs at least 1 die");
+  if (term.count < 1) throw invalid(notation, (t) => t.server.dice.noDie);
   if (term.sides < MIN_SIDES || term.sides > MAX_SIDES) {
-    throw invalid(notation, `dice have ${MIN_SIDES} to ${MAX_SIDES} sides`);
+    throw invalid(notation, (t) => t.server.dice.sides(MIN_SIDES, MAX_SIDES));
   }
 }
 

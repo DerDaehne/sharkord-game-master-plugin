@@ -8,14 +8,16 @@ import {
   type MergedObjectKey,
   type PublicCharacterState,
 } from "../contract";
+import { TextError, type Texts } from "../texts";
 
-/** A rejection the client shows as is: "<field path>: <sentence>" for one field, a whole sentence otherwise. */
-export class CharacterError extends Error {}
+/** A rejection the client shows as is: "<field path>: <sentence>" for one field, a whole sentence (empty path) otherwise. */
+export class CharacterError extends TextError {}
 
 type Check = (value: unknown, path: string) => void;
+type Sentence = (t: Texts) => string;
 
-const fail = (path: string, message: string): never => {
-  throw new CharacterError(`${path}: ${message}`);
+const fail = (path: string, sentence: Sentence): never => {
+  throw new CharacterError(path, sentence);
 };
 
 const CONTROL_CHARACTERS = /[\u0000-\u001f]/;
@@ -24,28 +26,28 @@ const CONTROL_CHARACTERS_BUT_NEWLINE = /[\u0000-\u0009\u000b-\u001f]/;
 function text(min: number, max: number, options: { multiline?: boolean; notBlank?: boolean } = {}): Check {
   const forbidden = options.multiline ? CONTROL_CHARACTERS_BUT_NEWLINE : CONTROL_CHARACTERS;
   return (value, path) => {
-    if (typeof value !== "string") return fail(path, "Must be text.");
-    if (value.length < min || value.length > max) fail(path, min === 0 ? `Must be at most ${max} characters long.` : `Must be ${min} to ${max} characters long.`);
-    if (options.notBlank && value.trim() === "") fail(path, "Must not be blank.");
-    if (!value.isWellFormed() || forbidden.test(value)) fail(path, "Contains characters that are not allowed.");
+    if (typeof value !== "string") return fail(path, (t) => t.server.fields.text);
+    if (value.length < min || value.length > max) fail(path, (t) => (min === 0 ? t.server.fields.atMost(max) : t.server.fields.between(min, max)));
+    if (options.notBlank && value.trim() === "") fail(path, (t) => t.server.fields.notBlank);
+    if (!value.isWellFormed() || forbidden.test(value)) fail(path, (t) => t.server.fields.badCharacters);
   };
 }
 
 function int(min: number, max: number): Check {
   return (value, path) => {
     if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
-      fail(path, `Must be a whole number from ${min} to ${max}.`);
+      fail(path, (t) => t.server.fields.wholeNumberFrom(min, max));
     }
   };
 }
 
 const bool: Check = (value, path) => {
-  if (typeof value !== "boolean") fail(path, "Must be true or false.");
+  if (typeof value !== "boolean") fail(path, (t) => t.server.fields.trueOrFalse);
 };
 
 function oneOf(values: readonly string[]): Check {
   return (value, path) => {
-    if (!values.includes(value as string)) fail(path, `Must be one of ${values.join(", ")}.`);
+    if (!values.includes(value as string)) fail(path, (t) => t.server.fields.oneOf(values.join(", ")));
   };
 }
 
@@ -57,14 +59,14 @@ const join = (path: string, key: string) => (path === "" ? key : `${path}.${key}
 // A key that is no identifier would break the "<path>: " prefix, so it is
 // reported at its parent instead.
 function failUnknownKey(path: string, key: string): never {
-  if (/^\w+$/.test(key)) return fail(join(path, key), "Unknown field.");
-  return fail(path === "" ? "patch" : path, `Unknown field ${JSON.stringify(key)}.`);
+  if (/^\w+$/.test(key)) return fail(join(path, key), (t) => t.server.fields.unknown);
+  return fail(path === "" ? "patch" : path, (t) => t.server.fields.unknownNamed(JSON.stringify(key)));
 }
 
 /** All keys of `shape` are required and no other key is allowed. */
 function record(shape: Record<string, Check>): Check {
   return (value, at) => {
-    if (!isPlainObject(value)) return fail(at || "patch", "Must be an object.");
+    if (!isPlainObject(value)) return fail(at || "patch", (t) => t.server.fields.object);
     for (const key of Object.keys(value)) {
       if (!Object.hasOwn(shape, key)) failUnknownKey(at, key);
     }
@@ -74,8 +76,8 @@ function record(shape: Record<string, Check>): Check {
 
 function list(max: number, item: Check): Check {
   return (value, path) => {
-    if (!Array.isArray(value)) return fail(path, "Must be a list.");
-    if (value.length > max) fail(path, `Must have at most ${max} entries.`);
+    if (!Array.isArray(value)) return fail(path, (t) => t.server.fields.list);
+    if (value.length > max) fail(path, (t) => t.server.fields.atMostEntries(max));
     value.forEach((entry, index) => item(entry, `${path}[${index}]`));
   };
 }
@@ -94,7 +96,7 @@ const pool: Check = (value, path) => {
   record({ current: int(0, 30), max: int(1, 30) })(value, path);
   const { current, max } = value as { current: number; max: number };
   // Named as the sheet labels it ("HP max"): the message must not repeat a field path.
-  if (current > max) fail(`${path}.current`, `Must be from 0 to ${path.toUpperCase()} max (${max}).`);
+  if (current > max) fail(`${path}.current`, (t) => t.server.fields.poolCurrent(t.sheet.poolMax(t.pools[path as "hp" | "wp"]), max));
 };
 
 const protection = record({ name: text(1, 40), rating: int(0, 20) });
@@ -142,7 +144,7 @@ const CHARACTER_ID = /^\d+:[0-9a-f-]{36}$/;
 // A patch cannot set these fields, so only stored data fails here, and
 // readStoredCharacter words that refusal itself.
 const unreadable = (path: string): never => {
-  throw new CharacterError(path);
+  throw new Error(path);
 };
 
 const serverShape: Record<string, Check> = {
@@ -183,9 +185,9 @@ export function newCharacter(id: string, ownerUserId: number): Character {
 
 /** The patched character, validated whole; throws a CharacterError and leaves `base` untouched otherwise. */
 export function applyPatch(base: Character, patch: unknown): Character {
-  if (!isPlainObject(patch)) return fail("patch", "Must be an object.");
+  if (!isPlainObject(patch)) return fail("patch", (t) => t.server.fields.object);
   for (const key of SERVER_FIELDS) {
-    if (Object.hasOwn(patch, key)) fail(key, "The server sets this field; it cannot be changed.");
+    if (Object.hasOwn(patch, key)) fail(key, (t) => t.server.fields.serverSets);
   }
   const merged: Record<string, unknown> = { ...base, ...patch };
   // Anything but an object stays as sent and fails the validation below.
@@ -222,21 +224,23 @@ function migrate(stored: StoredRecord): StoredRecord {
   return record;
 }
 
+const invalidRecord: Sentence = (t) => t.server.characters.invalid;
+
 /** A stored value as a character of the current version, or a CharacterError when it is unusable or does not belong under `characterId`. */
 export function readStoredCharacter(value: unknown, characterId: string): Character {
   const version = isPlainObject(value) ? value.schemaVersion : undefined;
   if (typeof version === "number" && version > CHARACTER_SCHEMA_VERSION) {
-    throw new CharacterError("This character was saved by a newer plugin version. Update the plugin.");
+    throw new CharacterError("", (t) => t.server.characters.newerVersion);
   }
   const current = isPlainObject(value) ? migrate(value) : value;
   try {
     validateCharacter(current, "");
   } catch {
-    throw new CharacterError("This character's stored data is invalid. Ask the game master to delete it.");
+    throw new CharacterError("", invalidRecord);
   }
   const character = current as Character;
   if (character.id !== characterId || character.ownerUserId !== ownerOf(characterId)) {
-    throw new CharacterError("This character's stored data is invalid. Ask the game master to delete it.");
+    throw new CharacterError("", invalidRecord);
   }
   return character;
 }
