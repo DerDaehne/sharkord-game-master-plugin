@@ -4,7 +4,7 @@ import { en } from "../texts/en";
 import { HOTKEY_LABELS } from "./sdk-mock";
 
 /** Texts that are the same word in both languages; every other German text must differ from its English one. */
-export const SAME_IN_BOTH = ["WP", "INT", "WIL", "CHA", "Gold", "d4", "d6", "Name", "Initiative"];
+export const SAME_IN_BOTH = ["WP", "INT", "WIL", "CHA", "Gold", "d4", "d6", "Name", "Initiative", "Optional"];
 
 /** Texts of the host that the plugin passes through untranslated: the host has no German. */
 export const HOST_TEXTS = Object.values(HOTKEY_LABELS);

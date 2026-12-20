@@ -1,6 +1,6 @@
 import type { PluginContext } from "@sharkord/plugin-sdk";
 import type { GameMasterContract } from "../contract";
-import type { Language } from "../texts";
+import { TEXTS, type Language } from "../texts";
 import { answerInCallerLanguage, type Languages } from "./language";
 
 export { HELP_LINES, ROLL_EXAMPLES } from "../help-text";
@@ -14,7 +14,7 @@ export const HELP_SHORT: Record<Language, string> = {
 export function registerHelp(ctx: PluginContext<GameMasterContract>, languages: Languages) {
   ctx.commands.register({
     name: "help-gamemaster",
-    description: "Show what this plugin can do and how to start",
+    description: TEXTS[languages.server()].server.commands.help,
     // Only the caller sees the answer; nothing is posted to the channel.
     ephemeral: true,
     executes: answerInCallerLanguage(languages, async () => (language) => HELP_SHORT[language]),

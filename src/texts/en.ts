@@ -236,6 +236,30 @@ export const en = {
       outcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, a success.", demon: "Demon, a failure." },
     },
     rounds: (count: number) => `${count} round${count === 1 ? "" : "s"}`,
+    /**
+     * What the composer shows for each command and its fields, in the server's language when the plugin loads.
+     * The composer offers every command whose description contains the typed line, and choosing it drops what
+     * was typed; so no description shows a command with arguments. "secret" in both roll descriptions lets
+     * typing secret find both commands.
+     */
+    commands: {
+      roll: "Roll dice for everyone in the channel, or in secret for the game master",
+      check: "Roll a skill or attribute check for the channel, or in secret for the game master",
+      combat: "Game master: run the initiative order",
+      help: "Show what this plugin can do and how to start",
+      secret: "Optional: Yes shows the result only to you and the game master",
+      term: "Dice, e.g. 2d6+1",
+      part2: "Optional, e.g. + 1",
+      part3: "Optional, e.g. 1",
+      part4: "Optional",
+      rollExtra: "Leave empty: a roll has at most four parts",
+      value: (min: number, max: number) => `Skill or attribute value, ${min} to ${max}`,
+      mode: "Optional: boon or bane",
+      sub: "start takes no names (it uses your voice channel), add, next, swap or end",
+      who: "add: the name (underscore for a space), only after start; swap: first position",
+      with: "swap: second position",
+      combatExtra: "Leave empty: a combat command has at most three words",
+    },
     /** what everyone reads in the channel, in the server's language; `who` and `title` come set in bold */
     chat: {
       unknownUser: (userId: number) => `User ${userId}`,

@@ -42,25 +42,27 @@ const isPushTaken = (error: unknown) => error instanceof TextError && error.pref
 
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
 
+type CommandTexts = Texts["server"]["commands"];
+
 // Last in both commands, so the other fields keep their positions.
-const SECRET_ARG: TCommandArg = { name: "secret", type: "boolean", description: "Optional: Yes shows the result only to you and the game master" };
+const secretArg = (t: CommandTexts): TCommandArg => ({ name: "secret", type: "boolean", description: t.secret });
 
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so 2d6 + 1 typed in one line needs several slots and a fifth
 // slot to notice that more was typed.
-const ROLL_ARGS: TCommandArg[] = [
-  { name: "term", type: "string", required: true, description: "Dice, e.g. 2d6+1" },
-  { name: "part2", type: "string", description: "Optional, e.g. + 1" },
-  { name: "part3", type: "string", description: "Optional, e.g. 1" },
-  { name: "part4", type: "string", description: "Optional" },
-  { name: "extra", type: "string", description: "Leave empty: a roll has at most four parts" },
-  SECRET_ARG,
+const rollArgs = (t: CommandTexts): TCommandArg[] => [
+  { name: "term", type: "string", required: true, description: t.term },
+  { name: "part2", type: "string", description: t.part2 },
+  { name: "part3", type: "string", description: t.part3 },
+  { name: "part4", type: "string", description: t.part4 },
+  { name: "extra", type: "string", description: t.rollExtra },
+  secretArg(t),
 ];
 
-const CHECK_ARGS: TCommandArg[] = [
-  { name: "value", type: "string", required: true, description: `Skill or attribute value, ${MIN_CHECK_VALUE} to ${MAX_CHECK_VALUE}` },
-  { name: "mode", type: "string", description: "Optional: boon or bane" },
-  SECRET_ARG,
+const checkArgs = (t: CommandTexts): TCommandArg[] => [
+  { name: "value", type: "string", required: true, description: t.value(MIN_CHECK_VALUE, MAX_CHECK_VALUE) },
+  { name: "mode", type: "string", description: t.mode },
+  secretArg(t),
 ];
 
 /** What the rolls work with: the host, the characters, the dice, the languages and each caller's failed roll to push. */
@@ -85,13 +87,12 @@ export function registerRoll(
   // one stands until the caller's next roll through the action, and a push through the API may come
   // much later. Store it with a time if a stale push matters in play.
   const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, languages, pushable: new Map() };
+  // Read once: registering a command again would log an error per command, so a change shows after off and on.
+  const t = TEXTS[languages.server()].server.commands;
   ctx.commands.register({
     name: "db-roll",
-    // The composer offers every command whose description contains the typed line, and
-    // choosing it drops what was typed; so no description shows a command with arguments.
-    // "secret" in both descriptions lets typing secret find both commands.
-    description: "Roll dice for everyone in the channel, or in secret for the game master",
-    args: ROLL_ARGS,
+    description: t.roll,
+    args: rollArgs(t),
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,
     requiresPermission: ROLL_PERMISSION,
@@ -106,8 +107,8 @@ export function registerRoll(
 
   ctx.commands.register({
     name: "db-check",
-    description: "Roll a skill or attribute check for the channel, or in secret for the game master",
-    args: CHECK_ARGS,
+    description: t.check,
+    args: checkArgs(t),
     ephemeral: true,
     requiresPermission: ROLL_PERMISSION,
     executes: answerInCallerLanguage(languages, async (invoker, args: CheckArgs) => {

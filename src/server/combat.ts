@@ -27,11 +27,11 @@ const combatKey = (channelId: number) => `${STORAGE_PREFIX}${channelId}`;
 
 // The host splits a command at spaces and silently drops tokens beyond the
 // declared args, so a fourth slot is declared only to notice that more was typed.
-const COMBAT_ARGS: TCommandArg[] = [
-  { name: "sub", type: "string", required: true, description: "start takes no names (it uses your voice channel), add, next, swap or end" },
-  { name: "who", type: "string", description: "add: the name (underscore for a space), only after start; swap: first position" },
-  { name: "with", type: "string", description: "swap: second position" },
-  { name: "extra", type: "string", description: "Leave empty: a combat command has at most three words" },
+const combatArgs = (t: Texts["server"]["commands"]): TCommandArg[] => [
+  { name: "sub", type: "string", required: true, description: t.sub },
+  { name: "who", type: "string", description: t.who },
+  { name: "with", type: "string", description: t.with },
+  { name: "extra", type: "string", description: t.combatExtra },
 ];
 
 /** How many of `who` and `with` each subcommand takes. */
@@ -48,11 +48,12 @@ export function registerCombat(
   randomBelow: RandomBelow = randomInt,
 ) {
   const combat = new CombatCommand(ctx, queue, gmRoleId, languages, randomBelow);
+  // Read once, as for the roll commands.
+  const t = TEXTS[languages.server()].server.commands;
   ctx.commands.register({
     name: "db-combat",
-    // No example in the description: see the roll command.
-    description: "Game master: run the initiative order",
-    args: COMBAT_ARGS,
+    description: t.combat,
+    args: combatArgs(t),
     // Errors, help and the short answers reach only the game master; the tracker is a plugin message.
     ephemeral: true,
     requiresPermission: COMBAT_PERMISSION,
