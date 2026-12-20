@@ -6,6 +6,8 @@ live party status on the voice cards, a game master page with the whole party,
 and initiative tracking in the chat.
 
 The first rule set it targets is the Dragonbane RPG.
+It is an unofficial fan project, not affiliated with or endorsed by Free League Publishing;
+see [Content and trademarks](#content-and-trademarks).
 
 ## Status
 
@@ -321,7 +323,7 @@ again and re-enable the plugin afterwards.
 
 This is an unofficial fan project. It is not affiliated with, endorsed by or
 sponsored by Free League Publishing. Dragonbane is a trademark of Free League
-Publishing.
+Publishing; this project uses the name only to say which game the plugin supports.
 
 The repository contains no rules text, artwork, logos or other material from
 the Dragonbane books. Players enter the content of their own characters.

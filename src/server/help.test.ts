@@ -62,7 +62,14 @@ test("the full text explains the form, the page, roll with term, check with valu
     "In a voice channel, the character sheet button at the bottom of the left sidebar, beside camera and screen share, opens your active character: HP, WP and conditions change with one click.",
     "In the sheet, Roll beside a skill rolls a check into the channel you have open; choose Boon or Bane first if one applies; a Dragon or Demon marks the skill for advancement.",
     "After a failed roll in the sheet, Push rolls it once more and gives your character a condition you choose.",
+    "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
   ]);
+});
+
+test("the fan notice stays the last line, so later help sentences go in front of it", () => {
+  expect(HELP_LINES.at(-1)).toBe(
+    "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
+  );
 });
 
 test("every roll example is in the roll line and rolls once typed into the term field", () => {
