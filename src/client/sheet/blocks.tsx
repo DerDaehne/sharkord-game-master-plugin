@@ -10,6 +10,8 @@ import {
   type Weapon,
 } from "../../contract";
 import type { CSSProperties, ReactNode } from "react";
+import type { Texts } from "../../texts";
+import { useTexts } from "../language";
 import {
   CheckField,
   ControlText,
@@ -30,28 +32,28 @@ const CONDITION_OF = Object.fromEntries(
   Object.entries(CONDITION_ATTRIBUTE).map(([condition, attribute]) => [attribute, condition]),
 ) as Record<AttributeKey, ConditionKey>;
 const DAMAGE_BONUSES: readonly DamageBonus[] = ["none", "d4", "d6"];
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function SheetHeader(props: SheetBlockProps) {
   const { character, onChange } = props;
+  const t = useTexts().sheet;
   return (
-    <Section title="Character" props={props}>
+    <Section title={t.character} props={props}>
       <div style={rowStyle}>
-        <TextField path="name" label="Name" value={character.name} maxLength={60} onChange={(name) => onChange({ name })} />
-        <TextField path="kin" label="Kin" value={character.kin} maxLength={40} onChange={(kin) => onChange({ kin })} />
+        <TextField path="name" label={t.name} value={character.name} maxLength={60} onChange={(name) => onChange({ name })} />
+        <TextField path="kin" label={t.kin} value={character.kin} maxLength={40} onChange={(kin) => onChange({ kin })} />
         <TextField
           path="profession"
-          label="Profession"
+          label={t.profession}
           value={character.profession}
           maxLength={40}
           onChange={(profession) => onChange({ profession })}
         />
-        <TextField path="age" label="Age" value={character.age} maxLength={20} width={90} onChange={(age) => onChange({ age })} />
+        <TextField path="age" label={t.age} value={character.age} maxLength={20} width={90} onChange={(age) => onChange({ age })} />
       </div>
       <div style={rowStyle}>
         <TextField
           path="weakness"
-          label="Weakness"
+          label={t.weakness}
           value={character.weakness}
           maxLength={200}
           width={320}
@@ -59,7 +61,7 @@ export function SheetHeader(props: SheetBlockProps) {
         />
         <TextField
           path="memento"
-          label="Memento"
+          label={t.memento}
           value={character.memento}
           maxLength={200}
           width={320}
@@ -73,13 +75,14 @@ export function SheetHeader(props: SheetBlockProps) {
 /** Each attribute in a tile with the condition bound to it, then movement and damage bonuses. */
 export function SheetAttributes(props: SheetBlockProps) {
   const { character, onChange } = props;
+  const t = useTexts();
   const tiles = ATTRIBUTE_KEYS.map((key) => {
     const condition = CONDITION_OF[key];
     return (
       <>
         <NumberField
           path={`attributes.${key}`}
-          label={key}
+          label={t.attributes[key]}
           value={character.attributes[key]}
           min={3}
           max={18}
@@ -87,7 +90,7 @@ export function SheetAttributes(props: SheetBlockProps) {
         />
         <CheckField
           path={`conditions.${condition}`}
-          label={capitalize(condition)}
+          label={t.conditions[condition]}
           checked={character.conditions[condition]}
           onChange={(checked) => onChange({ conditions: { [condition]: checked } })}
         />
@@ -95,17 +98,18 @@ export function SheetAttributes(props: SheetBlockProps) {
     );
   });
   return (
-    <Section title="Attributes and conditions" props={props}>
+    <Section title={t.sheet.attributesAndConditions} props={props}>
       <SheetTiles tiles={tiles} />
       <div style={rowStyle}>
-        <NumberField path="movement" label="Movement" value={character.movement} min={0} max={30} onChange={(movement) => onChange({ movement })} />
+        <NumberField path="movement" label={t.sheet.movement} value={character.movement} min={0} max={30} onChange={(movement) => onChange({ movement })} />
         {(["STR", "AGL"] as const).map((key) => (
           <SelectField
             key={key}
             path={`damageBonus.${key}`}
-            label={`Damage bonus ${key}`}
+            label={t.sheet.damageBonus(t.attributes[key])}
             value={character.damageBonus[key]}
             options={DAMAGE_BONUSES}
+            textOf={(bonus) => t.damageBonuses[bonus]}
             onChange={(bonus) => onChange({ damageBonus: { [key]: bonus } })}
           />
         ))}
@@ -116,17 +120,15 @@ export function SheetAttributes(props: SheetBlockProps) {
 
 export function SheetPools(props: SheetBlockProps) {
   const { character, onChange } = props;
-  const pools = [
-    { key: "hp", label: "HP" },
-    { key: "wp", label: "WP" },
-  ] as const;
+  const t = useTexts();
+  const pools = (["hp", "wp"] as const).map((key) => ({ key, label: t.pools[key] }));
   return (
-    <Section title="Hit points and willpower" props={props}>
+    <Section title={t.sheet.pools} props={props}>
       {pools.map(({ key, label }) => (
         <div key={key} style={rowStyle}>
           <NumberField
             path={`${key}.current`}
-            label={`${label} current`}
+            label={t.sheet.poolCurrent(label)}
             value={character[key].current}
             min={0}
             max={character[key].max}
@@ -134,7 +136,7 @@ export function SheetPools(props: SheetBlockProps) {
           />
           <NumberField
             path={`${key}.max`}
-            label={`${label} max`}
+            label={t.sheet.poolMax(label)}
             value={character[key].max}
             min={1}
             max={30}
@@ -147,50 +149,57 @@ export function SheetPools(props: SheetBlockProps) {
 }
 
 const NEW_SKILL: Skill = { name: "", attribute: "STR", value: 0, trained: false, advancement: false };
-// Track widths in px, wide enough for each column's control and header.
-const SKILL_COLUMNS = [
-  { header: "Skill", width: 112, grow: true },
-  { header: "Attribute", width: 148 },
-  { header: "Value", width: 88 },
-  { header: "Trained", width: 64 },
-  { header: "Adv.", width: 48 },
+// Track widths in px, wide enough for each column's control and header in every language.
+const skillColumns = (t: Texts["sheet"]) => [
+  { header: t.skill, width: 112, grow: true },
+  { header: t.attribute, width: 148 },
+  { header: t.value, width: 88 },
+  { header: t.trained, width: 64 },
+  { header: t.advancementShort, width: 48 },
 ];
 
-/** One field per column of SKILL_COLUMNS; the attribute's value shows beside its select. */
-function skillCells(skill: Skill, index: number, attributeValue: number, change: (part: Partial<Skill>) => void) {
+/** One field per column of skillColumns; the attribute's value shows beside its select. */
+function skillCells(t: Texts, skill: Skill, index: number, attributeValue: number, change: (part: Partial<Skill>) => void) {
   return [
-    <TextField path={`skills[${index}].name`} label="Skill" value={skill.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <TextField path={`skills[${index}].name`} label={t.sheet.skill} value={skill.name} maxLength={40} onChange={(name) => change({ name })} />,
     <>
       <SelectField
         path={`skills[${index}].attribute`}
-        label="Attribute"
+        label={t.sheet.attribute}
         value={skill.attribute}
         options={ATTRIBUTE_KEYS}
+        textOf={(attribute) => t.attributes[attribute]}
         onChange={(attribute) => change({ attribute })}
       />
       <ControlText>
-        ({skill.attribute} {attributeValue})
+        ({t.attributes[skill.attribute]} {attributeValue})
       </ControlText>
     </>,
-    <NumberField path={`skills[${index}].value`} label="Value" value={skill.value} min={0} max={20} onChange={(value) => change({ value })} />,
-    <CheckField path={`skills[${index}].trained`} label="Trained" checked={skill.trained} onChange={(trained) => change({ trained })} />,
-    <CheckField path={`skills[${index}].advancement`} label="Advancement" checked={skill.advancement} onChange={(advancement) => change({ advancement })} />,
+    <NumberField path={`skills[${index}].value`} label={t.sheet.value} value={skill.value} min={0} max={20} onChange={(value) => change({ value })} />,
+    <CheckField path={`skills[${index}].trained`} label={t.sheet.trained} checked={skill.trained} onChange={(trained) => change({ trained })} />,
+    <CheckField
+      path={`skills[${index}].advancement`}
+      label={t.sheet.advancement}
+      checked={skill.advancement}
+      onChange={(advancement) => change({ advancement })}
+    />,
   ];
 }
 
 export function SheetSkills(props: SheetBlockProps) {
   const { character, onChange } = props;
+  const t = useTexts();
   const skills = character.skills;
   const change = (index: number, part: Partial<Skill>) => onChange({ skills: skills.with(index, { ...skills[index]!, ...part }) });
   const rows = skills.map((skill, index) => ({
-    cells: skillCells(skill, index, character.attributes[skill.attribute], (part) => change(index, part)),
-    removeLabel: `Remove skill ${index + 1}`,
+    cells: skillCells(t, skill, index, character.attributes[skill.attribute], (part) => change(index, part)),
+    removeLabel: t.sheet.removeSkill(index + 1),
     onRemove: () => onChange({ skills: skills.toSpliced(index, 1) }),
   }));
   return (
-    <Section title="Skills" props={props}>
-      <SheetTable label="Skills" columns={SKILL_COLUMNS} rows={rows} />
-      <SheetButton label="Add skill" onClick={() => onChange({ skills: [...skills, NEW_SKILL] })} />
+    <Section title={t.sheet.skills} props={props}>
+      <SheetTable label={t.sheet.skills} columns={skillColumns(t.sheet)} rows={rows} />
+      <SheetButton label={t.sheet.addSkill} onClick={() => onChange({ skills: [...skills, NEW_SKILL] })} />
     </Section>
   );
 }
@@ -201,22 +210,23 @@ const Subheading = ({ children }: { children: ReactNode }) => <h3 style={subhead
 /** Weapons, armor and helmet, gear and coins, each under its own sub-heading. */
 export function SheetEquipment(props: SheetBlockProps) {
   const { character, onChange } = props;
+  const t = useTexts();
   return (
-    <Section title="Equipment" props={props}>
-      <Subheading>Weapons</Subheading>
+    <Section title={t.sheet.equipment} props={props}>
+      <Subheading>{t.sheet.weapons}</Subheading>
       <WeaponRows {...props} />
-      <Subheading>Armor</Subheading>
-      <ProtectionFields slot="armor" label="Armor" value={character.armor} onChange={(armor) => onChange({ armor })} />
-      <ProtectionFields slot="helmet" label="Helmet" value={character.helmet} onChange={(helmet) => onChange({ helmet })} />
-      <Subheading>Gear</Subheading>
+      <Subheading>{t.sheet.armor}</Subheading>
+      <ProtectionFields slot="armor" label={t.sheet.armor} value={character.armor} onChange={(armor) => onChange({ armor })} />
+      <ProtectionFields slot="helmet" label={t.sheet.helmet} value={character.helmet} onChange={(helmet) => onChange({ helmet })} />
+      <Subheading>{t.sheet.gear}</Subheading>
       <GearRows {...props} />
-      <Subheading>Coins</Subheading>
+      <Subheading>{t.sheet.coins}</Subheading>
       <div style={rowStyle}>
         {(["gold", "silver", "copper"] as const).map((coin) => (
           <NumberField
             key={coin}
             path={`coins.${coin}`}
-            label={capitalize(coin)}
+            label={t.coins[coin]}
             value={character.coins[coin]}
             min={0}
             max={99_999}
@@ -230,25 +240,32 @@ export function SheetEquipment(props: SheetBlockProps) {
 
 const NEW_WEAPON: Weapon = { name: "", grip: "1h", range: "", damage: "", durability: 0, features: "" };
 
-const WEAPON_COLUMNS = [
-  { header: "Weapon", width: 112, grow: true },
-  { header: "Grip", width: 72 },
-  { header: "Range", width: 72 },
-  { header: "Damage", width: 72 },
-  { header: "Durability", width: 88 },
-  { header: "Features", width: 112, grow: true },
+const weaponColumns = (t: Texts["sheet"]) => [
+  { header: t.weapon, width: 112, grow: true },
+  { header: t.grip, width: 72 },
+  { header: t.range, width: 72 },
+  { header: t.damage, width: 72 },
+  { header: t.durability, width: 88 },
+  { header: t.features, width: 112, grow: true },
 ];
 
-/** One field per column of WEAPON_COLUMNS. */
-function weaponCells(weapon: Weapon, index: number, change: (part: Partial<Weapon>) => void) {
+/** One field per column of weaponColumns; a grip shows as the notation 1h or 2h in every language. */
+function weaponCells(t: Texts["sheet"], weapon: Weapon, index: number, change: (part: Partial<Weapon>) => void) {
   return [
-    <TextField path={`weapons[${index}].name`} label="Weapon" value={weapon.name} maxLength={40} onChange={(name) => change({ name })} />,
-    <SelectField path={`weapons[${index}].grip`} label="Grip" value={weapon.grip} options={["1h", "2h"]} onChange={(grip) => change({ grip })} />,
-    <TextField path={`weapons[${index}].range`} label="Range" value={weapon.range} maxLength={20} width={70} onChange={(range) => change({ range })} />,
-    <TextField path={`weapons[${index}].damage`} label="Damage" value={weapon.damage} maxLength={20} width={70} onChange={(damage) => change({ damage })} />,
+    <TextField path={`weapons[${index}].name`} label={t.weapon} value={weapon.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <SelectField
+      path={`weapons[${index}].grip`}
+      label={t.grip}
+      value={weapon.grip}
+      options={["1h", "2h"]}
+      textOf={(grip) => grip}
+      onChange={(grip) => change({ grip })}
+    />,
+    <TextField path={`weapons[${index}].range`} label={t.range} value={weapon.range} maxLength={20} width={70} onChange={(range) => change({ range })} />,
+    <TextField path={`weapons[${index}].damage`} label={t.damage} value={weapon.damage} maxLength={20} width={70} onChange={(damage) => change({ damage })} />,
     <NumberField
       path={`weapons[${index}].durability`}
-      label="Durability"
+      label={t.durability}
       value={weapon.durability}
       min={0}
       max={99}
@@ -256,7 +273,7 @@ function weaponCells(weapon: Weapon, index: number, change: (part: Partial<Weapo
     />,
     <TextField
       path={`weapons[${index}].features`}
-      label="Features"
+      label={t.features}
       value={weapon.features}
       maxLength={200}
       width={220}
@@ -266,17 +283,18 @@ function weaponCells(weapon: Weapon, index: number, change: (part: Partial<Weapo
 }
 
 function WeaponRows({ character, onChange }: SheetBlockProps) {
+  const t = useTexts().sheet;
   const weapons = character.weapons;
   const change = (index: number, part: Partial<Weapon>) => onChange({ weapons: weapons.with(index, { ...weapons[index]!, ...part }) });
   const rows = weapons.map((weapon, index) => ({
-    cells: weaponCells(weapon, index, (part) => change(index, part)),
-    removeLabel: `Remove weapon ${index + 1}`,
+    cells: weaponCells(t, weapon, index, (part) => change(index, part)),
+    removeLabel: t.removeWeapon(index + 1),
     onRemove: () => onChange({ weapons: weapons.toSpliced(index, 1) }),
   }));
   return (
     <>
-      <SheetTable label="Weapons" columns={WEAPON_COLUMNS} rows={rows} />
-      <SheetButton label="Add weapon" onClick={() => onChange({ weapons: [...weapons, NEW_WEAPON] })} />
+      <SheetTable label={t.weapons} columns={weaponColumns(t)} rows={rows} />
+      <SheetButton label={t.addWeapon} onClick={() => onChange({ weapons: [...weapons, NEW_WEAPON] })} />
     </>
   );
 }
@@ -285,6 +303,7 @@ type ProtectionProps = { slot: "armor" | "helmet"; label: string; value: Protect
 
 // An empty name means the slot is empty; the rating then has nothing to belong to.
 function ProtectionFields({ slot, label, value, onChange }: ProtectionProps) {
+  const t = useTexts().sheet;
   const rating = value?.rating ?? 0;
   return (
     <div style={rowStyle}>
@@ -297,7 +316,7 @@ function ProtectionFields({ slot, label, value, onChange }: ProtectionProps) {
       />
       <NumberField
         path={`${slot}.rating`}
-        label={`${label} rating`}
+        label={t.rating(label)}
         value={rating}
         min={0}
         max={20}
@@ -311,33 +330,35 @@ function ProtectionFields({ slot, label, value, onChange }: ProtectionProps) {
 const NEW_GEAR: GearItem = { name: "", quantity: 1 };
 
 function GearRows({ character, onChange }: SheetBlockProps) {
+  const t = useTexts().sheet;
   const gear = character.gear;
   const change = (index: number, part: Partial<GearItem>) => onChange({ gear: gear.with(index, { ...gear[index]!, ...part }) });
   return (
     <>
       {gear.map((item, index) => (
         <div key={index} style={rowStyle}>
-          <TextField path={`gear[${index}].name`} label="Item" value={item.name} maxLength={60} width={220} onChange={(name) => change(index, { name })} />
+          <TextField path={`gear[${index}].name`} label={t.item} value={item.name} maxLength={60} width={220} onChange={(name) => change(index, { name })} />
           <NumberField
             path={`gear[${index}].quantity`}
-            label="Quantity"
+            label={t.quantity}
             value={item.quantity}
             min={1}
             max={999}
             onChange={(quantity) => change(index, { quantity })}
           />
-          <RemoveButton label={`Remove item ${index + 1}`} onClick={() => onChange({ gear: gear.toSpliced(index, 1) })} />
+          <RemoveButton label={t.removeItem(index + 1)} onClick={() => onChange({ gear: gear.toSpliced(index, 1) })} />
         </div>
       ))}
-      <SheetButton label="Add item" onClick={() => onChange({ gear: [...gear, NEW_GEAR] })} />
+      <SheetButton label={t.addItem} onClick={() => onChange({ gear: [...gear, NEW_GEAR] })} />
     </>
   );
 }
 
 export function SheetNotes(props: SheetBlockProps) {
   const { character, onChange } = props;
+  const t = useTexts().sheet;
   return (
-    <Section title="Notes" props={props}>
+    <Section title={t.notes} props={props}>
       <TextAreaField path="notes" value={character.notes} maxLength={4000} onChange={(notes) => onChange({ notes })} />
     </Section>
   );

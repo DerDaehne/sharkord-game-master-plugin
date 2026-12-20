@@ -73,7 +73,8 @@ async function commandTexts(): Promise<Record<string, string>> {
   ]);
   return {
     HELP_SHORT,
-    ...Object.fromEntries(HELP_LINES.map((line, index) => [`help line ${index + 1}`, line])),
+    ...Object.fromEntries(HELP_LINES.en.map((line, index) => [`help line ${index + 1}`, line])),
+    ...Object.fromEntries(HELP_LINES.de.map((line, index) => [`de help line ${index + 1}`, line])),
     ROLL_HELP,
     "dice error": await failure(() => roll("0d6", () => 1)),
     "roll error": await failure(() => command("db-roll").executes(gmInvoker, { term: "d6", extra: "1" })),
@@ -91,6 +92,7 @@ test("no command text shows a command name followed by an argument", async () =>
 
   expect(Object.keys(texts)).toContain("COMBAT_SAME_NUMBER");
   expect(Object.keys(texts)).toContain("CHECK_BAD_MODE");
+  expect(Object.keys(texts).filter((where) => where.startsWith("de help line")).length).toBe(HELP_LINES.en.length);
   for (const [where, text] of Object.entries(texts)) {
     expect(`${where}: ${text}`).not.toMatch(inline);
     expect(`${where}: ${text}`).not.toMatch(OLD_NAME);
@@ -176,6 +178,13 @@ test("the texts name only form fields the commands declare", async () => {
     ["help line 7", "db-combat", ["sub"]],
     ["help line 8", "db-combat", ["sub", "who"]],
     ["help line 9", "db-combat", ["sub", "who", "with"]],
+    ["de help line 4", "db-roll", ["term"]],
+    ["de help line 5", "db-check", ["value", "mode"]],
+    ["de help line 6", "db-roll", ["secret"]],
+    ["de help line 6", "db-check", ["secret"]],
+    ["de help line 7", "db-combat", ["sub"]],
+    ["de help line 8", "db-combat", ["sub", "who"]],
+    ["de help line 9", "db-combat", ["sub", "who", "with"]],
     ["ROLL_HELP", "db-roll", ["term"]],
     ["CHECK_BAD_VALUE", "db-check", ["value"]],
     ["CHECK_BAD_MODE", "db-check", ["mode"]],

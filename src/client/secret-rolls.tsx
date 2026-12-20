@@ -4,6 +4,7 @@ import { Button } from "@sharkord/ui/src/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@sharkord/ui/src/components/popover";
 import { useState, type CSSProperties } from "react";
 import type { GameMasterContract } from "../contract";
+import { useLanguage } from "./language";
 
 export const MAX_SECRET_ROLLS = 20;
 
@@ -25,6 +26,8 @@ let lastId = 0;
  */
 export function SecretRolls() {
   const notify = useNotify();
+  const { language, texts } = useLanguage();
+  const t = texts.secret;
   const [entries, setEntries] = useState<Entry[]>([]);
   const [unseen, setUnseen] = useState(0);
   const [open, setOpen] = useState(false);
@@ -35,7 +38,7 @@ export function SecretRolls() {
     if (!open) setUnseen((count) => Math.min(count + 1, MAX_SECRET_ROLLS));
     // Stays silent unless the user switched plugin notifications on; the button does not depend on it.
     // No result: a notification can show over a shared screen and stays in the system's notification centre.
-    notify({ title: "Secret roll", body: `${data.name} rolled in secret` });
+    notify({ title: t.notificationTitle, body: t.notificationBody(data.name) });
   });
   const toggle = (next: boolean) => {
     setOpen(next);
@@ -44,19 +47,21 @@ export function SecretRolls() {
   return (
     <>
       {/* Mounted before the first roll arrives, so a screen reader announces that one too; the key
-          gives each roll a new text node, so a second roll from the same name is announced again. */}
-      <span role="status" className="sr-only">
-        {entries[0] && <span key={entries[0].id}>Secret roll from {entries[0].name}</span>}
+          gives each roll a new text node, so a second roll from the same name is announced again.
+          The list is drawn outside the top bar, so it carries the language itself. The rolls are the server's text. */}
+      <span lang={language} role="status" className="sr-only">
+        {entries[0] && <span key={entries[0].id}>{t.announce(entries[0].name)}</span>}
       </span>
       {entries.length > 0 && (
         <Popover open={open} onOpenChange={toggle}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label={unseen > 0 ? `Secret rolls, ${unseen} new` : "Secret rolls"}>
-              Secret rolls{unseen > 0 && ` ${unseen}`}
+            <Button lang={language} variant="ghost" size="sm" aria-label={unseen > 0 ? t.unseen(unseen) : t.title}>
+              {t.title}
+              {unseen > 0 && ` ${unseen}`}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" aria-label="Secret rolls">
-            <p style={titleStyle}>Secret rolls</p>
+          <PopoverContent lang={language} align="end" aria-label={t.title}>
+            <p style={titleStyle}>{t.title}</p>
             <ol style={listStyle}>
               {entries.map(({ id, time, name, text }) => (
                 <li key={id}>
@@ -64,7 +69,7 @@ export function SecretRolls() {
                 </li>
               ))}
             </ol>
-            <p style={mutedStyle}>Newest first, at most {MAX_SECRET_ROLLS}. Reloading the page empties this list.</p>
+            <p style={mutedStyle}>{t.footer(MAX_SECRET_ROLLS)}</p>
           </PopoverContent>
         </Popover>
       )}

@@ -1,0 +1,514 @@
+import "./test-dom";
+import { ChannelType } from "@sharkord/plugin-sdk";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { act, type ReactNode } from "react";
+import type { Root } from "react-dom/client";
+import { PARTY_GM_ONLY, ROLL_NO_PUSH, type CharacterPatch, type CharacterView, type InitiativeProps } from "../contract";
+import type { CheckOutcome, CheckResult } from "../dice/check";
+import { roll } from "../dice/dice";
+import { HELP_LINES } from "../help-text";
+import { sampleCharacter } from "./sample-character";
+import { installSdkMock, installUiMock, resetUserData, sdk, setUserData } from "./sdk-mock";
+import { englishIn, shownTexts } from "./text-sweep";
+
+// Every surface drawn in German, on the real stores with a stand-in SDK and plain-element ui components.
+installSdkMock();
+installUiMock();
+
+const { createRoot } = await import("react-dom/client");
+const { DragonbanePage } = await import("./dragonbane-page");
+const { VoiceSheet } = await import("./voice-sheet");
+const { GmPage } = await import("./gm-page");
+const { VoiceCardBadge, VoiceRowHp } = await import("./voice-badges");
+const { SecretRolls } = await import("./secret-rolls");
+const { TurnNotifier } = await import("./turn-notifier");
+const { CheckRoll, DiceRoll } = await import("./dice-roll");
+const { InitiativeTracker } = await import("./initiative-tracker");
+const { CharacterSheet } = await import("./sheet/blocks");
+
+const asta = sampleCharacter({ active: true });
+const brann = sampleCharacter({ id: "8:00000000-0000-4000-8000-000000000002", ownerUserId: 8, name: "Brann", active: true, damageBonus: { STR: "none", AGL: "none" } });
+const NO_WRITE = "ROLL_NO_WRITE: You cannot write in this channel. Open a channel you can write in and roll again.";
+const HOTKEY_ID = "toggle-character-sheet";
+// happy-dom's observer never reports, so a table stays in cards unless a test sets a width.
+const NoOpResizeObserver = globalThis.ResizeObserver;
+
+let roots: Root[] = [];
+
+beforeEach(() => {
+  sdk.ownUserId = 7;
+  sdk.calls = [];
+  sdk.payloads = [];
+  sdk.answers = {};
+  sdk.users = [{ id: 7, name: "Mira" }];
+  sdk.currentVoiceChannelId = undefined;
+  sdk.selectedChannelId = 1;
+  sdk.channels = [{ id: 1, name: "General", type: ChannelType.TEXT }];
+  sdk.hotkeys = {};
+  sdk.hotkeysEnabled = false;
+  sdk.notifications = [];
+  setUserData({ language: "de" });
+});
+
+afterEach(async () => {
+  act(() => roots.forEach((root) => root.unmount()));
+  roots = [];
+  document.body.innerHTML = "";
+  globalThis.ResizeObserver = NoOpResizeObserver;
+  resetUserData();
+  // the party store closes a tick after the last unmount
+  await Bun.sleep(1);
+});
+
+function render(node: ReactNode): HTMLElement {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.push(root);
+  act(() => root.render(node));
+  return container;
+}
+
+/** Makes every observed element report this width, as a container of that width would. */
+function containerWidth(width: number) {
+  globalThis.ResizeObserver = class {
+    report: ResizeObserverCallback;
+    constructor(report: ResizeObserverCallback) {
+      this.report = report;
+    }
+    observe(target: Element) {
+      this.report([{ target, contentRect: { width } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+
+const click = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
+function choose(select: HTMLSelectElement, value: string) {
+  select.value = value;
+  return act(async () => select.dispatchEvent(new Event("change", { bubbles: true })));
+}
+function typeInto(input: HTMLInputElement, value: string) {
+  // React tracks the value it set; the prototype's setter bypasses that, as typing does.
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  act(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+}
+const textsOf = (scope: ParentNode, selector: string) => Array.from(scope.querySelectorAll(selector), (element) => element.textContent);
+const attributesOf = (scope: ParentNode, selector: string, name: string) => Array.from(scope.querySelectorAll(selector), (element) => element.getAttribute(name));
+function labelled(scope: ParentNode, text: string) {
+  const label = Array.from(scope.querySelectorAll("label")).find((candidate) => candidate.textContent === text);
+  return label ? (document.getElementById(label.htmlFor) as HTMLInputElement & HTMLSelectElement) : undefined;
+}
+const buttonNamed = (scope: ParentNode, text: string) => Array.from(scope.querySelectorAll("button")).find((button) => button.textContent === text);
+const optionTexts = (select: HTMLSelectElement | undefined) => Array.from(select?.options ?? [], (option) => option.textContent);
+/** The English dictionary texts left in the surface; texts that are not the DOM's, as a notification, come as `more`. */
+const englishLeft = (root: Node, more: string[] = []) => englishIn([...shownTexts(root), ...more]);
+
+test("the sheet shows its sections, fields and column headers in the rulebook's German terms, and no English text", () => {
+  containerWidth(1000);
+  const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
+
+  expect(textsOf(sheet, "h2")).toEqual(["Charakter", "Attribute und Zustände", "Trefferpunkte und Willenskraft", "Fertigkeiten", "Ausrüstung", "Notizen"]);
+  expect(textsOf(sheet, "h3")).toEqual(["Waffen", "Rüstung", "Gegenstände", "Münzen"]);
+  expect(textsOf(sheet, '[role="columnheader"]')).toEqual([
+    ...["Fertigkeit", "Attribut", "Wert", "Geübt", "Steig.", "Entfernen"],
+    ...["Waffe", "Griff", "Reichweite", "Schaden", "Haltbarkeit", "Merkmale", "Entfernen"],
+  ]);
+  expect(textsOf(sheet, "label")).toEqual([
+    ...["Name", "Volk", "Beruf", "Alter", "Schwäche", "Andenken"],
+    ...["STÄ", "Erschöpft", "KON", "Kränkelnd", "GEW", "Benommen", "INT", "Wütend", "WIL", "Verängstigt", "CHA", "Verzagt"],
+    ...["Bewegung", "Schadensbonus STÄ", "Schadensbonus GEW"],
+    ...["TP aktuell", "TP Maximum", "WP aktuell", "WP Maximum"],
+    ...["Fertigkeit", "Attribut", "Wert", "Geübt", "Steigerung"],
+    ...["Waffe", "Griff", "Reichweite", "Schaden", "Haltbarkeit", "Merkmale"],
+    ...["Rüstung", "Rüstungswert (Rüstung)", "Helm", "Rüstungswert (Helm)"],
+    ...["Gegenstand", "Anzahl", "Gold", "Silber", "Kupfer"],
+  ]);
+  expect(textsOf(sheet, "button")).toEqual(["Entfernen", "Fertigkeit hinzufügen", "Entfernen", "Waffe hinzufügen", "Entfernen", "Gegenstand hinzufügen"]);
+  expect(attributesOf(sheet, "button[aria-label]", "aria-label")).toEqual(["Fertigkeit 1 entfernen", "Waffe 1 entfernen", "Gegenstand 1 entfernen"]);
+  expect(sheet.textContent).toContain("(GEW 15)");
+  expect(englishLeft(sheet)).toEqual([]);
+});
+
+test("the sheet as cards shows its labels in German, and no English text", () => {
+  containerWidth(300);
+  const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
+
+  expect(sheet.querySelectorAll('[role="table"]').length).toBe(0);
+  expect(textsOf(sheet, "label")).toContain("Steigerung");
+  expect(englishLeft(sheet)).toEqual([]);
+});
+
+// What each table needs, summed from its columns as in the English sheet test: German changes no width.
+const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
+const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
+
+test.each([
+  ["Fertigkeiten", SKILLS_NEED],
+  ["Waffen", WEAPONS_NEED],
+] as const)("in German the %s table becomes rows at exactly the width its columns need, as in English", (label, needed) => {
+  const reports: ((width: number) => void)[] = [];
+  globalThis.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) {
+      reports.push((width) => callback([{ contentRect: { width } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver));
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
+  const tables = () => attributesOf(sheet, '[role="table"]', "aria-label");
+  const reportAll = (width: number) => act(() => reports.forEach((report) => report(width)));
+
+  expect(reports.length).toBe(2);
+  reportAll(needed - 1);
+  const below = tables();
+  reportAll(needed);
+  expect([below.includes(label), tables().includes(label)]).toEqual([false, true]);
+});
+
+test("a choice shows its German text and sends the stored key: an attribute, a damage bonus and a condition", async () => {
+  const patches: CharacterPatch[] = [];
+  const skill = { ...sampleCharacter().skills[0]!, attribute: "STR" as const };
+  const sheet = render(<CharacterSheet character={sampleCharacter({ skills: [skill] })} onChange={(patch) => patches.push(patch)} />);
+  const attribute = labelled(sheet, "Attribut")!;
+  const bonus = labelled(sheet, "Schadensbonus GEW")!;
+  expect([optionTexts(attribute), attribute.selectedOptions[0]?.textContent]).toEqual([["STÄ", "KON", "GEW", "INT", "WIL", "CHA"], "STÄ"]);
+  expect([optionTexts(bonus), bonus.selectedOptions[0]?.textContent]).toEqual([["keiner", "d4", "d6"], "d4"]);
+
+  const valueOf = (select: HTMLSelectElement, text: string) => Array.from(select.options).find((option) => option.textContent === text)!.value;
+  await choose(attribute, valueOf(attribute, "GEW"));
+  await choose(bonus, valueOf(bonus, "keiner"));
+  await click(labelled(sheet, "Benommen"));
+
+  expect(patches).toEqual([{ skills: [{ ...skill, attribute: "AGL" }] }, { damageBonus: { AGL: "none" } }, { conditions: { dazed: false } }]);
+});
+
+test("the Dragonbane page with characters shows its choice, help, list, menu, dialog and save bar in German, and no English text", async () => {
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta, { ...brann, ownerUserId: 7, active: false }]));
+  await click(buttonNamed(page, "Hilfe"));
+  await click(page.querySelector('[role="menuitem"]'));
+  typeInto(labelled(page, "TP aktuell")!, "4");
+
+  expect(labelled(page, "Sprache")?.value).toBe("de");
+  expect(textsOf(page, "section[id] p")).toEqual(HELP_LINES.de);
+  expect([page.querySelector("nav")?.getAttribute("aria-label"), page.querySelector("nav [data-badge]")?.textContent]).toEqual(["Deine Charaktere", "Aktiv"]);
+  expect([labelled(page, "Name des neuen Charakters") !== undefined, buttonNamed(page, "Charakter anlegen") !== undefined]).toEqual([true, true]);
+  expect(attributesOf(page, "button[aria-label^='Weitere']", "aria-label")).toEqual(["Weitere Aktionen für Asta"]);
+  expect(textsOf(page, '[role="menuitem"]')).toEqual(["Charakter löschen"]);
+  expect(textsOf(page, "[data-dialog] button")).toEqual(["Abbrechen", "Löschen"]);
+  expect(page.querySelector("[data-dialog]")?.textContent).toContain("Asta löschen?Der Charakter und sein ganzer Bogen sind dann endgültig weg.");
+  expect(page.textContent).toContain("Der Name deines aktiven Charakters steht im Kampf in der Reihenfolge.");
+  expect(page.textContent).toContain("Du hast ungespeicherte Änderungen");
+  expect([buttonNamed(page, "Verwerfen") !== undefined, buttonNamed(page, "Speichern") !== undefined]).toEqual([true, true]);
+  expect(englishLeft(page)).toEqual([]);
+});
+
+test("the Dragonbane page's notices and hints are German: none active, set as active, discarded, saved, created", async () => {
+  const kira = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000003", name: "Kira", active: false });
+  sdk.answers["char.update"] = async () => kira;
+  sdk.answers["char.create"] = async () => ({ ...kira, id: "7:00000000-0000-4000-8000-000000000004", name: "Ylva" });
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([kira]));
+  const notices: string[] = [];
+  const note = () => notices.push(page.querySelector('[role="status"]')?.textContent ?? "");
+
+  expect(page.textContent).toContain("Kein aktiver Charakter. Öffne einen und wähle „Als aktiv setzen“.");
+  await click(buttonNamed(page, "Als aktiv setzen"));
+  note();
+  typeInto(labelled(page, "TP aktuell")!, "4");
+  await click(buttonNamed(page, "Verwerfen"));
+  notices.push(textsOf(page, '[role="status"]').join(" | "));
+  typeInto(labelled(page, "TP aktuell")!, "4");
+  await click(buttonNamed(page, "Speichern"));
+  notices.push(textsOf(page, '[role="status"]').join(" | "));
+  typeInto(labelled(page, "Name des neuen Charakters")!, "Ylva");
+  await click(buttonNamed(page, "Charakter anlegen"));
+  notices.push(textsOf(page, '[role="status"]').join(" | "));
+
+  expect(notices).toEqual(["Kira ist jetzt dein aktiver Charakter.", "Kira ist jetzt dein aktiver Charakter. | Änderungen verworfen", "Kira ist jetzt dein aktiver Charakter. | Gespeichert", "Ylva angelegt."]);
+  expect(englishLeft(page)).toEqual([]);
+});
+
+test("the empty Dragonbane page and its loading and failed states are German, and a deletion is reported in German", async () => {
+  const empty = render(<DragonbanePage />);
+  expect(empty.textContent).toContain("Deine Charaktere werden geladen…");
+  expect(englishLeft(empty)).toEqual([]);
+  await act(async () => sdk.resolveList([]));
+
+  expect(textsOf(empty, "h2")).toEqual(["Dein erster Charakter", "Erste Schritte"]);
+  expect(empty.textContent).toContain("Diese Seite verwahrt deine Dragonbane-Charakterbögen.");
+  expect(textsOf(empty, "section:last-child p")).toEqual(HELP_LINES.de);
+  expect(englishLeft(empty)).toEqual([]);
+  act(() => roots.pop()!.unmount());
+
+  const failed = render(<DragonbanePage />);
+  await act(async () => sdk.rejectList(new Error("The server did not answer.")));
+  expect(failed.querySelector("span")?.textContent).toBe("Deine Charaktere konnten nicht geladen werden: The server did not answer.");
+  act(() => roots.pop()!.unmount());
+
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta, { ...brann, ownerUserId: 7, active: false }]));
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  expect(textsOf(page, '[role="status"]')).toEqual(["Charakter gelöscht. Es gibt ihn nicht mehr; wähle einen anderen aus der Liste."]);
+  expect(englishLeft(page)).toEqual([]);
+});
+
+const checkResult = (outcome: CheckOutcome): CheckResult => ({ value: 14, rolls: [7], keptIndex: 0, outcome });
+
+async function openVoiceSheet(characters: CharacterView[]) {
+  const voice = render(<VoiceSheet />);
+  await act(async () => sdk.resolveList(characters));
+  await click(voice.querySelector("button"));
+  return voice;
+}
+
+test("the voice sheet shows its button, quick changes, rolls, push offer and hotkey in German, and no English text", async () => {
+  sdk.hotkeysEnabled = true;
+  sdk.answers.roll = async (payload) => checkResult((payload as { kind: string }).kind === "push" ? "dragon" : "failure");
+  const voice = await openVoiceSheet([asta]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  const button = voice.querySelector("button")!;
+
+  expect([button.getAttribute("aria-label"), button.title, sdk.hotkeys[HOTKEY_ID]?.label]).toEqual(["Charakterbogen", "Charakterbogen", "Charakterbogen ein- und ausblenden"]);
+  expect(textsOf(sheet, "h2").slice(0, 3)).toEqual(["Asta", "Schnelle Änderungen", "Fertigkeitsprobe"]);
+  expect(sheet.querySelector("p")?.textContent).toBe("Dein aktiver Charakter. Schnelle Änderungen werden sofort gespeichert.");
+  expect(textsOf(sheet, "span[aria-live]")).toEqual(["TP 9 / 14", "WP 11 / 11"]);
+  expect(attributesOf(sheet.querySelector("section")!, "button", "aria-label")).toEqual(["TP −1", "TP +1", "WP −1", "WP +1"]);
+  expect(textsOf(sheet.querySelector("section")!, "label")).toEqual(["Erschöpft", "Kränkelnd", "Benommen", "Wütend", "Verängstigt", "Verzagt"]);
+  expect([sheet.querySelector("legend")?.textContent, ...textsOf(sheet, "fieldset label")]).toEqual(["Nächster Wurf", "Kein Vorteil oder Nachteil", "Vorteil", "Nachteil"]);
+  expect(sheet.textContent).toContain("Würfe gehen in: #General");
+  expect(attributesOf(sheet, "li button", "aria-label")).toEqual(["Würfeln: Sneaking (14)"]);
+  expect(sheet.textContent).toContain("Den ganzen Bogen bearbeitest du auf der Seite Dragonbane.");
+  expect(sheet.querySelector('[role="group"] span')?.textContent).toBe("Tastenkürzel: Charakterbogen ein- und ausblenden");
+
+  await click(buttonNamed(sheet, "Würfeln"));
+  const offer = sheet.querySelector('[role="group"]')!;
+  expect([sheet.querySelector('[role="status"]')?.textContent, offer.querySelector("span")?.textContent]).toEqual([
+    "Sneaking gewürfelt: Fehlschlag.",
+    "Strapazieren (Sneaking): einen Zustand nehmen",
+  ]);
+  expect([labelled(offer, "Zustand, den du nimmst") !== undefined, buttonNamed(offer, "Strapazieren")?.getAttribute("aria-label")]).toEqual([true, "Sneaking strapazieren"]);
+  expect(optionTexts(labelled(offer, "Zustand, den du nimmst"))).toEqual(["Zustand wählen", "Erschöpft", "Kränkelnd", "Wütend", "Verängstigt", "Verzagt"]);
+  expect(englishLeft(voice, [sdk.hotkeys[HOTKEY_ID]!.label])).toEqual([]);
+
+  await choose(labelled(offer, "Zustand, den du nimmst")!, "angry");
+  await click(buttonNamed(offer, "Strapazieren"));
+  expect(sheet.querySelector('[role="status"]')?.textContent).toBe("Sneaking strapaziert, Zustand Wütend: Drache. Sneaking ist für eine Steigerung markiert.");
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("a quick change of a condition shows the German name and sends the condition's key", async () => {
+  const voice = await openVoiceSheet([asta]);
+  await click(labelled(voice.querySelector("[data-sheet] section")!, "Benommen"));
+
+  expect(sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update")).toEqual([{ characterId: asta.id, patch: { conditions: { dazed: false } } }]);
+});
+
+test("the voice sheet's other states are German: no active character, no skill, no channel, voice chat, hotkeys off", async () => {
+  sdk.selectedChannelId = undefined;
+  const unnamed = { name: " ", attribute: "STR" as const, value: 0, trained: false, advancement: true };
+  const voice = await openVoiceSheet([{ ...asta, active: false }, { ...asta, id: "7:b", name: "Kira", active: false, skills: [] }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  expect([textsOf(sheet, "h2")[0], sheet.querySelector("p")?.textContent, labelled(sheet, "Aktiver Charakter") !== undefined]).toEqual([
+    "Charakterbogen",
+    "Hier öffnet sich dein aktiver Charakter.",
+    true,
+  ]);
+  expect(optionTexts(labelled(sheet, "Aktiver Charakter"))[0]).toBe("Charakter wählen");
+  expect(sheet.textContent).toContain("Schalte in deinen Einstellungen die Hotkeys ein, um diesem Bogen eine Taste zuzuweisen.");
+  expect(englishLeft(voice)).toEqual([]);
+  act(() => roots.pop()!.unmount());
+
+  sdk.channels = [{ id: 2, name: "General Voice", type: ChannelType.VOICE }];
+  sdk.selectedChannelId = 2;
+  const withSkills = await openVoiceSheet([{ ...asta, skills: [unnamed] }]);
+  expect(withSkills.textContent).toContain("Würfe gehen in: General Voice (Voice-Chat)");
+  expect(withSkills.textContent).toContain("Unbenannte Fertigkeit 0 · für eine Steigerung markiert");
+  expect(attributesOf(withSkills, "li button", "aria-label")).toEqual(["Würfeln: unbenannte Fertigkeit (0)"]);
+  expect(englishLeft(withSkills)).toEqual([]);
+  act(() => roots.pop()!.unmount());
+
+  sdk.selectedChannelId = undefined;
+  const noSkills = await openVoiceSheet([{ ...asta, skills: [] }]);
+  expect([noSkills.textContent?.includes("Noch keine Fertigkeiten. Trag sie auf der Seite Dragonbane ein."), noSkills.textContent?.includes("Kein Kanal offen: Öffne einen Textkanal, um zu würfeln.")]).toEqual([true, true]);
+  act(() => roots.pop()!.unmount());
+
+  const none = await openVoiceSheet([]);
+  expect(none.textContent).toContain("Du hast noch keinen Charakter. Leg einen auf der Seite Dragonbane an.");
+});
+
+test("the GM page shows its table and character panel in German, and no English text", async () => {
+  sdk.answers["char.listParty"] = async () => [asta, brann];
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  await click(gm.querySelector("tbody button"));
+  const cells = (name: string) =>
+    Array.from(gm.querySelectorAll("tbody tr"))
+      .find((row) => row.querySelector("th")?.textContent?.startsWith(name))
+      ?.querySelectorAll("td");
+
+  const toolbar = gm.querySelector("h1")!.parentElement!;
+  expect([textsOf(toolbar, "h1"), textsOf(toolbar, "label"), textsOf(toolbar, "button")]).toEqual([["Gruppe"], ["Nur mein Voice-Kanal"], ["Aktualisieren"]]);
+  expect(textsOf(gm, "thead th")).toEqual(["Charakter", "Spieler", "TP", "WP", "Zustände", "Bewegung", "Schadensbonus"]);
+  expect(Array.from(cells("Asta") ?? [], (cell) => cell.textContent)).toEqual(["Mira", "9 / 14", "11 / 11", "Benommen", "10", "GEW d4"]);
+  expect(Array.from(cells("Brann") ?? [], (cell) => cell.textContent)).toEqual(["Unbekannter Nutzer (#8)", "9 / 14", "11 / 11", "Benommen", "10", "Keiner"]);
+  expect(textsOf(gm, "tbody [data-badge]")).toEqual(["Aktiv", "Aktiv"]);
+  expect(gm.querySelector("[data-sheet] p")?.textContent).toBe("Gespielt von Mira");
+  expect(englishLeft(gm)).toEqual([]);
+});
+
+test.each([
+  ["while it loads", () => new Promise<CharacterView[]>(() => {}), "Die Gruppe wird geladen…"],
+  ["after a failed load, with the server's text", () => Promise.reject(new Error("The plugin is not running.")), "Die Gruppe konnte nicht geladen werden: The plugin is not running."],
+  ["without characters", async () => [], "Noch keine Charaktere. Spieler legen ihre auf der Seite Dragonbane an."],
+] as const)("the GM page's status %s is German", async (_, answer, expected) => {
+  sdk.answers["char.listParty"] = answer;
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  expect(gm.querySelector("p")?.textContent).toBe(expected);
+});
+
+test("a condition-free character shows None in German on the GM page", async () => {
+  sdk.answers["char.listParty"] = async () => [{ ...brann, conditions: { ...brann.conditions, dazed: false } }];
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  expect(Array.from(gm.querySelectorAll("tbody td"), (cell) => cell.textContent)[3]).toBe("Keine");
+});
+
+test("the badges show TP and the conditions in German, and no English text", async () => {
+  sdk.currentVoiceChannelId = 10;
+  const state = { characterId: asta.id, name: "Asta", hp: asta.hp, wp: asta.wp, conditions: ["dazed" as const, "scared" as const] };
+  sdk.answers["char.voiceState"] = async () => [{ userId: 7, state }];
+  const badges = render(
+    <>
+      <VoiceCardBadge channelId={10} userId={7} />
+      <VoiceRowHp channelId={10} userId={7} />
+    </>,
+  );
+  await act(async () => {});
+  const [card, row] = Array.from(badges.children);
+
+  expect([card?.getAttribute("aria-label"), card?.textContent, row?.textContent]).toEqual([
+    "Asta, TP 9/14, WP 11/11, benommen, verängstigt",
+    "TP 9/14 WP 11/11benommenverängstigt",
+    "TP 9/14",
+  ]);
+  expect(englishLeft(badges)).toEqual([]);
+});
+
+test("a secret roll is announced, counted, listed and notified in German, with the server's text as it came", async () => {
+  const top = render(<SecretRolls />);
+  act(() => sdk.push({ type: "secretRoll", userId: 8, name: "Brann", text: "d20 = 5" }));
+  const button = top.querySelector("button")!;
+
+  expect([top.querySelector('[role="status"]')?.textContent, button.textContent, button.getAttribute("aria-label")]).toEqual([
+    "Geheimer Wurf von Brann",
+    "Geheime Würfe 1",
+    "Geheime Würfe, 1 neu",
+  ]);
+  expect(sdk.notifications).toEqual([{ title: "Geheimer Wurf", body: "Brann hat geheim gewürfelt" }]);
+  await click(button);
+  const list = top.querySelector("[data-popover]")!;
+  expect([list.getAttribute("aria-label"), list.querySelector("p")?.textContent, list.querySelector("li")?.textContent?.endsWith("Brann: d20 = 5")]).toEqual([
+    "Geheime Würfe",
+    "Geheime Würfe",
+    true,
+  ]);
+  expect(list.lastElementChild?.textContent).toBe("Neueste zuerst, höchstens 20. Neu laden leert diese Liste.");
+  expect(englishLeft(top, sdk.notifications.flatMap(({ title, body }) => [title, body ?? ""]))).toEqual([]);
+});
+
+test("the turn notification is German", () => {
+  render(<TurnNotifier />);
+  act(() => sdk.push({ type: "yourTurn", channelId: 3, name: "Asta" }));
+
+  expect(sdk.notifications).toEqual([{ title: "Du bist dran", body: "Asta ist in der Initiative an der Reihe" }]);
+  expect(englishIn(sdk.notifications.flatMap(({ title, body }) => [title, body ?? ""]))).toEqual([]);
+});
+
+test.each([
+  ["dragon", "Drache"],
+  ["demon", "Dämon"],
+  ["success", "Erfolg"],
+  ["failure", "Fehlschlag"],
+] as const)("the check card names a %s in German, its two dice kept and not kept, and no English text", (outcome, word) => {
+  const card = render(<CheckRoll props={{ value: 12, rolls: [3, 15], keptIndex: 0, outcome }} messageId={1} channelId={1} />);
+
+  expect([card.querySelector("strong")?.textContent, attributesOf(card, "span[title]", "title")]).toEqual([word, ["behalten", "nicht behalten"]]);
+  expect(englishLeft(card)).toEqual([]);
+});
+
+test("the dice card keeps its dice notation, and no English text", () => {
+  const card = render(<DiceRoll props={roll("2d6+1", () => 3)} messageId={1} channelId={1} />);
+
+  expect(attributesOf(card, "span[title]", "title")).toEqual(["d6", "d6"]);
+  expect(englishLeft(card)).toEqual([]);
+});
+
+test("the initiative tracker shows the round, the card column and whose turn it is in German, and no English text", () => {
+  const order = (current: number): InitiativeProps => ({
+    round: 2,
+    current,
+    participants: [
+      { name: "Asta", card: 3, userId: 7 },
+      { name: "Brann", card: 6, userId: 8 },
+    ],
+  });
+  const own = render(<InitiativeTracker props={order(0)} messageId={1} channelId={1} />);
+  const other = render(<InitiativeTracker props={order(1)} messageId={1} channelId={1} />);
+
+  const header = own.firstElementChild!.firstElementChild!;
+  expect([header.querySelector("strong")?.textContent, header.querySelector("span")?.textContent]).toEqual(["Runde 2", "Karte"]);
+  expect([textsOf(own, "[aria-current] span").includes("Du bist dran"), textsOf(other, "[aria-current] span").includes("Am Zug")]).toEqual([true, true]);
+  expect(textsOf(own, ".sr-only")).toEqual(["Karte ", "Karte "]);
+  expect([...englishLeft(own), ...englishLeft(other)]).toEqual([]);
+});
+
+test("a server error stands unchanged behind the German prefix in the voice sheet, for a save and for a roll", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("No such character. Reload the list."));
+  sdk.answers.roll = () => Promise.reject(new Error(NO_WRITE));
+  const voice = await openVoiceSheet([asta]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+
+  await click(sheet.querySelector('button[aria-label="TP −1"]'));
+  await click(buttonNamed(sheet, "Würfeln"));
+
+  expect(textsOf(sheet, '[role="alert"]')).toEqual(["Nicht gespeichert: No such character. Reload the list.", `Nicht gewürfelt: ${NO_WRITE}`]);
+});
+
+test("a field error in German still lands at its field, and the bar says Not saved in German", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+  typeInto(labelled(page, "TP Maximum")!, "99");
+  await click(buttonNamed(page, "Speichern"));
+
+  const max = labelled(page, "TP Maximum")!;
+  expect([max.getAttribute("aria-invalid"), document.getElementById(max.getAttribute("aria-describedby")!)?.textContent]).toEqual(["true", "Must be a whole number from 1 to 30."]);
+  expect(page.querySelector('[role="alert"]')?.textContent).toBe("Nicht gespeichert: Must be a whole number from 1 to 30.");
+});
+
+test("the GM page tells no access in German from the server's English refusal", async () => {
+  sdk.answers["char.listParty"] = () => Promise.reject(new Error(PARTY_GM_ONLY));
+  const gm = render(<GmPage />);
+  await act(async () => {});
+
+  expect([gm.querySelector("h1")?.textContent, gm.querySelector("p")?.textContent]).toEqual([
+    "Kein Zugriff",
+    "Diese Seite ist für die Spielleitung. Bitte den Besitzer des Servers um die Rolle der Spielleitung.",
+  ]);
+});
+
+test("ROLL_NO_PUSH ends the push offer in German as in English, and shows the server's text behind the German prefix", async () => {
+  sdk.answers.roll = (payload) => ((payload as { kind: string }).kind === "push" ? Promise.reject(new Error(ROLL_NO_PUSH)) : Promise.resolve(checkResult("failure")));
+  const voice = await openVoiceSheet([asta]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  await click(buttonNamed(sheet, "Würfeln"));
+  await choose(labelled(sheet, "Zustand, den du nimmst")!, "angry");
+  await click(buttonNamed(sheet, "Strapazieren"));
+
+  expect([buttonNamed(sheet, "Strapazieren") === undefined, sheet.querySelector('[role="alert"]')?.textContent]).toEqual([true, `Nicht gewürfelt: ${ROLL_NO_PUSH}`]);
+});

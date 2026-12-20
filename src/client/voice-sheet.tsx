@@ -17,14 +17,14 @@ import {
   type Skill,
 } from "../contract";
 import { marksAdvancement, type CheckOutcome } from "../dice/check";
+import type { Texts } from "../texts";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
-import { OUTCOME_WORD } from "./dice-roll";
+import { useLanguage, useTexts } from "./language";
 import { useActionErrors } from "./patch-editor";
 import { CharacterSheet } from "./sheet/blocks";
 import { CheckField, INPUT_CLASS, LABEL_CLASS, nativeDarkStyle, Section, SheetTiles } from "./sheet/fields";
 
 export const HOTKEY_ID = "toggle-character-sheet";
-export const HOTKEY_LABEL = "Toggle character sheet";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 // Wide enough for the sheet's left column; the voice and user bars in the sidebar stay free at 1280 px.
@@ -36,12 +36,12 @@ const readingStyle: CSSProperties = { minWidth: 76, fontVariantNumeric: "tabular
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, margin: 0 };
 const lockedStyle: CSSProperties = { opacity: 0.5 };
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 const callAction = createCallAction<GameMasterContract>();
 /** The button beside camera and screen share and the sheet it opens; mounted only while the user is in voice. */
 export function VoiceSheet() {
   const characters = useCharacters();
+  const { language, texts: t } = useLanguage();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ export function VoiceSheet() {
     if (!next) focusWasInside.current = contentRef.current?.contains(document.activeElement) ?? false;
     setOpen(next);
   };
-  useHotkey({ id: HOTKEY_ID, label: HOTKEY_LABEL }, () => toggle(!open));
+  useHotkey({ id: HOTKEY_ID, label: t.voice.hotkeyLabel }, () => toggle(!open));
   // Without a SheetTrigger Radix hands the focus back to nothing. It goes to the button only from
   // inside the sheet, so a hotkey pressed while typing in the chat leaves the focus there.
   const returnFocus = (event: Event) => {
@@ -61,21 +61,24 @@ export function VoiceSheet() {
     <>
       <Button
         ref={buttonRef}
+        lang={language}
         variant="ghost"
         size="icon"
         className="h-8 w-8 bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground"
-        aria-label="Character sheet"
-        title="Character sheet"
+        aria-label={t.common.characterSheet}
+        title={t.common.characterSheet}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => toggle(!open)}
       >
         <SheetIcon />
       </Button>
-      {/* Not modal: no overlay, and the voice controls, the user bar and the chat stay usable; a click there keeps it open. */}
+      {/* Not modal: no overlay, and the voice controls, the user bar and the chat stay usable; a click there keeps it open.
+          The host draws it outside the button's place, so it carries the language itself. */}
       <Sheet open={open} onOpenChange={toggle} modal={false}>
         <SheetContent
           ref={contentRef}
+          lang={language}
           side="right"
           close={() => toggle(false)}
           style={sheetStyle}
@@ -97,6 +100,7 @@ const SheetIcon = () => (
 );
 
 function SheetBody({ status, characters, error: loadError }: CharactersState) {
+  const t = useTexts();
   const active = characters.find((character) => character.active);
   const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
   const error = formError ?? Object.values(errors)[0];
@@ -109,25 +113,26 @@ function SheetBody({ status, characters, error: loadError }: CharactersState) {
   return (
     <>
       <SheetHeader style={headerStyle}>
-        <SheetTitle>{active?.name ?? "Character sheet"}</SheetTitle>
-        <SheetDescription>{active ? "Your active character. Quick changes are saved at once." : "Your active character opens here."}</SheetDescription>
+        <SheetTitle>{active?.name ?? t.common.characterSheet}</SheetTitle>
+        <SheetDescription>{active ? t.voice.activeIntro : t.voice.noActiveIntro}</SheetDescription>
       </SheetHeader>
-      {status === "loading" && <p style={mutedStyle}>Loading your characters…</p>}
-      {status === "failed" && <p style={errorStyle}>Could not load your characters: {loadError}</p>}
+      {status === "loading" && <p style={mutedStyle}>{t.common.loadingCharacters}</p>}
+      {status === "failed" && <p style={errorStyle}>{t.common.loadFailed(loadError ?? "")}</p>}
       {status === "ready" && (
         <CharacterChoice characters={characters} active={active} busy={busy} onPick={(id) => send(() => characterActions.setActive(id))} />
       )}
       {active && <QuickChanges character={active} busy={busy} onChange={(patch) => send(() => characterActions.update(active.id, patch))} />}
+      {/* the server's message as it came, behind the client's own prefix */}
       {error && (
         <p role="alert" style={errorStyle}>
-          Not saved: {error}
+          {t.common.notSaved(error)}
         </p>
       )}
       {active && (
         <>
           {/* A new key per character: its choice, error and status are about the one shown. */}
           <SkillRolls key={active.id} character={active} />
-          <p style={mutedStyle}>Edit the whole sheet on the Dragonbane page.</p>
+          <p style={mutedStyle}>{t.voice.editOnPage}</p>
           <CharacterSheet character={active} readOnly onChange={() => {}} />
         </>
       )}
@@ -141,12 +146,13 @@ type ChoiceProps = { characters: CharacterView[]; active: CharacterView | undefi
 // No active character is chosen for the user: after the active one is deleted, none is.
 function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
   const id = useId();
-  if (characters.length === 0) return <p style={{ margin: 0 }}>You have no character yet. Create one on the Dragonbane page.</p>;
+  const t = useTexts().voice;
+  if (characters.length === 0) return <p style={{ margin: 0 }}>{t.noCharacter}</p>;
   if (characters.length === 1 && active) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <label htmlFor={id} className={LABEL_CLASS}>
-        Active character
+        {t.activeCharacter}
       </label>
       <select
         id={id}
@@ -158,7 +164,7 @@ function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
       >
         {!active && (
           <option value="" disabled>
-            Choose a character
+            {t.chooseCharacter}
           </option>
         )}
         {characters.map((character) => (
@@ -175,18 +181,19 @@ type QuickProps = { character: CharacterView; busy: boolean; onChange: (patch: C
 
 // Each click sends one patch from the saved value; the display follows the server's answer.
 function QuickChanges({ character, busy, onChange }: QuickProps) {
+  const t = useTexts();
   const conditions = CONDITIONS.map((key) => (
     <CheckField
       path={`conditions.${key}`}
-      label={capitalize(key)}
+      label={t.conditions[key]}
       checked={character.conditions[key]}
       onChange={() => onChange({ conditions: { [key]: !character.conditions[key] } })}
     />
   ));
   return (
-    <Section title="Quick changes" props={{ character, onChange }}>
-      <PoolSteps label="HP" pool={character.hp} busy={busy} onStep={(current) => onChange({ hp: { current } })} />
-      <PoolSteps label="WP" pool={character.wp} busy={busy} onStep={(current) => onChange({ wp: { current } })} />
+    <Section title={t.voice.quickChanges} props={{ character, onChange }}>
+      <PoolSteps label={t.pools.hp} pool={character.hp} busy={busy} onStep={(current) => onChange({ hp: { current } })} />
+      <PoolSteps label={t.pools.wp} pool={character.wp} busy={busy} onStep={(current) => onChange({ wp: { current } })} />
       <SheetTiles tiles={conditions} />
     </Section>
   );
@@ -225,11 +232,7 @@ function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
   );
 }
 
-const MODE_CHOICES: [mode: CheckMode | undefined, text: string][] = [
-  [undefined, "No boon or bane"],
-  ["boon", "Boon"],
-  ["bane", "Bane"],
-];
+const MODES: (CheckMode | undefined)[] = [undefined, "boon", "bane"];
 const fieldsetStyle: CSSProperties = { border: 0, margin: 0, padding: 0, minWidth: 0, display: "flex", flexWrap: "wrap", gap: 12 };
 const radioStyle: CSSProperties = { ...nativeDarkStyle, width: 16, height: 16, margin: 0 };
 const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
@@ -239,10 +242,12 @@ const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, dis
  * every action call, so the line above the buttons reads the same value.
  */
 function SkillRolls({ character }: { character: CharacterView }) {
+  const t = useTexts();
   const { run, busy, formError } = useActionErrors({});
   const error = formError;
   const [mode, setMode] = useState<CheckMode>();
-  const [rolled, setRolled] = useState("");
+  /** what the last roll showed, kept as its parts so it follows a change of language */
+  const [rolled, setRolled] = useState<RolledParts>();
   /** the trimmed name of the skill whose failed roll may be pushed */
   const [failed, setFailed] = useState<string>();
   const groupId = useId();
@@ -250,31 +255,31 @@ function SkillRolls({ character }: { character: CharacterView }) {
   const target = useRollTarget();
   const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
-    setRolled("");
+    setRolled(undefined);
     setFailed(undefined);
     const result = await run(() => callAction("roll", { kind: "skill", skillIndex, ...(mode && { mode }) }));
     if (result) {
       // Boon and bane depend on the moment, so the next roll starts without one.
       setMode(undefined);
       const name = skill.name.trim();
-      setRolled(rolledText(`Rolled ${name || "a check"}`, name, result.outcome));
+      setRolled({ name, outcome: result.outcome });
       if (result.outcome === "failure") setFailed(name);
     }
   };
   // A pushed roll cannot be pushed again, whatever it shows.
   const push = async (name: string, condition: ConditionKey) => {
     if (busy) return;
-    setRolled("");
+    setRolled(undefined);
     const result = await run(() => callAction("roll", { kind: "push", condition }));
     if (result) {
       setFailed(undefined);
-      setRolled(rolledText(`Pushed ${name || "a check"}, took ${capitalize(condition)}`, name, result.outcome));
+      setRolled({ name, outcome: result.outcome, condition });
     }
   };
   return (
-    <Section title="Roll a skill" props={{ character, onChange: () => {} }}>
+    <Section title={t.voice.rollSkill} props={{ character, onChange: () => {} }}>
       <p id={targetId} style={mutedStyle}>
-        {target ?? "No channel is open: open a text channel to roll."}
+        {target ?? t.voice.noChannel}
       </p>
       <ModeChoice groupId={groupId} mode={mode} onChange={setMode} />
       <SkillRollList
@@ -294,23 +299,29 @@ function SkillRolls({ character }: { character: CharacterView }) {
           onPush={(condition) => void push(failed, condition)}
         />
       )}
+      {/* the server's message as it came, behind the client's own prefix */}
       {error && (
         <p role="alert" style={errorStyle}>
-          Not rolled: {error}
+          {t.voice.notRolled(error)}
         </p>
       )}
       {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
       <p role="status" style={mutedStyle}>
-        {rolled}
+        {rolled && rolledText(t, rolled)}
       </p>
     </Section>
   );
 }
 
+/** A roll's result; `condition` is the one a push took. */
+type RolledParts = { name: string; outcome: CheckOutcome; condition?: ConditionKey };
+
 /** "Rolled Sneaking: Dragon. Sneaking is marked for advancement." The card's words; the mark follows the outcome as on the server. */
-function rolledText(what: string, name: string, outcome: CheckOutcome): string {
-  const rolled = `${what}: ${OUTCOME_WORD[outcome]}.`;
-  return marksAdvancement(outcome) ? `${rolled} ${name || "The skill"} is marked for advancement.` : rolled;
+function rolledText(t: Texts, { name, outcome, condition }: RolledParts): string {
+  const what = name || t.voice.aCheck;
+  const action = condition ? t.voice.pushed(what, t.conditions[condition]) : t.voice.rolled(what);
+  const rolled = `${action}: ${t.outcomes[outcome]}.`;
+  return marksAdvancement(outcome) ? `${rolled} ${t.voice.marked(name || t.voice.theSkill)}` : rolled;
 }
 
 type PushOfferProps = {
@@ -324,21 +335,22 @@ type PushOfferProps = {
 // The choice is read against the conditions still free, so one that becomes active elsewhere
 // leaves the choice empty. No condition is chosen for the user.
 function PushOffer({ name, conditions, targetId, busy, onPush }: PushOfferProps) {
+  const t = useTexts();
   const [picked, setPicked] = useState<ConditionKey>();
   const labelId = useId();
   const selectId = useId();
   const free = CONDITIONS.filter((key) => !conditions[key]);
-  if (free.length === 0) return <p style={mutedStyle}>All conditions are active, so this roll cannot be pushed.</p>;
+  if (free.length === 0) return <p style={mutedStyle}>{t.voice.allConditionsActive}</p>;
   const condition = picked && free.includes(picked) ? picked : undefined;
-  const what = name || "a check";
+  const what = name || t.voice.aCheck;
   return (
     <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span id={labelId} className={LABEL_CLASS}>
-        Push {what}: take a condition
+        {t.voice.pushOffer(what)}
       </span>
       <div style={lineStyle}>
         <label htmlFor={selectId} className={LABEL_CLASS}>
-          Condition to take
+          {t.voice.conditionToTake}
         </label>
         <select
           id={selectId}
@@ -348,11 +360,11 @@ function PushOffer({ name, conditions, targetId, busy, onPush }: PushOfferProps)
           onChange={(event) => setPicked(event.currentTarget.value as ConditionKey)}
         >
           <option value="" disabled>
-            Choose a condition
+            {t.voice.chooseCondition}
           </option>
           {free.map((key) => (
             <option key={key} value={key}>
-              {capitalize(key)}
+              {t.conditions[key]}
             </option>
           ))}
         </select>
@@ -360,13 +372,13 @@ function PushOffer({ name, conditions, targetId, busy, onPush }: PushOfferProps)
         <Button
           variant="outline"
           size="sm"
-          aria-label={`Push ${what}`}
+          aria-label={t.voice.pushNamed(what)}
           aria-describedby={targetId}
           aria-disabled={!condition || busy || undefined}
           style={condition ? undefined : lockedStyle}
           onClick={() => condition && onPush(condition)}
         >
-          Push
+          {t.voice.push}
         </Button>
       </div>
     </div>
@@ -376,19 +388,23 @@ function PushOffer({ name, conditions, targetId, busy, onPush }: PushOfferProps)
 type ModeChoiceProps = { groupId: string; mode: CheckMode | undefined; onChange: (mode: CheckMode | undefined) => void };
 
 function ModeChoice({ groupId, mode, onChange }: ModeChoiceProps) {
+  const t = useTexts().voice;
   return (
     <fieldset style={fieldsetStyle}>
       <legend className={LABEL_CLASS} style={{ padding: 0, marginBottom: 8 }}>
-        Next roll
+        {t.nextRoll}
       </legend>
-      {MODE_CHOICES.map(([value, text]) => (
-        <span key={text} style={lineStyle}>
-          <input id={`${groupId}${text}`} type="radio" name={groupId} checked={mode === value} style={radioStyle} onChange={() => onChange(value)} />
-          <label htmlFor={`${groupId}${text}`} className={LABEL_CLASS}>
-            {text}
-          </label>
-        </span>
-      ))}
+      {MODES.map((value) => {
+        const id = `${groupId}${value ?? "none"}`;
+        return (
+          <span key={id} style={lineStyle}>
+            <input id={id} type="radio" name={groupId} checked={mode === value} style={radioStyle} onChange={() => onChange(value)} />
+            <label htmlFor={id} className={LABEL_CLASS}>
+              {value ? t[value] : t.noMode}
+            </label>
+          </span>
+        );
+      })}
     </fieldset>
   );
 }
@@ -396,7 +412,8 @@ function ModeChoice({ groupId, mode, onChange }: ModeChoiceProps) {
 type SkillRollListProps = { skills: Skill[]; targetId: string; noChannel: boolean; busy: boolean; onRoll: (skill: Skill, index: number) => void };
 
 function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: SkillRollListProps) {
-  if (skills.length === 0) return <p style={{ margin: 0 }}>No skills yet. Add them on the Dragonbane page.</p>;
+  const t = useTexts().voice;
+  if (skills.length === 0) return <p style={{ margin: 0 }}>{t.noSkills}</p>;
   return (
     <ul style={listStyle}>
       {skills.map((skill, index) => {
@@ -404,20 +421,20 @@ function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: SkillRollL
         return (
           <li key={index} style={lineStyle}>
             <span style={{ flex: 1 }}>
-              {name || "Unnamed skill"} {skill.value}
-              {skill.advancement && " · marked for advancement"}
+              {name || t.unnamedSkill} {skill.value}
+              {skill.advancement && t.markedSuffix}
             </span>
             {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
             <Button
               variant="outline"
               size="sm"
-              aria-label={`Roll ${name || "unnamed skill"} (${skill.value})`}
+              aria-label={t.rollNamed(name || t.unnamedSkillLower, skill.value)}
               aria-describedby={targetId}
               aria-disabled={noChannel || busy || undefined}
               style={noChannel ? lockedStyle : undefined}
               onClick={() => onRoll(skill, index)}
             >
-              Roll
+              {t.roll}
             </Button>
           </li>
         );
@@ -428,27 +445,31 @@ function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: SkillRollL
 
 /** Where a roll goes, as a sentence; undefined while no channel is open (direct messages, the thread list or a plugin page). */
 function useRollTarget(): string | undefined {
+  const t = useTexts().voice;
   const channelId = useStoreSelector((state) => state.selectedChannelId);
   const channel = useStoreSelector((state) => state.channels.find(({ id }) => id === state.selectedChannelId));
   if (channelId === undefined) return undefined;
-  if (channel === undefined) return "Rolls go to: the open channel";
-  return channel.type === ChannelType.VOICE ? `Rolls go to: ${channel.name} (voice chat)` : `Rolls go to: #${channel.name}`;
+  if (channel === undefined) return t.rollTargetOpen;
+  return channel.type === ChannelType.VOICE ? t.rollTargetVoice(channel.name) : t.rollTargetText(channel.name);
 }
 
 // A bound key does nothing while hotkeys are off, so the picker shows only when they are on.
 function HotkeySetting() {
   const enabled = useStoreSelector((store) => store.hotkeysEnabled);
-  if (!enabled) return <p style={mutedStyle}>Turn on hotkeys in your settings to bind a key to this sheet.</p>;
+  const t = useTexts().voice;
+  if (!enabled) return <p style={mutedStyle}>{t.hotkeysOff}</p>;
   return <HotkeyField />;
 }
 
+// The picker's own texts come from the host, which has no German.
 function HotkeyField() {
   const labelId = useId();
   const binding = useHotkeyBinding(HOTKEY_ID);
+  const t = useTexts().voice;
   return (
     <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span id={labelId} className={LABEL_CLASS}>
-        Hotkey: {HOTKEY_LABEL}
+        {t.hotkey(t.hotkeyLabel)}
       </span>
       <HotkeyInput {...binding} />
     </div>

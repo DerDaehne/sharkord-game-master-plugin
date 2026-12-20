@@ -4,7 +4,10 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CheckResult } from "../dice/check";
 import { roll } from "../dice/dice";
+import { installSdkMock } from "./sdk-mock";
 
+// The cards read the user's language through the SDK, which only exists in the running client.
+installSdkMock();
 const { createRoot } = await import("react-dom/client");
 const { CheckRoll, DiceRoll } = await import("./dice-roll");
 

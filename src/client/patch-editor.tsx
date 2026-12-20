@@ -3,6 +3,7 @@ import { Button } from "@sharkord/ui/src/components/button";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
 import { errorMessage, splitError, withPatch } from "./character-list";
+import { useTexts } from "./language";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
 
@@ -59,7 +60,8 @@ type PatchEditorProps = {
 export function PatchEditor({ character, save, header }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
   /** what became of the last changes, shown where the bar was */
-  const [outcome, setOutcome] = useState<"Saved" | "Changes discarded">();
+  const [outcome, setOutcome] = useState<"saved" | "discarded">();
+  const t = useTexts().editor;
   const [failedSaves, setFailedSaves] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
   const draft = withPatch(character, pending);
@@ -73,13 +75,13 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
   const discard = () => {
     setPending({});
     reset();
-    setOutcome("Changes discarded");
+    setOutcome("discarded");
   };
   const savePending = async () => {
     if (busy) return;
     if (await run(() => save(pending).then(() => true))) {
       setPending({});
-      setOutcome("Saved");
+      setOutcome("saved");
     } else {
       setFailedSaves((count) => count + 1);
     }
@@ -93,7 +95,7 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
         <CharacterSheet character={draft} errors={errors} onChange={edit} />
       </div>
       {unsaved && <SaveBar busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
-      {!unsaved && outcome && <Outcome text={outcome} onGone={() => setOutcome(undefined)} />}
+      {!unsaved && outcome && <Outcome text={t[outcome]} onGone={() => setOutcome(undefined)} />}
     </>
   );
 }
@@ -111,22 +113,24 @@ function useFocusFirstInvalid(sheetRef: RefObject<HTMLDivElement | null>, failed
 type SaveBarProps = { busy: boolean; error: string | undefined; onDiscard: () => void; onSave: () => void };
 
 function SaveBar({ busy, error, onDiscard, onSave }: SaveBarProps) {
+  const t = useTexts();
   return (
     <div style={floatingStyle}>
       <div className={BAR_CLASS} style={{ pointerEvents: "auto" }}>
-        <span className="text-sm font-medium">You have unsaved changes</span>
+        <span className="text-sm font-medium">{t.editor.unsaved}</span>
         <span style={{ display: "flex", gap: 8 }}>
           <Button variant="outline" onClick={onDiscard}>
-            Discard
+            {t.editor.discard}
           </Button>
           {/* aria-disabled, not disabled: a disabled button would drop the focus while saving */}
           <Button aria-disabled={busy || undefined} onClick={onSave}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? t.editor.saving : t.editor.save}
           </Button>
         </span>
+        {/* the server's message as it came, behind the client's own prefix */}
         {error && (
           <p role="alert" className="text-sm text-destructive" style={{ flexBasis: "100%" }}>
-            Not saved: {error}
+            {t.common.notSaved(error)}
           </p>
         )}
       </div>

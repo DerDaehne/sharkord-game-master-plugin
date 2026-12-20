@@ -7,9 +7,12 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { ATTRIBUTE_KEYS, type CharacterPatch, type CharacterView } from "../../contract";
 import { sampleCharacter } from "../sample-character";
-import { CharacterSheet, SheetAttributes, SheetEquipment, SheetHeader, SheetNotes, SheetPools, SheetSkills } from "./blocks";
+import { installSdkMock } from "../sdk-mock";
 import type { SheetBlockProps } from "./fields";
 
+// The blocks read the user's language through the SDK, which only exists in the running client.
+installSdkMock();
+const { CharacterSheet, SheetAttributes, SheetEquipment, SheetHeader, SheetNotes, SheetPools, SheetSkills } = await import("./blocks");
 const { createRoot } = await import("react-dom/client");
 let root: Root | undefined;
 // happy-dom's observer never reports, so a table stays in cards unless a test sets a width.

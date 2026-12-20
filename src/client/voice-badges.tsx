@@ -1,6 +1,7 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import type { CharacterPush, GameMasterContract, Pool, PublicCharacterState } from "../contract";
+import { useLanguage } from "./language";
 
 const callAction = createCallAction<GameMasterContract>();
 
@@ -110,16 +111,19 @@ const ROW: CSSProperties = { fontSize: 11, color: "var(--muted-foreground)", whi
 /** HP, WP and the active conditions of the user's active character, in the corner of their video card. */
 export function VoiceCardBadge({ channelId, userId }: SlotProps) {
   const state = useVoiceState(channelId, userId);
+  const { language, texts: t } = useLanguage();
   if (!state) return null;
-  const description = [state.name, pool("HP", state.hp), pool("WP", state.wp), ...state.conditions].join(", ");
+  // Lower case in the text, capitalised by the style, as the condition keys always showed.
+  const conditions = state.conditions.map((condition) => ({ key: condition, text: t.conditions[condition].toLowerCase() }));
+  const description = [state.name, pool(t.pools.hp, state.hp), pool(t.pools.wp, state.wp), ...conditions.map(({ text }) => text)].join(", ");
   return (
-    <span role="img" aria-label={description} title={description} style={BADGE}>
+    <span lang={language} role="img" aria-label={description} title={description} style={BADGE}>
       <span>
-        {pool("HP", state.hp)} {pool("WP", state.wp)}
+        {pool(t.pools.hp, state.hp)} {pool(t.pools.wp, state.wp)}
       </span>
-      {state.conditions.map((condition) => (
-        <span key={condition} style={CONDITION}>
-          {condition}
+      {conditions.map(({ key, text }) => (
+        <span key={key} style={CONDITION}>
+          {text}
         </span>
       ))}
     </span>
@@ -129,5 +133,10 @@ export function VoiceCardBadge({ channelId, userId }: SlotProps) {
 /** The HP of the user's active character in their sidebar row, as text only: one renders per user in every voice channel. */
 export function VoiceRowHp({ channelId, userId }: SlotProps) {
   const state = useVoiceState(channelId, userId);
-  return state ? <span style={ROW}>{pool("HP", state.hp)}</span> : null;
+  const { language, texts: t } = useLanguage();
+  return state ? (
+    <span lang={language} style={ROW}>
+      {pool(t.pools.hp, state.hp)}
+    </span>
+  ) : null;
 }

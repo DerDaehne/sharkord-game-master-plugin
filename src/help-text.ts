@@ -4,16 +4,20 @@
 /** What a roll example is typed as into the term field; spaces are ignored. */
 export const ROLL_EXAMPLES = ["d20", "2d6+1", "3d6 + 2"];
 
+const [lastRollExample] = ROLL_EXAMPLES.slice(-1);
+const firstRollExamples = ROLL_EXAMPLES.slice(0, -1).join(", ");
+
 /**
- * The full introduction, one sentence per entry, for a place that can show it at length.
- * Add a sentence when a feature lands. A command is described the way the composer always
- * accepts it: its name, Enter, then the form fields; never as name and arguments in one line.
+ * The full introduction, one sentence per entry, in each language with the same sentences in the same order,
+ * for a place that can show it at length. Add a sentence when a feature lands. A command is described the way
+ * the composer always accepts it: its name, Enter, then the form fields; never as name and arguments in one line.
+ * Form fields, typed words and the host's own texts stay English, as the host shows them.
  */
-export const HELP_LINES = [
+const en = [
   "Game master helper for pen and paper sessions.",
   "Commands open a small form: type the command, press Enter, fill in the fields and send.",
   'Page "Dragonbane": create a character, set it as active, edit or delete it; its name is used in the combat order.',
-  `/db-roll: dice for the whole channel; in the field term type e.g. ${ROLL_EXAMPLES.slice(0, -1).join(", ")} or ${ROLL_EXAMPLES.at(-1)}.`,
+  `/db-roll: dice for the whole channel; in the field term type e.g. ${firstRollExamples} or ${lastRollExample}.`,
   "/db-check: a check for the whole channel; type the skill value in the field value and, if you have one, boon or bane in mode.",
   'Secret roll (/db-roll, /db-check): set secret = Yes; only you and the game master see the result, nothing is posted, and the game master finds it under "Secret rolls" in the top bar.',
   "/db-combat (game master only): join the voice channel with your players, then type /db-combat, set sub to start; everyone in it takes part, you do not.",
@@ -27,3 +31,24 @@ export const HELP_LINES = [
   "After a failed roll in the sheet, Push rolls it once more and gives your character a condition you choose.",
   "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
 ];
+
+const de = [
+  "Spielleitungs-Helfer für Pen-and-Paper-Runden.",
+  "Befehle öffnen ein kleines Formular: den Befehl tippen, Enter drücken, die Felder ausfüllen und senden.",
+  "Seite „Dragonbane“: einen Charakter anlegen, als aktiv setzen, bearbeiten oder löschen; sein Name steht in der Kampfreihenfolge.",
+  `/db-roll: Würfel für den ganzen Kanal; ins Feld term z. B. ${firstRollExamples} oder ${lastRollExample} tippen.`,
+  "/db-check: eine Probe für den ganzen Kanal; den Fertigkeitswert ins Feld value tippen und, falls einer gilt, boon (Vorteil) oder bane (Nachteil) ins Feld mode.",
+  "Geheimer Wurf (/db-roll, /db-check): secret = Yes setzen; nur du und die Spielleitung sehen das Ergebnis, nichts wird gepostet, und die Spielleitung findet es unter „Geheime Würfe“ in der oberen Leiste.",
+  "/db-combat (nur Spielleitung): mit den Spielern in den Voice-Kanal gehen, dann „/db-combat“ wählen und sub auf start setzen; alle darin machen mit, du nicht.",
+  "sub = add und who = Goblin_Chief fügen nach dem Start einen NSC hinzu (Unterstrich statt Leerzeichen).",
+  "sub = next, swap (who = 1, with = 3) und end erledigen den Rest.",
+  "/help-gamemaster zeigt eine kurze Erinnerung; zweimal Enter drücken (wählen, dann senden).",
+  "Spielleitung: der Besitzer des Servers und dazu die Rolle aus der Plugin-Einstellung „Game master role“.",
+  "Die Benachrichtigung „Du bist dran“ braucht eingeschaltete Plugin-Benachrichtigungen in deinem Client.",
+  "Im Voice-Kanal öffnet der Knopf für den Charakterbogen unten in der linken Seitenleiste, neben Kamera und Bildschirmfreigabe, deinen aktiven Charakter: TP, WP und Zustände ändern sich mit einem Klick.",
+  "Im Bogen würfelt „Würfeln“ neben einer Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
+  "Nach einem misslungenen Wurf im Bogen würfelt „Strapazieren“ ihn noch einmal und gibt deinem Charakter einen Zustand deiner Wahl.",
+  "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
+];
+
+export const HELP_LINES = { en, de };

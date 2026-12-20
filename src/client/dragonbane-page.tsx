@@ -16,8 +16,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@sharkord/ui/src/components/input";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { CharacterView } from "../contract";
+import type { Texts } from "../texts";
 import { characterActions, useCharacters } from "./characters-store";
 import { HelpPanel, HelpToggle } from "./help-area";
+import { useLanguage, useTexts } from "./language";
+import { LanguageChoice } from "./language-choice";
 import { PatchEditor, useActionErrors } from "./patch-editor";
 
 // The list sits beside the sheet while both fit (240 + 16 + 440 px) and above it
@@ -42,8 +45,12 @@ const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 
 // One line kept free, so a message appearing moves nothing below it.
 const noticeStyle: CSSProperties = { margin: 0, minHeight: "1.5em", fontWeight: 600 };
 
+/** A notice in whatever language is chosen when it shows. */
+type Notice = (t: Texts) => string;
+
 export function DragonbanePage() {
   const { status, characters, error } = useCharacters();
+  const { language, texts: t } = useLanguage();
   const { selectedId, setSelectedId, selected } = useSelection(characters);
   const deletedElsewhere = selectedId !== undefined && !selected;
   const { noticeText, noticeLine, announce, clearNotice } = useNotice(deletedElsewhere, characters.length > 0);
@@ -55,27 +62,35 @@ export function DragonbanePage() {
   };
   const created = (character: CharacterView) => {
     setSelectedId(character.id);
-    announce(`${character.name} created.`);
+    announce((texts) => texts.page.created(character.name));
   };
   const deleted = (name: string) => {
     setSelectedId(undefined);
-    announce(`${name} deleted.`);
+    announce((texts) => texts.page.deleted(name));
   };
 
-  if (status === "loading") return <Page>Loading your characters…</Page>;
-  if (status === "failed") return <Page><span style={errorStyle}>Could not load your characters: {error}</span></Page>;
+  if (status === "loading") return <Page lang={language}>{t.common.loadingCharacters}</Page>;
+  if (status === "failed") {
+    return (
+      <Page lang={language}>
+        <span style={errorStyle}>{t.common.loadFailed(error ?? "")}</span>
+      </Page>
+    );
+  }
   if (characters.length === 0) {
     return (
-      <div style={pageStyle}>
+      <div lang={language} style={pageStyle}>
+        <LanguageChoice />
         <div style={firstColumnStyle}>
           <FirstCharacter notice={noticeText && noticeLine} onCreated={created} />
-          <HelpPanel heading="Getting started" />
+          <HelpPanel heading={t.page.gettingStarted} />
         </div>
       </div>
     );
   }
   return (
     <Workspace
+      lang={language}
       characters={characters}
       selected={selected}
       noticeLine={noticeLine}
@@ -87,27 +102,27 @@ export function DragonbanePage() {
 type Handlers = {
   select: (id: string) => void;
   created: (character: CharacterView) => void;
-  announce: (text: string) => void;
+  announce: (notice: Notice) => void;
   deleted: (name: string) => void;
 };
 
-type WorkspaceProps = { characters: CharacterView[]; selected?: CharacterView; noticeLine: ReactNode; handlers: Handlers };
+type WorkspaceProps = { lang: string; characters: CharacterView[]; selected?: CharacterView; noticeLine: ReactNode; handlers: Handlers };
 
 /** The list beside the sheet of the shown character. */
-function Workspace({ characters, selected, noticeLine, handlers }: WorkspaceProps) {
+function Workspace({ lang, characters, selected, noticeLine, handlers }: WorkspaceProps) {
+  const t = useTexts();
   const editor = selected ? (
     <CharacterEditor key={selected.id} character={selected} notice={noticeLine} announce={handlers.announce} onDeleted={handlers.deleted} />
   ) : (
     noticeLine
   );
   return (
-    <div style={pageStyle}>
+    <div lang={lang} style={pageStyle}>
+      <LanguageChoice />
       <HelpToggle />
       <div style={listColumnStyle}>
         <CharacterList characters={characters} selectedId={selected?.id} onSelect={handlers.select} />
-        {!characters.some((character) => character.active) && (
-          <p style={mutedStyle}>No active character. Open one and choose Set as active.</p>
-        )}
+        {!characters.some((character) => character.active) && <p style={mutedStyle}>{t.page.noActive}</p>}
         <NewCharacterForm primary={false} onCreated={handlers.created} />
       </div>
       <div style={sheetColumnStyle}>{editor}</div>
@@ -130,26 +145,29 @@ function useSelection(characters: CharacterView[]) {
 
 /** The page's status line: what the user's last action did, or that the shown character is gone. */
 function useNotice(deletedElsewhere: boolean, anyCharacters: boolean) {
-  const [notice, setNotice] = useState<{ text: string }>();
+  const [notice, setNotice] = useState<{ text: Notice }>();
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const t = useTexts();
   // Deleting a character or creating the first one removes the control that had the focus.
   useEffect(() => {
     if (notice && document.activeElement === document.body) noticeRef.current?.focus();
   }, [notice]);
 
-  const pickAnother = anyCharacters ? "; pick another one from the list" : "";
-  const noticeText = deletedElsewhere ? `Character deleted. It no longer exists${pickAnother}.` : notice?.text;
+  const gone = anyCharacters ? t.page.deletedElsewherePickAnother : t.page.deletedElsewhere;
+  const noticeText = deletedElsewhere ? gone : notice?.text(t);
   const noticeLine = (
     <p ref={noticeRef} role="status" tabIndex={-1} style={noticeStyle}>
       {noticeText}
     </p>
   );
-  return { noticeText, noticeLine, announce: (text: string) => setNotice({ text }), clearNotice: () => setNotice(undefined) };
+  return { noticeText, noticeLine, announce: (text: Notice) => setNotice({ text }), clearNotice: () => setNotice(undefined) };
 }
 
-function Page({ children }: { children: ReactNode }) {
+// The language choice sits on every state of the page, so it is reachable before the characters load.
+function Page({ lang, children }: { lang: string; children: ReactNode }) {
   return (
-    <div style={pageStyle}>
+    <div lang={lang} style={pageStyle}>
+      <LanguageChoice />
       <p style={{ margin: 0 }}>{children}</p>
     </div>
   );
@@ -157,6 +175,7 @@ function Page({ children }: { children: ReactNode }) {
 
 function FirstCharacter({ notice, onCreated }: { notice: ReactNode; onCreated: (character: CharacterView) => void }) {
   const headingId = useId();
+  const t = useTexts().page;
   return (
     <section
       aria-labelledby={headingId}
@@ -165,9 +184,9 @@ function FirstCharacter({ notice, onCreated }: { notice: ReactNode; onCreated: (
     >
       {notice}
       <h2 id={headingId} style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>
-        Your first character
+        {t.firstCharacter}
       </h2>
-      <p style={{ margin: 0 }}>This page keeps your Dragonbane character sheets. Start with a name; you fill in the rest of the sheet afterwards.</p>
+      <p style={{ margin: 0 }}>{t.firstCharacterIntro}</p>
       <NewCharacterForm primary onCreated={onCreated} />
     </section>
   );
@@ -176,8 +195,9 @@ function FirstCharacter({ notice, onCreated }: { notice: ReactNode; onCreated: (
 type ListProps = { characters: CharacterView[]; selectedId: string | undefined; onSelect: (id: string) => void };
 
 function CharacterList({ characters, selectedId, onSelect }: ListProps) {
+  const t = useTexts();
   return (
-    <nav aria-label="Your characters">
+    <nav aria-label={t.page.yourCharacters}>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {characters.map((character) => (
           <li key={character.id}>
@@ -193,7 +213,7 @@ function CharacterList({ characters, selectedId, onSelect }: ListProps) {
               {character.active && (
                 <>
                   {" "}
-                  <Badge variant="outline">Active</Badge>
+                  <Badge variant="outline">{t.common.active}</Badge>
                 </>
               )}
             </Button>
@@ -208,6 +228,7 @@ function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated:
   const [name, setName] = useState("");
   const { run, busy, errors, formError } = useActionErrors({ name });
   const id = useId();
+  const t = useTexts().page;
   const create = async () => {
     if (busy) return;
     const created = await run(() => characterActions.create(name));
@@ -221,7 +242,7 @@ function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated:
   };
   return (
     <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label htmlFor={id}>New character's name</label>
+      <label htmlFor={id}>{t.newName}</label>
       {/* the ui Input swallows Enter and reports it through onEnter instead */}
       <Input
         id={id}
@@ -243,7 +264,7 @@ function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated:
         </p>
       )}
       <Button type="submit" variant={primary ? "default" : "outline"} aria-disabled={busy || undefined}>
-        Create character
+        {t.create}
       </Button>
     </form>
   );
@@ -253,19 +274,20 @@ type EditorProps = {
   character: CharacterView;
   /** the page's status line, below the actions it reports on */
   notice: ReactNode;
-  announce: (text: string) => void;
+  announce: (notice: Notice) => void;
   onDeleted: (name: string) => void;
 };
 
 function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { run, busy, formError } = useActionErrors({});
+  const t = useTexts();
   // The button is gone once the character is active, so the focus moves on to the heading.
   const activate = async () => {
     if (busy) return;
     if (!(await run(() => characterActions.setActive(character.id).then(() => true)))) return;
     headingRef.current?.focus();
-    announce(`${character.name} is now your active character.`);
+    announce((texts) => texts.page.activated(character.name));
   };
   const remove = async () => {
     if (await run(() => characterActions.remove(character.id).then(() => true))) onDeleted(character.name);
@@ -280,15 +302,15 @@ function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps
       {/* the badge takes the button's place; the menu keeps the row's height */}
       <div style={rowStyle}>
         {character.active ? (
-          <Badge variant="outline">Active</Badge>
+          <Badge variant="outline">{t.common.active}</Badge>
         ) : (
           <Button variant="outline" aria-disabled={busy || undefined} onClick={activate}>
-            Set as active
+            {t.page.setActive}
           </Button>
         )}
         <DeleteMenu character={character} onConfirm={remove} />
       </div>
-      <p style={mutedStyle}>Your active character's name is used in combat.</p>
+      <p style={mutedStyle}>{t.page.activeInCombat}</p>
       {notice}
       {formError && (
         <p role="alert" style={errorStyle}>
@@ -301,9 +323,12 @@ function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps
 }
 
 // The dialog sits beside the menu, not in it: the menu closes when an item is chosen.
+// Both are drawn outside the page, so each carries the language itself.
 function DeleteMenu({ character, onConfirm }: { character: CharacterView; onConfirm: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const { language, texts } = useLanguage();
+  const t = texts.page;
   // Opened from the menu, the dialog has no trigger of its own to hand the focus back to.
   // Once a delete went through, the button is gone and the page's status line takes the focus.
   const returnFocus = (event: Event) => {
@@ -314,26 +339,26 @@ function DeleteMenu({ character, onConfirm }: { character: CharacterView; onConf
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button ref={triggerRef} variant="ghost" size="icon" aria-label={`More actions for ${character.name}`} style={{ marginLeft: "auto" }}>
+          <Button ref={triggerRef} variant="ghost" size="icon" aria-label={t.moreActions(character.name)} style={{ marginLeft: "auto" }}>
             …
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" lang={language}>
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-            Delete character
+            {t.deleteCharacter}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent onCloseAutoFocus={returnFocus}>
+        <AlertDialogContent lang={language} onCloseAutoFocus={returnFocus}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {character.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The character and its whole sheet are gone for good.</AlertDialogDescription>
+            <AlertDialogTitle>{t.deleteQuestion(character.name)}</AlertDialogTitle>
+            <AlertDialogDescription>{t.deleteWarning}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={onConfirm}>
-              Delete
+              {t.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

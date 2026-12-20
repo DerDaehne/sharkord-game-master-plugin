@@ -1,5 +1,6 @@
 import { createContext, Fragment, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Character, CharacterPatch } from "../../contract";
+import { useTexts } from "../language";
 
 /** Messages by field path, as in "hp.max" or "skills[2].name". */
 export type FieldErrors = Record<string, string>;
@@ -231,9 +232,17 @@ export function CheckField({ path, label, checked, onChange }: { path: string; l
   );
 }
 
-type SelectFieldProps<T extends string> = { path: string; label: string; value: T; options: readonly T[]; onChange: (value: T) => void };
+type SelectFieldProps<T extends string> = {
+  path: string;
+  label: string;
+  value: T;
+  options: readonly T[];
+  /** what an option shows; the option's value is what is sent */
+  textOf: (option: T) => string;
+  onChange: (value: T) => void;
+};
 
-export function SelectField<T extends string>({ path, label, value, options, onChange }: SelectFieldProps<T>) {
+export function SelectField<T extends string>({ path, label, value, options, textOf, onChange }: SelectFieldProps<T>) {
   return (
     <Field path={path} label={label}>
       {({ readOnly, ...control }) => (
@@ -247,7 +256,7 @@ export function SelectField<T extends string>({ path, label, value, options, onC
         >
           {options.map((option) => (
             <option key={option} value={option}>
-              {option}
+              {textOf(option)}
             </option>
           ))}
         </select>
@@ -270,11 +279,12 @@ export function SheetButton({ label, onClick }: { label: string; onClick: () => 
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   const readOnly = useReadOnly();
   const lineStyle = useControlLineStyle();
+  const t = useTexts();
   if (readOnly) return null;
   return (
     <div style={lineStyle}>
       <button type="button" aria-label={label} className={GHOST_BUTTON_CLASS} onClick={onClick}>
-        Remove
+        {t.sheet.remove}
       </button>
     </div>
   );
@@ -365,6 +375,7 @@ export function SheetTable({ label, columns, rows }: TableProps) {
 
 function TableRows({ columns, rows, editable, gridTemplateColumns }: Omit<TableProps, "label"> & { editable: boolean; gridTemplateColumns: string }) {
   const lineStyle: CSSProperties = { display: "grid", gridTemplateColumns, columnGap: CELL_GAP, alignItems: "start" };
+  const t = useTexts();
   return (
     <LayoutContext value="table">
       <div role="row" style={lineStyle}>
@@ -375,7 +386,7 @@ function TableRows({ columns, rows, editable, gridTemplateColumns }: Omit<TableP
         ))}
         {editable && (
           <span role="columnheader" className={SR_ONLY_CLASS}>
-            Remove
+            {t.sheet.remove}
           </span>
         )}
       </div>

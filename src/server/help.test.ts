@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
 import { roll } from "../dice/dice";
+import { de } from "../texts/de";
 import { fakeContext } from "./fake-context";
 import { HELP_LINES, HELP_SHORT, registerHelp, ROLL_EXAMPLES } from "./help";
 
@@ -46,7 +47,7 @@ test("the short answer fits the host's four-second toast and names the page, rol
 });
 
 test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark and the push", () => {
-  expect(HELP_LINES).toEqual([
+  expect(HELP_LINES.en).toEqual([
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
     'Page "Dragonbane": create a character, set it as active, edit or delete it; its name is used in the combat order.',
@@ -66,14 +67,47 @@ test("the full text explains the form, the page, roll with term, check with valu
   ]);
 });
 
-test("the fan notice stays the last line, so later help sentences go in front of it", () => {
-  expect(HELP_LINES.at(-1)).toBe(
+test("the German text says the same in as many lines, in the same order, with the game's German terms", () => {
+  expect(HELP_LINES.de).toEqual([
+    "Spielleitungs-Helfer für Pen-and-Paper-Runden.",
+    "Befehle öffnen ein kleines Formular: den Befehl tippen, Enter drücken, die Felder ausfüllen und senden.",
+    "Seite „Dragonbane“: einen Charakter anlegen, als aktiv setzen, bearbeiten oder löschen; sein Name steht in der Kampfreihenfolge.",
+    "/db-roll: Würfel für den ganzen Kanal; ins Feld term z. B. d20, 2d6+1 oder 3d6 + 2 tippen.",
+    "/db-check: eine Probe für den ganzen Kanal; den Fertigkeitswert ins Feld value tippen und, falls einer gilt, boon (Vorteil) oder bane (Nachteil) ins Feld mode.",
+    "Geheimer Wurf (/db-roll, /db-check): secret = Yes setzen; nur du und die Spielleitung sehen das Ergebnis, nichts wird gepostet, und die Spielleitung findet es unter „Geheime Würfe“ in der oberen Leiste.",
+    "/db-combat (nur Spielleitung): mit den Spielern in den Voice-Kanal gehen, dann „/db-combat“ wählen und sub auf start setzen; alle darin machen mit, du nicht.",
+    "sub = add und who = Goblin_Chief fügen nach dem Start einen NSC hinzu (Unterstrich statt Leerzeichen).",
+    "sub = next, swap (who = 1, with = 3) und end erledigen den Rest.",
+    "/help-gamemaster zeigt eine kurze Erinnerung; zweimal Enter drücken (wählen, dann senden).",
+    "Spielleitung: der Besitzer des Servers und dazu die Rolle aus der Plugin-Einstellung „Game master role“.",
+    "Die Benachrichtigung „Du bist dran“ braucht eingeschaltete Plugin-Benachrichtigungen in deinem Client.",
+    "Im Voice-Kanal öffnet der Knopf für den Charakterbogen unten in der linken Seitenleiste, neben Kamera und Bildschirmfreigabe, deinen aktiven Charakter: TP, WP und Zustände ändern sich mit einem Klick.",
+    "Im Bogen würfelt „Würfeln“ neben einer Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
+    "Nach einem misslungenen Wurf im Bogen würfelt „Strapazieren“ ihn noch einmal und gibt deinem Charakter einen Zustand deiner Wahl.",
+    "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
+  ]);
+  expect(HELP_LINES.de.length).toBe(HELP_LINES.en.length);
+});
+
+test("the German help quotes the voice sheet's buttons, the top bar's list and the turn notification as they show", () => {
+  const text = HELP_LINES.de.join(" ");
+
+  for (const label of [de.voice.roll, de.voice.push, de.secret.title, de.common.yourTurn]) {
+    expect({ label, quoted: text.includes(`„${label}“`) }).toEqual({ label, quoted: true });
+  }
+});
+
+test("the fan notice stays the last line in each language, so later help sentences go in front of it", () => {
+  expect(HELP_LINES.en.at(-1)).toBe(
     "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
+  );
+  expect(HELP_LINES.de.at(-1)).toBe(
+    "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
   );
 });
 
-test("every roll example is in the roll line and rolls once typed into the term field", () => {
-  const rollLine = HELP_LINES.find((line) => line.startsWith("/db-roll:"))!;
+test.each(["en", "de"] as const)("every roll example is in the %s roll line and rolls once typed into the term field", (language) => {
+  const rollLine = HELP_LINES[language].find((line) => line.startsWith("/db-roll:"))!;
 
   expect(ROLL_EXAMPLES).toContain("3d6 + 2");
   for (const example of ROLL_EXAMPLES) {

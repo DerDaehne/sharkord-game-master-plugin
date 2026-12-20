@@ -2,6 +2,7 @@ import { useStoreSelector, type TPluginMessageComponentProps } from "@sharkord/p
 import type { CSSProperties } from "react";
 import type { InitiativeProps } from "../contract";
 import { chatCardStyle } from "./chat-card";
+import { useLanguage } from "./language";
 
 // U+25B8 has no emoji form; U+25B6 has one, and browsers drew it as a coloured emoji box.
 const TURN_MARKER = "▸";
@@ -33,13 +34,14 @@ const badgeStyle: CSSProperties = {
 export function InitiativeTracker({ props }: TPluginMessageComponentProps) {
   const { round, current, participants } = props as InitiativeProps;
   const ownUserId = useStoreSelector((state) => state.ownUserId);
+  const { language, texts: t } = useLanguage();
 
   return (
-    <div style={{ ...chatCardStyle, width: "100%", maxWidth: 360, padding: "6px 4px", fontSize: 14 }}>
+    <div lang={language} style={{ ...chatCardStyle, width: "100%", maxWidth: 360, padding: "6px 4px", fontSize: 14 }}>
       <div style={{ ...rowStyle, minHeight: 24 }}>
-        <strong style={{ gridColumn: "1 / 4" }}>Round {round}</strong>
+        <strong style={{ gridColumn: "1 / 4" }}>{t.cards.round(round)}</strong>
         <span aria-hidden style={smallNumberStyle}>
-          Card
+          {t.cards.card}
         </span>
       </div>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -56,10 +58,10 @@ export function InitiativeTracker({ props }: TPluginMessageComponentProps) {
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: onTurn ? 600 : 400 }}>
                   {participant.name}
                 </span>
-                {onTurn && <span style={badgeStyle}>{own ? "Your turn" : "On turn"}</span>}
+                {onTurn && <span style={badgeStyle}>{own ? t.common.yourTurn : t.cards.onTurn}</span>}
               </span>
               <span style={smallNumberStyle}>
-                <span className="sr-only">card </span>
+                <span className="sr-only">{t.cards.cardLower} </span>
                 {participant.card}
               </span>
             </li>

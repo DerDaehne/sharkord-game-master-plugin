@@ -51,6 +51,12 @@ const field = (text: string) => {
 const statuses = () => Array.from(container.querySelectorAll<HTMLElement>('[role="status"]'));
 const status = (text: string) => statuses().find((element) => element.textContent === text);
 const alertText = () => container.querySelector('[role="alert"]')?.textContent;
+/** The page's text without the language choice, which tops every state of the page for now. */
+function textBesideLanguageChoice() {
+  const page = container.firstElementChild!.cloneNode(true) as HTMLElement;
+  page.firstElementChild!.remove();
+  return page.textContent;
+}
 const hasBar = () => container.textContent!.includes("You have unsaved changes");
 // a boolean: a failed match on an element prints the whole document
 const hasFocus = (element: Element | undefined) => element !== undefined && document.activeElement === element;
@@ -126,7 +132,7 @@ test("a failed load shows only its error line, in the error colour", async () =>
   root = createRoot(container);
   act(() => root!.render(<DragonbanePage />));
   await act(async () => sdk.rejectList(new Error("The server did not answer.")));
-  expect(container.textContent).toBe("Could not load your characters: The server did not answer.");
+  expect(textBesideLanguageChoice()).toBe("Could not load your characters: The server did not answer.");
   expect(container.querySelector("span")?.style.color).toBe("var(--destructive)");
   expect(container.querySelectorAll("input, button").length).toBe(0);
 });
@@ -380,7 +386,7 @@ const paragraphsOf = (section: Element | undefined) => Array.from(section?.query
 test("without a character the introduction is open under its own heading, one paragraph per help line, and no Help button", async () => {
   await mount([]);
   const intro = Array.from(container.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Getting started");
-  expect(paragraphsOf(intro)).toEqual(HELP_LINES);
+  expect(paragraphsOf(intro)).toEqual(HELP_LINES.en);
   expect(button("Help") === undefined).toBe(true);
 });
 
@@ -392,7 +398,7 @@ test("with characters Help opens and closes the introduction, and says so with a
 
   await click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(paragraphsOf(helpSection())).toEqual(HELP_LINES);
+  expect(paragraphsOf(helpSection())).toEqual(HELP_LINES.en);
   expect(toggle.getAttribute("aria-controls") === helpSection()!.id).toBe(true);
   expect(helpSection()!.getAttribute("aria-labelledby") === helpSection()!.querySelector("h2")!.id).toBe(true);
 
