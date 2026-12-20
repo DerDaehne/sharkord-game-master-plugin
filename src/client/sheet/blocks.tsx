@@ -210,8 +210,8 @@ export function SheetSkills(props: SheetBlockProps) {
 const NEW_ABILITY: Ability = { name: "", kind: "heroic", wpCost: "" };
 const abilityColumns = (t: Texts["sheet"]) => [
   { header: t.ability, width: 112, grow: true },
-  // the select's longest option is the German "Angeborene Fähigkeit"
-  { header: t.kind, width: 192 },
+  // the select's longest option, the German "Angeborene Fähigkeit", measured 191 px wide; room for wider fonts
+  { header: t.kind, width: 200 },
   { header: t.wpCost, width: 88 },
 ];
 

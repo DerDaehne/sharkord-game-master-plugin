@@ -153,7 +153,7 @@ test("the sheet as cards shows its labels in German, and no English text", () =>
 
 // What each table needs, summed from its columns as in the English sheet test: German changes no width.
 const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
-const ABILITIES_NEED = 112 + 192 + 88 + 80 + 3 * 8;
+const ABILITIES_NEED = 112 + 200 + 88 + 80 + 3 * 8;
 const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
 
 test.each([

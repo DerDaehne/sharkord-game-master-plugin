@@ -393,10 +393,10 @@ test("the sheet's blocks come in reading order and none is moved with CSS order"
 });
 
 // What each table needs, summed from its columns: skills 112 + 148 + 88 + 64 + 48, abilities
-// 112 + 192 + 88 and weapons 112 + 72 + 72 + 72 + 88 + 112, each with an 80 px remove column and a
+// 112 + 200 + 88 and weapons 112 + 72 + 72 + 72 + 88 + 112, each with an 80 px remove column and a
 // gap of 8 between columns.
 const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
-const ABILITIES_NEED = 112 + 192 + 88 + 80 + 3 * 8;
+const ABILITIES_NEED = 112 + 200 + 88 + 80 + 3 * 8;
 const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
 // Three attribute tiles of at least 120 px with a gap of 8 between them.
 const THREE_TILES_NEED = 3 * 120 + 2 * 8;
