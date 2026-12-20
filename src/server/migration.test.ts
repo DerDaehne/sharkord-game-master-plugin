@@ -12,7 +12,7 @@ import {
 } from "../contract";
 import type { CheckResult } from "../dice/check";
 import type { RollDie } from "../dice/dice";
-import { readStoredCharacter } from "./character-schema";
+import { applyPatch, newCharacter, readStoredCharacter } from "./character-schema";
 import { registerCharacters } from "./characters";
 import { registerCombat } from "./combat";
 import { fakeContext } from "./fake-context";
@@ -210,4 +210,24 @@ test("a change the server writes itself, the advancement mark of a dragon, store
 
   expect(check.outcome).toBe("dragon");
   expect([storedRecord().schemaVersion, storedRecord().abilities, storedRecord().skills[0]!.advancement]).toEqual([2, [], true]);
+});
+
+test("joining voice with a version 1 active character pushes its public state", async () => {
+  const { events, pushes } = await setup();
+  await events.get("user:joined_voice")!({ userId: ALICE, channelId: VOICE });
+  const names = pushes.flatMap(({ data }) => (data.type === "voiceState" ? [data.state?.name ?? null] : []));
+  expect(names).toEqual(["Ylva Grünwald"]);
+});
+
+test("a stored record of the current version without abilities is invalid", () => {
+  expect(rejection(() => readStoredCharacter({ ...JSON.parse(V1_TEXT), schemaVersion: CHARACTER_SCHEMA_VERSION }, ID))).toBe(INVALID);
+});
+
+test("a line break in an ability's name or WP cost is refused", () => {
+  const ability = { name: "Keen nose", kind: "innate", wpCost: "" };
+  const refusal = (part: object) => rejection(() => applyPatch(newCharacter(ID, ALICE), { name: "Ylva", abilities: [{ ...ability, ...part }] }));
+  expect([refusal({ name: "a\nb" }), refusal({ wpCost: "1\n2" })]).toEqual([
+    "abilities[0].name: Contains characters that are not allowed.",
+    "abilities[0].wpCost: Contains characters that are not allowed.",
+  ]);
 });
