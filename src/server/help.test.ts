@@ -4,13 +4,14 @@ import { roll } from "../dice/dice";
 import { de } from "../texts/de";
 import { fakeContext } from "./fake-context";
 import { HELP_LINES, HELP_SHORT, registerHelp, ROLL_EXAMPLES } from "./help";
+import { languagesOf } from "./language";
 
 const invoker: TInvokerContext = { userId: 4, source: "chat", locale: "en", channelId: 3 };
 const SHORT_LIMIT = 160;
 
 function setup() {
   const fake = fakeContext({ users: [{ id: 4, roleIds: [2] }], gmRole: 5 });
-  registerHelp(fake.ctx);
+  registerHelp(fake.ctx, languagesOf(fake.ctx, () => fake.settings.language));
   const help = fake.commands.get("help-gamemaster")!;
   return { fake, help, run: () => help.executes(invoker, undefined) };
 }
@@ -33,17 +34,28 @@ test("help-gamemaster answers any plugin user with the short text and posts noth
 
   const answer = await run();
 
-  expect(answer).toBe(HELP_SHORT);
+  expect(answer).toBe(HELP_SHORT.en);
   expect(fake.messages.size).toBe(0);
   expect(fake.pushes).toEqual([]);
   expect(fake.stored.size).toBe(0);
 });
 
-test("the short answer fits the host's four-second toast and names the page, roll with term and combat with sub", () => {
-  expect(HELP_SHORT.length).toBeLessThanOrEqual(SHORT_LIMIT);
-  expect(HELP_SHORT).toBe(
-    'Characters and help: "Dragonbane" page in the sidebar. Dice: /db-roll, term = 2d6+1. Game master: join voice with the players, then /db-combat, sub = start.',
-  );
+test("help-gamemaster answers a caller who chose German in German, and one who chose English on a German server in English", async () => {
+  const { fake, run } = setup();
+  fake.userData.set(4, { language: "de" });
+  const german = await run();
+  fake.settings.language = "de";
+  fake.userData.set(4, { language: "en" });
+
+  expect([german, await run()]).toEqual([HELP_SHORT.de, HELP_SHORT.en]);
+});
+
+test("the short answer fits the host's four-second toast and names the page, roll with term and combat with sub, in each language", () => {
+  expect(HELP_SHORT).toEqual({
+    en: 'Characters and help: "Dragonbane" page in the sidebar. Dice: /db-roll, term = 2d6+1. Game master: join voice with the players, then /db-combat, sub = start.',
+    de: "Charaktere und Hilfe: Seite „Dragonbane“ in der Seitenleiste. Würfel: /db-roll, term = 2d6+1. Spielleitung: mit Spielern in Voice, dann /db-combat, sub = start.",
+  });
+  expect([HELP_SHORT.en.length <= SHORT_LIMIT, HELP_SHORT.de.length <= SHORT_LIMIT]).toEqual([true, true]);
 });
 
 test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark, the push and the abilities", () => {
@@ -125,10 +137,11 @@ test("the server's help lines are the shared module's, which imports nothing", a
   expect(await Bun.file(new URL("../help-text.ts", import.meta.url)).text()).not.toMatch(/^\s*import\b|\bfrom\s*["']/m);
 });
 
-test("the short answer points to the Help area of the page", () => {
-  expect(HELP_SHORT).toMatch(/help.*"Dragonbane" page/);
+test("the short answer points to the Help area of the page in each language", () => {
+  expect(HELP_SHORT.en).toMatch(/help.*"Dragonbane" page/);
+  expect(HELP_SHORT.de).toMatch(/Hilfe.*Seite „Dragonbane“/);
 });
 
-test("the short roll example is valid dice notation", () => {
-  expect(() => roll(HELP_SHORT.match(/term = (\S+?)\./)![1]!, () => 1)).not.toThrow();
+test.each(["en", "de"] as const)("the short roll example in %s is valid dice notation", (language) => {
+  expect(() => roll(HELP_SHORT[language].match(/term = (\S+?)\./)![1]!, () => 1)).not.toThrow();
 });

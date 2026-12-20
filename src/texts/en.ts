@@ -214,8 +214,28 @@ export const en = {
     cardLower: "card",
     onTurn: "On turn",
   },
-  /** What the server writes; a refusal reaches only its caller, in the caller's language. */
+  /** What the server writes; a refusal and an answer reach only the caller, in the caller's language. */
   server: {
+    answers: {
+      rolled: (roll: string) => `Rolled ${roll}`,
+      check: (line: string, outcome: string) => `Check ${line} ${outcome}`,
+      /** ends a secret roll's answer: the plugin cannot tell which game masters are online */
+      secretHint: "Only you and the game master see it; a game master who is offline does not get it.",
+      combatStarted: (turn: string) => `Combat started. ${turn}`,
+      turn: (round: number, name: string) => `Round ${round}: ${name} is up`,
+      added: (name: string, card: number) => `Added ${name} with card ${card}`,
+      swapped: (first: string, second: string) => `Swapped the cards of ${first} and ${second}`,
+      combatOver: (rounds: string) => `Combat over after ${rounds}`,
+    },
+    /** a check as text, in an answer and in the channel */
+    check: {
+      against: (value: number, dice: string) => `against ${value}: ${dice}.`,
+      againstWith: (value: number, mode: string, dice: string) => `against ${value} with ${mode}: ${dice}.`,
+      modes: { boon: "a boon", bane: "a bane" },
+      twoDice: (first: number, second: number, kept: number) => `${first} and ${second}, kept ${kept}`,
+      outcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, a success.", demon: "Demon, a failure." },
+    },
+    rounds: (count: number) => `${count} round${count === 1 ? "" : "s"}`,
     /** the sentence after a field's path */
     fields: {
       text: "Must be text.",

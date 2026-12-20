@@ -197,6 +197,31 @@ test("every subcommand answers the game master with what it did", async () => {
   expect(await run(gmInvoker, { sub: "end" })).toBe("Combat over after 1 round");
 });
 
+test("a game master who chose German gets every answer in German, whatever the server's language", async () => {
+  const { fake, run, stored } = await setup();
+  fake.userData.set(GM_ID, { language: "de" });
+
+  expect(await run(gmInvoker, { sub: "start" })).toBe(`Kampf begonnen. Runde 1: ${turnHolder(stored()!).name} ist dran`);
+  const answerToAdd = await run(gmInvoker, { sub: "add", who: "Goblin_Chief" });
+  const goblin = stored()!.participants.find((participant) => participant.name === "Goblin Chief")!;
+  expect(answerToAdd).toBe(`Goblin Chief mit Karte ${goblin.card} hinzugefügt`);
+  const [first, second] = stored()!.participants;
+  expect(await run(gmInvoker, { sub: "swap", who: "1", with: "2" })).toBe(`Karten von ${first!.name} und ${second!.name} getauscht`);
+  expect(await run(gmInvoker, { sub: "next" })).toBe(`Runde 1: ${turnHolder(stored()!).name} ist dran`);
+  expect(await run(gmInvoker, { sub: "next" })).toBe(`Runde 1: ${turnHolder(stored()!).name} ist dran`);
+  expect(await run(gmInvoker, { sub: "next" })).toBe(`Runde 2: ${turnHolder(stored()!).name} ist dran`);
+  expect(await run(gmInvoker, { sub: "end" })).toBe("Kampf nach 2 Runden beendet");
+});
+
+test("the German end of a one-round combat counts one round", async () => {
+  const { fake, run } = await setup();
+  fake.userData.set(GM_ID, { language: "de" });
+  fake.settings.language = "en";
+  await run(gmInvoker, { sub: "start" });
+
+  expect(await run(gmInvoker, { sub: "end" })).toBe("Kampf nach 1 Runde beendet");
+});
+
 test("next pushes only to the player whose turn it is, never to the other one", async () => {
   const { fake, run, stored } = await setup();
   await run(gmInvoker, { sub: "start" });

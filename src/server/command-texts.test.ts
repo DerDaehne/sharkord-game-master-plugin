@@ -35,7 +35,7 @@ async function setup() {
   const characters = await registerCharacters(fake.ctx, createWriteQueue());
   registerCombat(fake.ctx, createWriteQueue(), characters, () => 0);
   registerRoll(fake.ctx, characters, () => 1);
-  registerHelp(fake.ctx);
+  registerHelp(fake.ctx, characters.languages);
   return { fake, commands: fake.commands, command: (name: string) => fake.commands.get(name)! };
 }
 
@@ -104,7 +104,8 @@ async function commandTexts(): Promise<Record<string, string>> {
     ...args.map((arg) => [`${name} ${arg.name} description`, arg.description]),
   ]);
   return {
-    HELP_SHORT,
+    HELP_SHORT: HELP_SHORT.en,
+    "de HELP_SHORT": HELP_SHORT.de,
     ...Object.fromEntries(HELP_LINES.en.map((line, index) => [`help line ${index + 1}`, line])),
     ...Object.fromEntries(HELP_LINES.de.map((line, index) => [`de help line ${index + 1}`, line])),
     ROLL_HELP,
@@ -201,6 +202,8 @@ test("the texts name only form fields the commands declare", async () => {
   const fieldsNamed: [where: string, commandName: string, fields: string[]][] = [
     ["HELP_SHORT", "db-roll", ["term"]],
     ["HELP_SHORT", "db-combat", ["sub"]],
+    ["de HELP_SHORT", "db-roll", ["term"]],
+    ["de HELP_SHORT", "db-combat", ["sub"]],
     ["help line 4", "db-roll", ["term"]],
     ["help line 5", "db-check", ["value", "mode"]],
     ["help line 6", "db-roll", ["secret"]],

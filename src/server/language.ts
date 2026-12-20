@@ -41,3 +41,14 @@ export function inCallerLanguage<I, R>(languages: Languages, executes: Executes<
     }
   };
 }
+
+/** A command's answer, made once the caller's language is known. */
+export type Answer = (language: Language) => string;
+
+/** `inCallerLanguage` for a command, whose answer the caller reads in their language too. */
+export function answerInCallerLanguage<A>(languages: Languages, executes: Executes<A, Answer>): Executes<A, string> {
+  return inCallerLanguage(languages, async (invoker, args: A) => {
+    const answer = await executes(invoker, args);
+    return answer(await languages.ofCaller(invoker.userId));
+  });
+}

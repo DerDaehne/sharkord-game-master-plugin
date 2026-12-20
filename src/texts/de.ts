@@ -220,6 +220,24 @@ export const de = {
   // Field names (term, value, mode, sub, who, with), typed words (boon, bane, start, add …) and the JSON in
   // badPayload stay English: they are what is typed or sent.
   server: {
+    answers: {
+      rolled: (roll: string) => `Gewürfelt: ${roll}`,
+      check: (line: string, outcome: string) => `Probe ${line} ${outcome}`,
+      secretHint: "Nur du und die Spielleitung sehen das Ergebnis; eine Spielleitung, die offline ist, bekommt es nicht.",
+      combatStarted: (turn: string) => `Kampf begonnen. ${turn}`,
+      turn: (round: number, name: string) => `Runde ${round}: ${name} ist dran`,
+      added: (name: string, card: number) => `${name} mit Karte ${card} hinzugefügt`,
+      swapped: (first: string, second: string) => `Karten von ${first} und ${second} getauscht`,
+      combatOver: (rounds: string) => `Kampf nach ${rounds} beendet`,
+    },
+    check: {
+      against: (value: number, dice: string) => `gegen ${value}: ${dice}.`,
+      againstWith: (value: number, mode: string, dice: string) => `gegen ${value} mit ${mode}: ${dice}.`,
+      modes: { boon: "Vorteil", bane: "Nachteil" },
+      twoDice: (first: number, second: number, kept: number) => `${first} und ${second}, behalten ${kept}`,
+      outcomes: { success: "Erfolg.", failure: "Fehlschlag.", dragon: "Drache, ein Erfolg.", demon: "Dämon, ein Fehlschlag." },
+    },
+    rounds: (count: number) => `${count} Runde${count === 1 ? "" : "n"}`,
     fields: {
       text: "Muss Text sein.",
       atMost: (max: number) => `Darf höchstens ${max} Zeichen lang sein.`,

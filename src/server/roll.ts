@@ -12,12 +12,12 @@ import {
   type RollArgs,
   type RollPayload,
 } from "../contract";
-import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
+import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckResult } from "../dice/check";
 import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
-import { TextError, type Texts } from "../texts";
+import { TEXTS, TextError, type Language, type Texts } from "../texts";
 import { CharacterStore, type Characters } from "./characters";
-import { inCallerLanguage } from "./language";
 import { gmUserIds, ROLL_PERMISSION } from "./rights";
+import { answerInCallerLanguage, inCallerLanguage } from "./language";
 
 type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
@@ -41,9 +41,6 @@ const ROLL_NO_WRITE = refusal("ROLL_NO_WRITE", (t) => t.server.roll.noWrite);
 const isPushTaken = (error: unknown) => error instanceof TextError && error.prefix === "ROLL_PUSH_TAKEN";
 
 export const fairDie: RollDie = (sides) => randomInt(1, sides + 1);
-
-/** Ends a secret roll's answer: the plugin cannot tell which game masters are online. */
-export const SECRET_HINT = "Only you and the game master see it; a game master who is offline does not get it.";
 
 // Last in both commands, so the other fields keep their positions.
 const SECRET_ARG: TCommandArg = { name: "secret", type: "boolean", description: "Optional: Yes shows the result only to you and the game master" };
@@ -97,12 +94,12 @@ export function registerRoll(
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,
     requiresPermission: ROLL_PERMISSION,
-    executes: inCallerLanguage(languages, async (invoker, args: RollArgs) => {
+    executes: answerInCallerLanguage(languages, async (invoker, args: RollArgs) => {
       const notation = joinParts(args);
-      if (!args.secret) return rollAnswer(await postRoll(ctx, invoker, notation, rollDie));
-      const result = roll(notation, rollDie);
-      await pushSecretRoll(ctx, invoker, gmRoleId(), rollText(result));
-      return rollAnswer(result, true);
+      const secret = args.secret === true;
+      const result = secret ? roll(notation, rollDie) : await postRoll(ctx, invoker, notation, rollDie);
+      if (secret) await pushSecretRoll(ctx, invoker, gmRoleId(), rollText(result));
+      return (language) => rollAnswer(result, language, secret);
     }),
   });
 
@@ -112,12 +109,12 @@ export function registerRoll(
     args: CHECK_ARGS,
     ephemeral: true,
     requiresPermission: ROLL_PERMISSION,
-    executes: inCallerLanguage(languages, async (invoker, args: CheckArgs) => {
+    executes: answerInCallerLanguage(languages, async (invoker, args: CheckArgs) => {
       const check = readCheckArgs(args);
-      if (!args.secret) return checkAnswer(await postCheck(ctx, invoker, check, rollDie));
-      const result = rollCheck(check.value, check.mode, rollDie);
-      await pushSecretRoll(ctx, invoker, gmRoleId(), checkAnswer(result));
-      return checkAnswer(result, true);
+      const secret = args.secret === true;
+      const result = secret ? rollCheck(check.value, check.mode, rollDie) : await postCheck(ctx, invoker, check, rollDie);
+      if (secret) await pushSecretRoll(ctx, invoker, gmRoleId(), checkAnswer(result, "en"));
+      return (language) => checkAnswer(result, language, secret);
     }),
   });
 
@@ -306,35 +303,31 @@ export function describeRoll(name: string, result: RollResult): string {
 const rollText = (result: RollResult) => `${result.notation} = ${result.total}`;
 
 /** The caller's toast, plain text. */
-export function rollAnswer(result: RollResult, secret = false): string {
-  const answer = `Rolled ${rollText(result)}`;
-  return secret ? `${answer}. ${SECRET_HINT}` : answer;
+export function rollAnswer(result: RollResult, language: Language, secret = false): string {
+  const { answers } = TEXTS[language].server;
+  const answer = answers.rolled(rollText(result));
+  return secret ? `${answer}. ${answers.secretHint}` : answer;
 }
 
-const OUTCOME_TEXT: Record<CheckOutcome, string> = {
-  success: "Success.",
-  failure: "Failure.",
-  dragon: "Dragon, a success.",
-  demon: "Demon, a failure.",
-};
-
 /** "against 12 with a boon: 15 and 1, kept 1." */
-function checkLine({ value, mode, rolls, keptIndex }: CheckResult): string {
-  const dice = rolls.length === 1 ? `${rolls[0]}` : `${rolls.join(" and ")}, kept ${rolls[keptIndex]}`;
-  return `against ${value}${mode ? ` with a ${mode}` : ""}: ${dice}.`;
+function checkLine({ value, mode, rolls, keptIndex }: CheckResult, language: Language): string {
+  const { check } = TEXTS[language].server;
+  const dice = rolls.length === 1 ? `${rolls[0]}` : check.twoDice(rolls[0]!, rolls[1]!, rolls[keptIndex]!);
+  return mode ? check.againstWith(value, check.modes[mode], dice) : check.against(value, dice);
 }
 
 /** Everything the check card draws, as text for readers who see no plugin cards; a push also names the condition it took. */
 export function describeCheck(name: string, result: CheckResult, label?: string, taken?: ConditionKey): string {
   const what = label === undefined ? "a check" : Bun.escapeHTML(label);
   const rolled = taken === undefined ? `rolled ${what}` : `pushed ${what}, taking ${capitalize(taken)},`;
-  return `<p><strong>${Bun.escapeHTML(name)}</strong> ${rolled} ${checkLine(result)} <strong>${OUTCOME_TEXT[result.outcome]}</strong></p>`;
+  return `<p><strong>${Bun.escapeHTML(name)}</strong> ${rolled} ${checkLine(result, "en")} <strong>${TEXTS.en.server.check.outcomes[result.outcome]}</strong></p>`;
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The caller's toast for a check, plain text. */
-export function checkAnswer(result: CheckResult, secret = false): string {
-  const answer = `Check ${checkLine(result)} ${OUTCOME_TEXT[result.outcome]}`;
-  return secret ? `${answer} ${SECRET_HINT}` : answer;
+export function checkAnswer(result: CheckResult, language: Language, secret = false): string {
+  const { answers, check } = TEXTS[language].server;
+  const answer = answers.check(checkLine(result, language), check.outcomes[result.outcome]);
+  return secret ? `${answer} ${answers.secretHint}` : answer;
 }

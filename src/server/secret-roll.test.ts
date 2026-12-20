@@ -124,3 +124,35 @@ test("a secret roll with bad notation or a bad check answers only the caller and
   expect(messages.size).toBe(0);
   expect(pushes).toEqual([]);
 });
+
+test("a caller who chose German gets the answers of /db-roll and /db-check in German, a secret one with the German hint", async () => {
+  const { run, userData } = setup([3, 4, 15, 1, 5, 15, 1, 3, 4, 15, 1]);
+  userData.set(PLAYER, { language: "de" });
+  const hint = "Nur du und die Spielleitung sehen das Ergebnis; eine Spielleitung, die offline ist, bekommt es nicht.";
+
+  const answers = [
+    await run("db-roll", { term: "2d6", part2: "+1" }),
+    await run("db-check", { value: "12", mode: "boon" }),
+    await run("db-check", { value: "12" }),
+    await run("db-check", { value: "12", mode: "bane" }),
+    await run("db-roll", { term: "2d6+1", secret: true }),
+    await run("db-check", { value: "12", mode: "boon", secret: true }),
+  ];
+
+  expect(answers).toEqual([
+    "Gewürfelt: 2d6+1 = 8",
+    "Probe gegen 12 mit Vorteil: 15 und 1, behalten 1. Drache, ein Erfolg.",
+    "Probe gegen 12: 5. Erfolg.",
+    "Probe gegen 12 mit Nachteil: 15 und 1, behalten 15. Fehlschlag.",
+    `Gewürfelt: 2d6+1 = 8. ${hint}`,
+    `Probe gegen 12 mit Vorteil: 15 und 1, behalten 1. Drache, ein Erfolg. ${hint}`,
+  ]);
+});
+
+test("a caller who chose English on a German server gets the answers in English", async () => {
+  const { run, userData, settings } = setup([3, 4]);
+  settings.language = "de";
+  userData.set(PLAYER, { language: "en" });
+
+  expect(await run("db-roll", { term: "2d6+1", secret: true })).toBe(`Rolled 2d6+1 = 8. ${HINT}`);
+});

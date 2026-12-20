@@ -42,7 +42,7 @@ async function setup() {
   const characters = await registerCharacters(fake.ctx, queue);
   registerRoll(fake.ctx, characters, countingDie);
   registerCombat(fake.ctx, queue, characters, () => 0);
-  registerHelp(fake.ctx);
+  registerHelp(fake.ctx, characters.languages);
   const command = (name: string, channelId: number, args: unknown, userId = ROLLER) => fake.commands.get(name)!.executes(invoker(userId, channelId), args);
   const action = (name: string, channelId: number, payload: unknown) => fake.actions.get(name)!(invoker(ROLLER, channelId), payload);
   /** everything a refused call must leave alone */
@@ -179,6 +179,6 @@ test.each([
 test("/help-gamemaster answers in a direct message as in a channel", async () => {
   const { fake, command } = await setup();
 
-  expect([await command("help-gamemaster", DM, {}), await command("help-gamemaster", CHANNEL, {})]).toEqual([HELP_SHORT, HELP_SHORT]);
+  expect([await command("help-gamemaster", DM, {}), await command("help-gamemaster", CHANNEL, {})]).toEqual([HELP_SHORT.en, HELP_SHORT.en]);
   expect(fake.messages.size).toBe(0);
 });

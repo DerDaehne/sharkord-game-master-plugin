@@ -20,7 +20,7 @@ const onLoad = async (ctx: PluginContext<GameMasterContract>) => {
   const characters = await registerCharacters(ctx, writeQueue);
   registerRoll(ctx, characters);
   registerCombat(ctx, writeQueue, characters);
-  registerHelp(ctx);
+  registerHelp(ctx, characters.languages);
 
   // Pages stay hidden until the plugin enables its UI.
   ctx.ui.enable();

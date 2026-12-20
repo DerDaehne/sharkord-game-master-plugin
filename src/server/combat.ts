@@ -1,7 +1,7 @@
 import type { PluginContext, TCommandArg, TInvokerContext, TPluginMessageComponent } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import { INITIATIVE_COMPONENT, type CombatArgs, type GameMasterContract, type InitiativeProps } from "../contract";
-import type { Texts } from "../texts";
+import { TEXTS, type Language, type Texts } from "../texts";
 import {
   addParticipant,
   CombatError,
@@ -14,8 +14,8 @@ import {
   type RandomBelow,
 } from "./combat-core";
 import { CharacterStore, voiceUserIds, type Characters } from "./characters";
-import { inCallerLanguage } from "./language";
 import { COMBAT_PERMISSION, isGm } from "./rights";
+import { answerInCallerLanguage, type Answer } from "./language";
 import type { WriteQueue } from "./write-queue";
 
 type Context = PluginContext<GameMasterContract>;
@@ -56,7 +56,7 @@ export function registerCombat(
     // Errors, help and the short answers reach only the game master; the tracker is a plugin message.
     ephemeral: true,
     requiresPermission: COMBAT_PERMISSION,
-    executes: inCallerLanguage(languages, combat.execute),
+    executes: answerInCallerLanguage(languages, combat.execute),
   });
 }
 
@@ -72,7 +72,7 @@ class CombatCommand {
     this.characters = new CharacterStore(ctx);
   }
 
-  execute = async (invoker: TInvokerContext, args: CombatArgs): Promise<string> => {
+  execute = async (invoker: TInvokerContext, args: CombatArgs): Promise<Answer> => {
     // The rights check comes first, so nobody else learns anything about a combat.
     const user = await this.ctx.users.get(invoker.userId);
     if (!user || !isGm(user.roleIds, this.gmRoleId())) fail("COMBAT_NOT_GM", (t) => t.server.combat.notGm);
@@ -98,7 +98,7 @@ class CombatCommand {
     return sub as Subcommand;
   }
 
-  private async start(channelId: number, invoker: TInvokerContext): Promise<string> {
+  private async start(channelId: number, invoker: TInvokerContext): Promise<Answer> {
     if (invoker.parentMessageId !== undefined) {
       fail("COMBAT_IN_THREAD", (t) => t.server.combat.inThread);
     }
@@ -106,10 +106,10 @@ class CombatCommand {
     const combat = startCombat(await this.voiceEntries(invoker), this.randomBelow);
     const messageId = await this.postTracker(channelId, combat);
     await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
-    return `Combat started. ${turnLine(combat)}`;
+    return (language) => answersIn(language).combatStarted(turnLine(combat, language));
   }
 
-  private async add(channelId: number, _invoker: TInvokerContext, { who }: CombatArgs): Promise<string> {
+  private async add(channelId: number, _invoker: TInvokerContext, { who }: CombatArgs): Promise<Answer> {
     const stored = await this.loadRunning(channelId);
     const name = (who ?? "").replaceAll("_", " ").trim();
     if (name === "" || name.length > MAX_NAME_LENGTH) {
@@ -118,37 +118,37 @@ class CombatCommand {
     const combat = addParticipant(stored, { name }, this.randomBelow);
     await this.save(channelId, stored, combat);
     const card = combat.participants.find(({ card }) => !stored.participants.some((old) => old.card === card))!.card;
-    return `Added ${name} with card ${card}`;
+    return (language) => answersIn(language).added(name, card);
   }
 
-  private async next(channelId: number): Promise<string> {
+  private async next(channelId: number): Promise<Answer> {
     const stored = await this.loadRunning(channelId);
     const combat = nextTurn(stored, this.randomBelow);
     await this.save(channelId, stored, combat);
     this.announceTurn(channelId, combat);
-    return turnLine(combat);
+    return (language) => turnLine(combat, language);
   }
 
-  private async swap(channelId: number, _invoker: TInvokerContext, args: CombatArgs): Promise<string> {
+  private async swap(channelId: number, _invoker: TInvokerContext, args: CombatArgs): Promise<Answer> {
     const stored = await this.loadRunning(channelId);
     const combat = swapCards(stored, position(args.who), position(args.with));
     await this.save(channelId, stored, combat);
     const [first, second] = [args.who, args.with].map((word) => stored.participants[position(word) - 1]!.name);
-    return `Swapped the cards of ${first} and ${second}`;
+    return (language) => answersIn(language).swapped(first!, second!);
   }
 
-  private async end(channelId: number): Promise<string> {
+  private async end(channelId: number): Promise<Answer> {
     const stored = await this.loadRunning(channelId);
     await this.ctx.storage.delete(combatKey(channelId));
     try {
-      const text = `<p><strong>Initiative</strong>, combat over after ${rounds(stored.round)}</p>`;
+      const text = `<p><strong>Initiative</strong>, combat over after ${TEXTS.en.server.rounds(stored.round)}</p>`;
       await this.ctx.messages.edit(stored.messageId, text, { previews: false });
       await this.ctx.messages.setComponents(stored.messageId, null);
       await this.ctx.messages.unpin(stored.messageId);
     } catch (error) {
       this.ctx.logger.error(`Could not close the tracker message: ${(error as Error).message}`);
     }
-    return `Combat over after ${rounds(stored.round)}`;
+    return (language) => answersIn(language).combatOver(TEXTS[language].server.rounds(stored.round));
   }
 
   private async load(channelId: number): Promise<StoredCombat | undefined> {
@@ -229,12 +229,12 @@ export function trackerText(combat: Combat): string {
   return `<p><strong>Initiative</strong>, round ${combat.round}: ${Bun.escapeHTML(name)} is up</p>`;
 }
 
-/** The game master's toast after start and next, plain text. */
-function turnLine(combat: Combat): string {
-  return `Round ${combat.round}: ${combat.participants[combat.current]!.name} is up`;
-}
+const answersIn = (language: Language) => TEXTS[language].server.answers;
 
-const rounds = (count: number) => `${count} round${count === 1 ? "" : "s"}`;
+/** The game master's toast after start and next, plain text. */
+function turnLine(combat: Combat, language: Language): string {
+  return answersIn(language).turn(combat.round, combat.participants[combat.current]!.name);
+}
 
 export function trackerComponent(combat: Combat): TPluginMessageComponent {
   const props: InitiativeProps = { round: combat.round, current: combat.current, participants: combat.participants };
