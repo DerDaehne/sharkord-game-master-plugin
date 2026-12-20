@@ -295,3 +295,36 @@ test("every class in the view occurs in the host's ui sources, and a class they 
   view.firstElementChild!.append(probe);
   expect(classesMissingFromHost(view)).toEqual(["text-2xl", "tabular-nums"]);
 });
+
+test("the tiles stand three in a row, the section headings are 15 px semibold and the meter fills in the primary colour on the muted track", () => {
+  const view = render(sampleCharacter());
+  const stats = sectionNamed(view, "Stats")!;
+  const tiles = stats.querySelector(".rounded-md")!.parentElement as HTMLElement;
+  const meter = stats.querySelector('[role="meter"]') as HTMLElement;
+  const fill = meter.firstElementChild as HTMLElement;
+
+  expect([tiles.style.gridTemplateColumns, tiles.children.length]).toEqual(["repeat(3, minmax(0, 1fr))", 6]);
+  expect(Array.from(view.querySelectorAll<HTMLElement>("h2"), (heading) => [heading.style.fontSize, heading.style.fontWeight])).toEqual(Array(5).fill(["15px", "600"]));
+  expect([meter.style.height, meter.style.background, fill.style.background]).toEqual(["6px", "var(--muted)", "var(--primary)"]);
+});
+
+test("a cost in WP reads plain in the row, passive and a typed text read muted", () => {
+  const abilities: Character["abilities"] = [
+    { name: "Night eyes", kind: "innate", wpCost: "" },
+    { name: "Steady hand", kind: "heroic", wpCost: "3" },
+    { name: "Wild surge", kind: "heroic", wpCost: "variabel" },
+  ];
+  const section = sectionNamed(render(sampleCharacter({ abilities })), "Abilities")!;
+  const costs = Array.from(section.querySelectorAll("h3 + div > div"), (row) => row.lastElementChild!).map((cost) => [cost.textContent, cost.classList.contains("text-muted-foreground")]);
+
+  expect(costs).toEqual([
+    ["passive", true],
+    ["3 WP", false],
+    ["variabel", true],
+  ]);
+});
+
+test("an empty weapon name and damage read as a dash too", () => {
+  const blank = { name: " ", grip: "2h", range: "", damage: "", durability: 0, features: "" } as const;
+  expect(textsOf(sectionNamed(render(sampleCharacter({ weapons: [blank] })), "Gear"), "tbody td")).toEqual(["—", "2h", "—", "—", "0", "—"]);
+});
