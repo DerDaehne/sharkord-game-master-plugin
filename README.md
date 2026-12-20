@@ -33,6 +33,24 @@ What works:
   advancement, a failed check can be pushed once for a condition you choose,
   the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
+- English and German, chosen by each user (see [Language](#language))
+
+## Language
+
+The plugin's pages, sheets, badges, notifications and chat cards come in
+English and German. Each user picks one under "Language" ("Sprache") at the top
+of the "Dragonbane" page. The choice is stored with the user on the server, so
+it holds after a reload and on every device, and it switches every open part of
+the plugin at once; a session that was already open elsewhere follows after a
+reload. Without a choice the plugin follows the browser: the first of its
+languages that is German or English, else English.
+
+Sharkord itself has no German, so its own menus and settings stay English, as do
+the page names "Dragonbane" and "GM" in the sidebar, the commands and their form
+fields, and for now the server's messages: errors, answers and the text of the
+chat lines. Game terms follow the German rulebook (TP, WP, STÄ, Vorteil, Drache,
+Strapazieren). What is stored is the same in both languages, so two players
+with different languages see the same character.
 
 ## Requirements
 
