@@ -30,7 +30,7 @@ import {
   type SheetBlockProps,
 } from "./fields";
 
-const CONDITION_OF = Object.fromEntries(
+export const CONDITION_OF = Object.fromEntries(
   Object.entries(CONDITION_ATTRIBUTE).map(([condition, attribute]) => [attribute, condition]),
 ) as Record<AttributeKey, ConditionKey>;
 const DAMAGE_BONUSES: readonly DamageBonus[] = ["none", "d4", "d6"];

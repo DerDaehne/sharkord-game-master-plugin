@@ -4,8 +4,8 @@ import type { Texts } from "./en";
 // Unconfirmed, not covered by those chapters: "Beruf", "Alter", "Schwäche", "Andenken", "Bewegung", "Geübt",
 // "Steigerung", "Steig.", "Reichw.", "Erfolg", "Fehlschlag", "Runde", "Notizen", "Attribute", "Attribut", "Zustände",
 // "Münzen", "Gegenstände", "keiner", "Trefferpunkte", "Willenskraft", "Probe", "Fertigkeitsprobe", "Gruppe",
-// "Wurf", "Würfe", "Karte", "Am Zug", "Art", "WP-Kosten".
-// "Angeborene Fähigkeit" is unconfirmed too: the chapter on kin was not at hand; a human corrects it.
+// "Wurf", "Würfe", "Karte", "Am Zug", "Art", "WP-Kosten", "Werte", "Gepäck", "Sekundäre Fertigkeiten", "passiv".
+// "Angeborene Fähigkeit" and "Angeborene Fähigkeiten" are unconfirmed too: the chapter on kin was not at hand; a human corrects them.
 export const de = {
   attributes: { STR: "STÄ", CON: "KON", AGL: "GEW", INT: "INT", WIL: "WIL", CHA: "CHA" },
   conditions: {
@@ -60,6 +60,28 @@ export const de = {
     save: "Speichern",
     saved: "Gespeichert",
     discarded: "Änderungen verworfen",
+    editSheet: "Bogen bearbeiten",
+    done: "Fertig",
+  },
+  view: {
+    stats: "Werte",
+    hitPoints: "Trefferpunkte",
+    willpowerPoints: "Willenskraft",
+    conditionActive: "aktiv",
+    conditionInactive: "nicht aktiv",
+    legend: "● geübt · ◆ für eine Steigerung markiert",
+    trained: "geübt",
+    marked: "für eine Steigerung markiert",
+    coreSkills: "Grundfertigkeiten",
+    weaponSkills: "Waffenfertigkeiten",
+    secondarySkills: "Sekundäre Fertigkeiten",
+    innateAbilities: "Angeborene Fähigkeiten",
+    heroicAbilities: "Heroische Talente",
+    passive: "passiv",
+    gear: "Ausrüstung",
+    inventory: "Gepäck",
+    coins: (gold: number, silver: number, copper: number) => `${gold} Gold · ${silver} Silber · ${copper} Kupfer`,
+    none: "Keine",
   },
   sheet: {
     character: "Charakter",
