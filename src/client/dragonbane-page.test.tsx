@@ -584,3 +584,13 @@ test("every class on the page occurs in the host's ui sources", async () => {
   for (const token of ["shadow-lg", "text-destructive", "rounded-xl", "rounded-md", "bg-destructive"]) expect(seen).toContain(token);
   expect([...seen].filter((token) => !hostTokens.has(token))).toEqual([]);
 });
+
+test("Done stands first in the controls, where Edit sheet stood, and the row keeps the button's height once a change takes Done away", async () => {
+  await mount([asta]);
+  const row = () => statuses()[0]!.parentElement as HTMLElement;
+  expect([row().firstElementChild?.textContent, row().style.minHeight]).toEqual(["Edit sheet", "36px"]);
+  await editSheet();
+  expect([row().firstElementChild?.textContent, row().style.minHeight]).toEqual(["Done", "36px"]);
+  typeInto(field("HP current"), "4");
+  expect([row().children.length, row().style.minHeight]).toEqual([1, "36px"]);
+});
