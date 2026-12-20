@@ -2,8 +2,9 @@ import type { Texts } from "./en";
 
 // Game terms follow the German rulebook's chapters on skills, heroic abilities and gear (terms only, no sentence).
 // Unconfirmed, not covered by those chapters: "Beruf", "Alter", "Schwäche", "Andenken", "Bewegung", "Geübt",
-// "Steigerung", "Steig.", "Reichw.", "Erfolg", "Fehlschlag", "Runde", "Notizen", "Attribute", "Zustände", "Münzen",
-// "Gegenstände", "keiner", "Trefferpunkte", "Willenskraft".
+// "Steigerung", "Steig.", "Reichw.", "Erfolg", "Fehlschlag", "Runde", "Notizen", "Attribute", "Attribut", "Zustände",
+// "Münzen", "Gegenstände", "keiner", "Trefferpunkte", "Willenskraft", "Probe", "Fertigkeitsprobe", "Gruppe",
+// "Wurf", "Würfe", "Karte", "Am Zug".
 export const de = {
   attributes: { STR: "STÄ", CON: "KON", AGL: "GEW", INT: "INT", WIL: "WIL", CHA: "CHA" },
   conditions: {

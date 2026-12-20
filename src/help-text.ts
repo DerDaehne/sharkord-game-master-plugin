@@ -32,6 +32,7 @@ const en = [
   "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
 ];
 
+// Game terms as in the texts; unconfirmed, not covered by the rulebook chapters at hand: "NSC", "Probe", "Wurf", "Steigerung".
 const de = [
   "Spielleitungs-Helfer für Pen-and-Paper-Runden.",
   "Befehle öffnen ein kleines Formular: den Befehl tippen, Enter drücken, die Felder ausfüllen und senden.",
