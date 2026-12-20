@@ -1,6 +1,6 @@
 import type { PluginContext, TInvokerContext } from "@sharkord/plugin-sdk";
 import type { GameMasterContract } from "../contract";
-import { isLanguage, TextError, type Language } from "../texts";
+import { isLanguage, LANGUAGES, TextError, type Language } from "../texts";
 
 type Context = PluginContext<GameMasterContract>;
 type Executes<I, R> = (invoker: TInvokerContext, input: I) => Promise<R>;
@@ -40,6 +40,26 @@ export function inCallerLanguage<I, R>(languages: Languages, executes: Executes<
       throw error;
     }
   };
+}
+
+/**
+ * The client's first write of the language it shows, for a user without a choice. Read and written here,
+ * not by the client: its copy of the user's data may be stale or a failed load, which looks the same as none.
+ */
+export function registerLanguageAdoption(ctx: Context, languages: Languages) {
+  ctx.actions.register({
+    name: "language.adopt",
+    description: "Stores the language the caller's client shows as their choice, unless they have one.",
+    executes: inCallerLanguage(languages, async (invoker, payload: unknown) => {
+      const { language } = (payload ?? {}) as { language?: unknown };
+      if (!isLanguage(language)) throw new TextError("language", (t) => t.server.fields.oneOf(LANGUAGES.join(", ")));
+      // ponytail: read and write are two calls, so a choice another session saves in between is lost;
+      // the write comes once per page load of a user without a choice. Lock per user if that ever shows.
+      const stored = await ctx.userData.get(invoker.userId);
+      if (isLanguage(stored.language)) return;
+      await ctx.userData.set(invoker.userId, { ...stored, language });
+    }),
+  });
 }
 
 /** A command's answer, made once the caller's language is known. */

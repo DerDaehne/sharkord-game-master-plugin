@@ -16,6 +16,8 @@ export type GameMasterContract = {
     "char.delete": { payload: { characterId: string }; response: void };
     "char.setActive": { payload: { characterId: string | null }; response: void };
     "char.voiceState": { payload: { channelId: number }; response: VoiceStateEntry[] };
+    /** stores `language` as the caller's choice unless they have one */
+    "language.adopt": { payload: { language: Language }; response: void };
   };
   commands: {
     "db-roll": { args: RollArgs; response: string };

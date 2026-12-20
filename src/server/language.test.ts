@@ -69,6 +69,50 @@ test("a change of the setting holds for the next text without a reload", async (
   expect([languages.server(), await languages.ofCaller(CALLER)]).toEqual(["de", "de"]);
 });
 
+async function adoptionSetup() {
+  const fake = fakeContext({ users: [{ id: CALLER, roleIds: [2] }], gmRole: 0 });
+  await onLoad(fake.ctx);
+  const adopt = (payload: unknown) => fake.actions.get("language.adopt")!({ userId: CALLER, source: "api", locale: "en" }, payload);
+  return { fake, adopt };
+}
+
+test("the first write stores the browser's language for a user without data", async () => {
+  const { fake, adopt } = await adoptionSetup();
+
+  await adopt({ language: "de" });
+
+  expect(fake.userData.get(CALLER)).toEqual({ language: "de" });
+});
+
+test.each(["en", "de"])("the first write from a stale or failed-load copy keeps the stored choice %s and every other key", async (chosen) => {
+  const { fake, adopt } = await adoptionSetup();
+  fake.userData.set(CALLER, { language: chosen, other: 1 });
+
+  await adopt({ language: chosen === "en" ? "de" : "en" });
+
+  expect(fake.userData.get(CALLER)).toEqual({ language: chosen, other: 1 });
+});
+
+test("the first write keeps the user's other keys and replaces a stored value that is no language", async () => {
+  const { fake, adopt } = await adoptionSetup();
+  fake.userData.set(CALLER, { language: "fr", other: 1 });
+
+  await adopt({ language: "de" });
+
+  expect(fake.userData.get(CALLER)).toEqual({ language: "de", other: 1 });
+});
+
+test.each([[{ language: "fr" }], [{ language: "__proto__" }], [{}], [null], ["de"]])("a first write of %p is refused with the field and stores nothing", async (payload) => {
+  const { fake, adopt } = await adoptionSetup();
+
+  const refusal = await adopt(payload).then(
+    () => "resolved",
+    (error: Error) => error.message,
+  );
+
+  expect([refusal, fake.userData.has(CALLER)]).toEqual(["language: Must be one of en, de.", false]);
+});
+
 test("a setting that is no language counts as English", async () => {
   const { languages } = await setup("fr");
 

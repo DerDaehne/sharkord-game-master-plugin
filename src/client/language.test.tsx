@@ -1,7 +1,7 @@
 import "./test-dom";
 import { ChannelType } from "@sharkord/plugin-sdk";
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { act, type ReactNode } from "react";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { act, StrictMode, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { PARTY_GM_ONLY, type CharacterView, type InitiativeProps } from "../contract";
 import type { CheckResult } from "../dice/check";
@@ -15,7 +15,8 @@ installSdkMock();
 installUiMock();
 
 const { createRoot } = await import("react-dom/client");
-const { useLanguage } = await import("./language");
+const { firstWrite, useLanguage } = await import("./language");
+const { TurnNotifier } = await import("./turn-notifier");
 const { DragonbanePage } = await import("./dragonbane-page");
 const { VoiceSheet } = await import("./voice-sheet");
 const { GmPage } = await import("./gm-page");
@@ -30,6 +31,7 @@ const HAPPY_DOM_LANGUAGES = ["en-US", "en"];
 let roots: Root[] = [];
 
 beforeEach(() => {
+  firstWrite.sent = false;
   sdk.calls = [];
   sdk.payloads = [];
   sdk.answers = {};
@@ -396,4 +398,68 @@ test("the voice sheet's last roll result follows a change of language", async ()
   act(() => setUserData({ language: "de" }));
 
   expect([before, statusTexts(voice.querySelector("[data-sheet]")!)]).toEqual([["Rolled Sneaking: Success."], ["Sneaking gewürfelt: Erfolg."]]);
+});
+
+/** What the page asked the server to adopt as the user's language, oldest first. */
+const adopted = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "language.adopt");
+
+test("once the user's data has loaded without a choice, the page asks the server once to store the browser's language, never saving its own copy", async () => {
+  browserLanguages(["de-DE", "en"]);
+  setUserData({}, true);
+  render(
+    <>
+      <TurnNotifier />
+      <TurnNotifier />
+      <TurnNotifier />
+    </>,
+  );
+  expect(adopted()).toEqual([]);
+
+  await act(async () => setUserData({}));
+
+  expect([adopted(), sdk.saves]).toEqual([[{ language: "de" }], []]);
+});
+
+test("the development build's double effects still send one first write", async () => {
+  render(
+    <StrictMode>
+      <TurnNotifier />
+    </StrictMode>,
+  );
+  await act(async () => {});
+
+  expect(adopted()).toEqual([{ language: "en" }]);
+});
+
+test.each(["en", "de"])("a stored choice %s sends no first write", async (stored) => {
+  browserLanguages(stored === "de" ? ["en-US"] : ["de-DE"]);
+  setUserData({ language: stored });
+  render(<TurnNotifier />);
+  await act(async () => {});
+
+  expect(adopted()).toEqual([]);
+});
+
+test("a stored value that is no language counts as no choice, so the browser's language is sent", async () => {
+  browserLanguages(["de-DE"]);
+  setUserData({ language: "fr" });
+  render(<TurnNotifier />);
+  await act(async () => {});
+
+  expect(adopted()).toEqual([{ language: "de" }]);
+});
+
+test("after a failed first write the page sends none again, also from components mounted later, and only warns", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    sdk.answers["language.adopt"] = () => Promise.reject(new Error("The server did not answer."));
+    render(<TurnNotifier />);
+    await act(async () => {});
+    render(<TurnNotifier />);
+    await act(async () => {});
+
+    expect([adopted().length, warn.mock.calls.map((call) => String(call[0]))]).toEqual([1, ["Could not store the language en: The server did not answer."]]);
+  } finally {
+    warn.mockRestore();
+  }
 });

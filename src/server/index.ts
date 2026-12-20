@@ -4,6 +4,7 @@ import { registerCharacters } from "./characters";
 import { registerCombat } from "./combat";
 import { registerHelp } from "./help";
 import { PLUGIN_PERMISSIONS } from "./rights";
+import { registerLanguageAdoption } from "./language";
 import { registerRoll } from "./roll";
 import { createWriteQueue } from "./write-queue";
 
@@ -21,6 +22,7 @@ const onLoad = async (ctx: PluginContext<GameMasterContract>) => {
   registerRoll(ctx, characters);
   registerCombat(ctx, writeQueue, characters);
   registerHelp(ctx, characters.languages);
+  registerLanguageAdoption(ctx, characters.languages);
 
   // Pages stay hidden until the plugin enables its UI.
   ctx.ui.enable();
