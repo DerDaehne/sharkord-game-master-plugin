@@ -37,7 +37,7 @@ What works:
   advancement, a failed check can be pushed once for a condition you choose,
   the whole sheet is there to read
 - `/help-gamemaster` for a short reminder
-- English and German, chosen by each user (see [Language](#language))
+- English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
 ## Language
 
@@ -47,12 +47,45 @@ of the "Dragonbane" page. The choice is stored with the user on the server, so
 it holds after a reload and on every device, and it switches every open part of
 the plugin at once; a session that was already open elsewhere follows after a
 reload. Without a choice the plugin follows the browser: the first of its
-languages that is German or English, else English.
+languages that is German or English, else English. The first time the plugin
+opens in a browser for a user without a choice, it stores that browser language
+as the choice, so the server answers in the language the user reads; from then
+on it holds like a choice. A choice already stored is never replaced this way,
+not even from an older session that was open elsewhere.
 
-Sharkord itself has no German, so its own menus and settings stay English, as do
-the page names "Dragonbane" and "GM" in the sidebar, the commands and their form
-fields, and for now the server's messages: errors, answers and the text of the
-chat lines. Game terms follow the German rulebook (TP, WP, STÄ, Vorteil, Drache,
+The user's language also holds for what only they read: the answers and errors
+of the commands (the short message after `/db-roll`, `/db-check`, `/db-combat`
+and `/help-gamemaster`) and the errors in the sheets. The code in front of an
+error (`CHECK_BAD_VALUE: …`) and the field it names (`hp.max: …`) stay the same
+in every language, so an error can be reported either way.
+
+What everyone reads comes in one language for the whole server, set by an admin
+under Server Settings, Game Master, Settings, "Language for chat and commands"
+(English by default, so an update changes nothing):
+
+- the text of the roll, check, push and initiative messages in the channel, and
+  of a secret roll in the game master's list. It is read as each message is
+  sent, so a change shows from the next one; a running initiative tracker
+  changes its text at the next turn or round;
+- the descriptions of the commands and their fields in the chat box. These
+  change only after the plugin is switched off and on (see
+  [Install or update by hand](#install-or-update-by-hand)), since registering a
+  command again writes an error line to the plugin log.
+
+The cards under a message (dice, check, initiative) are drawn by each reader in
+their own language. So a German player on a server set to English reads the
+English sentence of a roll and then the German card below it; that is intended,
+the channel reads in one language. Screen readers read the sentences in the
+channel with Sharkord's language, English, since Sharkord removes the language
+mark from message text; the game master's list of secret rolls marks each roll
+with its language. An error of the plugin is written to the plugin log in the
+language of the user who got it, with its code in front.
+
+Sharkord itself has no German, so its own menus and settings (the plugin's
+settings form included) stay English, as do the page names "Dragonbane" and
+"GM" in the sidebar, the command names, their form fields and the words typed
+into them (`term`, `value`, `mode`, `boon`, `bane`, `sub`, `start`, `add` …).
+Game terms follow the German rulebook (TP, WP, STÄ, Vorteil, Drache,
 Strapazieren). What is stored is the same in both languages, so two players
 with different languages see the same character.
 
@@ -115,9 +148,9 @@ the ones inside that folder.
 but the server ties them to the plugin folder. If the folder `plugins/game-master`
 disappears (deleted, renamed or moved), or you choose "Remove Plugin" in Server
 Settings, Plugins, the server treats the plugin as uninstalled and deletes it
-together with its data: **all characters are lost**, and the "Game master role"
-and the plugin's permissions are reset. This happens within seconds of the
-change, and at the next server start. The plugin has no export; back up the
+together with its data: **all characters are lost**, the settings "Game master
+role" and "Language for chat and commands" and the plugin's permissions are
+reset. This happens within seconds of the change, and at the next server start. The plugin has no export; back up the
 server's data folder. Stop the server, then copy the whole data folder, or at
 least `db.sqlite` together with the `db.sqlite-wal` and `db.sqlite-shm` files
 next to it: the server keeps recent changes in `db.sqlite-wal`, so a copy of
