@@ -18,6 +18,10 @@ expect breakage between Sharkord releases.
 What works:
 
 - a "Dragonbane" page with your characters and their sheets, and a Help area
+- abilities on the sheet, apart from the skills: innate and heroic ones, each
+  with its kind and WP cost as the book gives it (a number, nothing, or a word
+  such as "variable"); using one takes no WP off by itself, so press "−1" beside
+  WP in the character sheet beside the voice controls
 - `/db-roll` for dice, shown as a card in the channel
 - `/db-check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
@@ -147,6 +151,27 @@ they reload the page.
    above). The list keeps showing the old version until you switch "Game Master"
    off and on again; that loads the new code and shows the new version, so a
    server restart is not needed. Players reload the page for the new client code.
+
+### Going back to an older version
+
+The version that added abilities to the sheet also changed how a character is
+stored. A character from before opens as it was, with no abilities, and is
+stored the new way the next time it is saved: on a page, or by a quick change,
+a roll that marks a skill for advancement or a push in the character sheet
+beside the voice controls. An older build of the plugin cannot read a character
+saved that way. If you install an older build again:
+
+- the character is missing from its player's list on the "Dragonbane" page and
+  from the party on the "GM" page; a page that still shows it from before
+  cannot save it and says "This character was saved by a newer plugin version.
+  Update the plugin.";
+- if it is a player's active character, the older build quietly treats the
+  player as having none: no hit points on the voice card, the character sheet
+  beside the voice controls does not show it, a skill roll answers "You have no
+  active character", and `/db-combat` names the player by their user name.
+
+Nothing is deleted: install the newer build again and every character is back.
+A character not saved since the update still works in the older build.
 
 ### Renamed commands
 
