@@ -60,8 +60,10 @@ export type RollPayload =
   | { kind: "skill"; skillIndex: number; mode?: CheckMode }
   | { kind: "push"; condition: ConditionKey };
 
-/** What `roll` refuses a push with when the caller's last roll was no failed skill roll; the sheet compares the whole text. */
+/** What `roll` refuses a push with when the caller's last roll was no failed skill roll. */
 export const ROLL_NO_PUSH = "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.";
+/** Whether a refusal of `roll` is ROLL_NO_PUSH: the whole text, never a part of it. */
+export const isNoPush = (text: string | undefined) => text === ROLL_NO_PUSH;
 /** What `roll` refuses a push with when the character already has the condition; the roll can still be pushed with another one. */
 export const ROLL_PUSH_TAKEN = "ROLL_PUSH_TAKEN: That condition is already active. Choose another one.";
 
@@ -177,9 +179,10 @@ export type CharacterPush =
   | { type: "activeCharacter"; userId: number; characterId: string | null }
   | { type: "voiceState"; userId: number; state: PublicCharacterState | null };
 
-/**
- * What char.listParty rejects a caller without the game master role with. The
- * host passes an action's error text through unchanged, so the client tells
- * "no access" from other load failures by comparing the whole text.
- */
+/** What char.listParty rejects a caller without the game master role with. */
 export const PARTY_GM_ONLY = "Only the game master can see the whole party.";
+/**
+ * Whether a refusal of char.listParty is PARTY_GM_ONLY. The host passes an action's error text
+ * through unchanged, so "no access" is told from other load failures by the whole text.
+ */
+export const isPartyGmOnly = (text: string | undefined) => text === PARTY_GM_ONLY;

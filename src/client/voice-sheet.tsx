@@ -7,7 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import {
   CONDITION_ATTRIBUTE,
-  ROLL_NO_PUSH,
+  isNoPush,
   type CharacterPatch,
   type CharacterView,
   type CheckMode,
@@ -290,7 +290,7 @@ function SkillRolls({ character }: { character: CharacterView }) {
         onRoll={(skill, index) => void roll(skill, index)}
       />
       {/* The server has no roll to push after ROLL_NO_PUSH; any other refusal leaves the offer to try again. */}
-      {failed !== undefined && error !== ROLL_NO_PUSH && (
+      {failed !== undefined && !isNoPush(error) && (
         <PushOffer
           name={failed}
           conditions={character.conditions}

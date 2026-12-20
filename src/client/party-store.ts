@@ -1,6 +1,6 @@
 import { createCallAction, usePush } from "@sharkord/plugin-sdk/client";
 import { useSyncExternalStore } from "react";
-import { PARTY_GM_ONLY, type CharacterPatch, type CharacterView, type GameMasterContract } from "../contract";
+import { isPartyGmOnly, type CharacterPatch, type CharacterView, type GameMasterContract } from "../contract";
 import { errorMessage } from "./character-list";
 import { applyPartyPush, createReloadThrottle } from "./party";
 
@@ -78,7 +78,7 @@ async function load() {
     if (run !== loadRun) return;
     pushesDuringLoad = undefined;
     const message = errorMessage(error);
-    const noAccess = message === PARTY_GM_ONLY;
+    const noAccess = isPartyGmOnly(message);
     setState({ status: noAccess ? "noAccess" : "failed", voiceOnly, characters: [], deletedIds, error: message });
   }
 }
