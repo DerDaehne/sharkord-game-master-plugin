@@ -1,8 +1,9 @@
 import "./test-dom";
+import { ChannelType } from "@sharkord/plugin-sdk";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import type { CharacterView, InitiativeProps } from "../contract";
+import { PARTY_GM_ONLY, type CharacterView, type InitiativeProps } from "../contract";
 import type { CheckResult } from "../dice/check";
 import { roll } from "../dice/dice";
 import type { Language } from "../texts";
@@ -35,6 +36,7 @@ beforeEach(() => {
   sdk.users = [{ id: 7, name: "Mira" }];
   sdk.currentVoiceChannelId = undefined;
   sdk.selectedChannelId = 1;
+  sdk.channels = [{ id: 1, name: "General", type: ChannelType.TEXT }];
 });
 
 afterEach(async () => {
@@ -298,4 +300,100 @@ test.each(languages)("each chat card is read in %s", (language) => {
     { lang: language, owner: "DIV" },
     { lang: language, owner: "DIV" },
   ]);
+});
+
+test("a new choice replaces the stored one and keeps the rest of the user's data, provisional until the sheet redesign", async () => {
+  setUserData({ language: "de", lastRoll: 12 });
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+
+  await choose(labelled(page, "Sprache")!, "en");
+
+  expect(sdk.saves).toEqual([{ lastRoll: 12, language: "en" }]);
+  expect(labelled(page, "Language")?.value).toBe("en");
+});
+
+test("while a choice is being saved the select shows it, provisional until the sheet redesign", async () => {
+  let answer = () => {};
+  sdk.answerSave = () => new Promise<void>((resolve) => (answer = resolve));
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+
+  await choose(labelled(page, "Language")!, "de");
+  const during = labelled(page, "Language")?.value;
+  await act(async () => answer());
+
+  expect([during, labelled(page, "Sprache")?.value]).toEqual(["de", "de"]);
+});
+
+test("a choice after a failed save clears the error, provisional until the sheet redesign", async () => {
+  sdk.answerSave = () => Promise.reject(new Error("Insufficient permissions"));
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+  await choose(labelled(page, "Language")!, "de");
+  const failed = page.querySelector('[role="alert"]')?.textContent;
+
+  sdk.answerSave = () => Promise.resolve();
+  await choose(labelled(page, "Language")!, "de");
+
+  expect([failed, sdk.saves.length, labelled(page, "Sprache")?.value, page.querySelector('[role="alert"]') === null]).toEqual([
+    "Not saved: Insufficient permissions",
+    2,
+    "de",
+    true,
+  ]);
+});
+
+test.each(["en", "de"] as const)("the Dragonbane page is read in %s while it loads, after a failed load and without a character", async (language) => {
+  setUserData({ language });
+  const loading = render(<DragonbanePage />);
+  const loadingLang = loading.firstElementChild?.getAttribute("lang");
+  act(() => roots.pop()!.unmount());
+  const failed = render(<DragonbanePage />);
+  await act(async () => sdk.rejectList(new Error("The server did not answer.")));
+  const failedLang = failed.firstElementChild?.getAttribute("lang");
+  act(() => roots.pop()!.unmount());
+  const empty = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([]));
+
+  expect([loadingLang, failedLang, empty.firstElementChild?.getAttribute("lang")]).toEqual([language, language, language]);
+});
+
+test.each(["en", "de"] as const)("the GM page's no-access notice is read in %s", async (language) => {
+  setUserData({ language });
+  sdk.answers["char.listParty"] = () => Promise.reject(new Error(PARTY_GM_ONLY));
+  const gm = render(<GmPage />);
+  await act(async () => {});
+
+  expect(langOf(gm.querySelector("h1"))).toEqual({ lang: language, owner: "DIV" });
+});
+
+const statusTexts = (scope: ParentNode) => Array.from(scope.querySelectorAll('[role="status"]'), (status) => status.textContent);
+
+test("a notice on the Dragonbane page follows a change of language", async () => {
+  sdk.answers["char.create"] = async () => sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000009", name: "Ylva", active: false });
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+  const name = labelled(page, "New character's name") as unknown as HTMLInputElement;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Ylva");
+  act(() => name.dispatchEvent(new Event("input", { bubbles: true })));
+  await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "Create character"));
+  const before = statusTexts(page);
+
+  act(() => setUserData({ language: "de" }));
+
+  expect([before.includes("Ylva created."), statusTexts(page).includes("Ylva angelegt.")]).toEqual([true, true]);
+});
+
+test("the voice sheet's last roll result follows a change of language", async () => {
+  sdk.answers.roll = async (): Promise<CheckResult> => ({ value: 14, rolls: [7], keptIndex: 0, outcome: "success" });
+  const voice = render(<VoiceSheet />);
+  await act(async () => sdk.resolveList([asta]));
+  await click(voice.querySelector("button"));
+  await click(Array.from(voice.querySelectorAll("[data-sheet] li button")).find((button) => button.textContent === "Roll"));
+  const before = statusTexts(voice.querySelector("[data-sheet]")!);
+
+  act(() => setUserData({ language: "de" }));
+
+  expect([before, statusTexts(voice.querySelector("[data-sheet]")!)]).toEqual([["Rolled Sneaking: Success."], ["Sneaking gewürfelt: Erfolg."]]);
 });
