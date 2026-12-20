@@ -11,6 +11,7 @@ function base(): Character {
     ...newCharacter(ID, 7),
     name: "Ylva",
     skills: [{ name: "Sneaking", attribute: "AGL", value: 12, trained: true, advancement: false }],
+    abilities: [{ name: "Keen nose", kind: "innate", wpCost: "" }],
     weapons: [{ name: "Bow", grip: "2h", range: "100", damage: "d12", durability: 6, features: "" }],
     armor: { name: "Leather", rating: 1 },
     gear: [{ name: "Rope", quantity: 1 }],
@@ -18,6 +19,7 @@ function base(): Character {
 }
 
 const skill = base().skills[0]!;
+const ability = base().abilities[0]!;
 const weapon = base().weapons[0]!;
 const text = (length: number) => "x".repeat(length);
 
@@ -67,6 +69,15 @@ const invalidPatches: [string, string, unknown][] = [
   ["skills[0].trained", "trained that is no boolean", { skills: [{ ...skill, trained: "y" }] }],
   ["skills[0].advancement", "a missing advancement", { skills: [{ ...skill, advancement: undefined }] }],
   ["skills[1].extra", "an unknown skill field", { skills: [skill, { ...skill, extra: 1 }] }],
+  ["abilities", "abilities that are no list", { abilities: {} }],
+  ["abilities", "more than 20 abilities", { abilities: Array(21).fill(ability) }],
+  ["abilities[0].name", "an empty ability name", { abilities: [{ ...ability, name: "" }] }],
+  ["abilities[0].name", "an ability name over 40 characters", { abilities: [{ ...ability, name: text(41) }] }],
+  ["abilities[0].kind", "an ability kind sent as its shown text", { abilities: [{ ...ability, kind: "Heroic" }] }],
+  ["abilities[0].kind", "a missing ability kind", { abilities: [{ name: ability.name, wpCost: ability.wpCost }] }],
+  ["abilities[0].wpCost", "a WP cost over 20 characters", { abilities: [{ ...ability, wpCost: text(21) }] }],
+  ["abilities[0].wpCost", "a WP cost that is a number", { abilities: [{ ...ability, wpCost: 3 }] }],
+  ["abilities[1].extra", "an unknown ability field", { abilities: [ability, { ...ability, extra: 1 }] }],
   ["weapons", "more than 10 weapons", { weapons: Array(11).fill(weapon) }],
   ["weapons[0].name", "a weapon name over 40 characters", { weapons: [{ ...weapon, name: text(41) }] }],
   ["weapons[0].grip", "an unknown grip", { weapons: [{ ...weapon, grip: "3h" }] }],
@@ -118,7 +129,10 @@ const SENTENCE = /^[A-Z][^]*\.$/;
 /** a path like "hp.max" or "skills[0].name" inside the text */
 const FIELD_PATH = /\w[.[]\w/;
 /** prefixes that lead to no single value of the sheet, so the client shows their message for the whole form */
-const FORM_LEVEL = new Set(["patch", "foo", "attributes", "attributes.FOO", "hp", "hp.temp", "damageBonus.CON", "skills", "skills[1].extra", "weapons", "helmet", "gear"]);
+const FORM_LEVEL = new Set([
+  ...["patch", "foo", "attributes", "attributes.FOO", "hp", "hp.temp", "damageBonus.CON", "skills", "skills[1].extra"],
+  ...["abilities", "abilities[1].extra", "weapons", "helmet", "gear"],
+]);
 
 for (const [path, wrong, patch] of invalidPatches) {
   test(`${path}: the message for ${wrong} is a sentence without a field path, shown as is at its field`, () => {
@@ -136,6 +150,29 @@ for (const [path, wrong, patch] of invalidPatches) {
 test("the length rules read as sentences, without a lower bound of 0", () => {
   expect(rejection(() => applyPatch(base(), { notes: text(4001) }))).toBe("notes: Must be at most 4000 characters long.");
   expect(rejection(() => applyPatch(base(), { name: "" }))).toBe("name: Must be 1 to 60 characters long.");
+});
+
+test("too many abilities and an unknown kind are refused in the words of the other lists and choices", () => {
+  expect(rejection(() => applyPatch(base(), { abilities: Array(21).fill(ability) }))).toBe("abilities: Must have at most 20 entries.");
+  expect(rejection(() => applyPatch(base(), { abilities: [{ ...ability, kind: "spell" }] }))).toBe("abilities[0].kind: Must be one of innate, heroic.");
+});
+
+test("20 abilities with names of 1 and 40 characters and WP costs from empty to 20 characters are accepted", () => {
+  const edges = [
+    { name: "x", kind: "innate", wpCost: "" },
+    { name: text(40), kind: "heroic", wpCost: text(20) },
+  ] as const;
+  const abilities = Array.from({ length: 20 }, (_, index) => edges[index % 2]!);
+
+  expect(applyPatch(base(), { abilities }).abilities).toEqual(abilities);
+});
+
+test("a patch with abilities replaces the whole list, and one without them keeps it", () => {
+  const two = { ...base(), abilities: [ability, { name: "Iron will", kind: "heroic" as const, wpCost: "3" }] };
+  const replacement = [{ name: "Fast learner", kind: "heroic" as const, wpCost: "variabel" }];
+
+  expect(applyPatch(two, { abilities: replacement }).abilities).toEqual(replacement);
+  expect(applyPatch(two, { name: "Ylva" }).abilities).toEqual(two.abilities);
 });
 
 test("the refusals of a stored character are whole sentences without a prefix", () => {
@@ -189,6 +226,10 @@ test("a stored character under another owner's key is refused as not found", () 
 
 test("a stored character with a malformed id is refused as not found, even under that same key", () => {
   expect(() => readStoredCharacter({ ...base(), id: "7:x" }, "7:x")).toThrow(/^[A-Z][^:]*\.$/);
+});
+
+test("a new character starts with no abilities", () => {
+  expect(newCharacter(ID, 7).abilities).toEqual([]);
 });
 
 test("the public state holds name, pools and only the active conditions in their fixed order", () => {

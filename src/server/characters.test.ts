@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
-import { OWNER_ROLE_ID, PARTY_GM_ONLY, type Character, type CharacterPatch, type CharacterView, type VoiceStateEntry } from "../contract";
+import {
+  CHARACTER_SCHEMA_VERSION,
+  OWNER_ROLE_ID,
+  PARTY_GM_ONLY,
+  type Character,
+  type CharacterPatch,
+  type CharacterView,
+  type VoiceStateEntry,
+} from "../contract";
 import { applyPatch, newCharacter } from "./character-schema";
 import { registerCharacters } from "./characters";
 import { fakeContext, type FakeOptions } from "./fake-context";
@@ -30,6 +38,7 @@ const NOT_IN_VOICE = "You are not connected to this voice channel.";
 const UNKNOWN_USER = "Your account was not found. Sign in again.";
 const LIMIT = "You already have 10 characters. Delete one first.";
 const GM_ONLY = "Only the game master can see the whole party.";
+const NEWER = "This character was saved by a newer plugin version. Update the plugin.";
 
 async function setup(options: Partial<FakeOptions> = {}) {
   const fake = fakeContext({ users: USERS, gmRole: GM_ROLE, voice: new Map([[VOICE, [ALICE, BOB]]]), ...options });
@@ -344,6 +353,7 @@ function worstCaseCharacter(id: string, owner: number): Character {
     wp: { current: 30, max: 30 },
     movement: 30,
     skills: Array.from({ length: 60 }, () => ({ name: text(40), attribute: "STR", value: 20, trained: false, advancement: false })),
+    abilities: Array.from({ length: 20 }, () => ({ name: text(40), kind: "innate", wpCost: text(20) })),
     weapons: Array.from({ length: 10 }, () => ({ name: text(40), grip: "2h", range: text(20), damage: text(20), durability: 99, features: text(200) })),
     armor: { name: text(40), rating: 20 },
     helmet: { name: text(40), rating: 20 },
@@ -352,8 +362,8 @@ function worstCaseCharacter(id: string, owner: number): Character {
   });
 }
 
-test("a push of a fully filled character stays below 64 KB", async () => {
-  const { call, create, pushes } = await setup();
+test("a fully filled character stays below 64 KB as a stored record and as a push", async () => {
+  const { call, create, pushes, stored } = await setup();
   const big = await create(BIG_ID, "Big");
   await call("char.setActive", BIG_ID, { characterId: null });
   const { schemaVersion: _, id: __, ownerUserId: ___, ...patch } = worstCaseCharacter(big.id, BIG_ID);
@@ -363,8 +373,13 @@ test("a push of a fully filled character stays below 64 KB", async () => {
 
   const [push] = pushes;
   expect(push?.data.type).toBe("character");
-  // The data model's worst case: 45 934 bytes, limit 65 536.
-  expect(Buffer.byteLength(JSON.stringify(push!.data))).toBe(45_934);
+  // The data model's worst case: 45 886 and 45 934 bytes before the abilities, which add 15 for
+  // `,"abilities":[]` and 20 entries of 219 bytes (`{"name":"` 9, 40 × 3, `","kind":"innate","wpCost":"` 28,
+  // 20 × 3, `"}` 2) with 19 commas between them: 4 414 bytes more each.
+  const record = Buffer.byteLength(stored.get(`char:${big.id}`)!);
+  const fullPush = Buffer.byteLength(JSON.stringify(push!.data));
+  expect([record, fullPush]).toEqual([50_300, 50_348]);
+  expect(Math.max(record, fullPush)).toBeLessThan(65_536);
 });
 
 test("an update pushes the full record only to the owner and the game masters, the voice channel gets public values", async () => {
@@ -387,6 +402,62 @@ test("an update pushes the full record only to the owner and the game masters, t
       state: { characterId: alices.id, name: "Ylva", hp: { current: 10, max: 10 }, wp: { current: 10, max: 10 }, conditions: ["scared"] },
     },
   });
+});
+
+const ABILITIES = [
+  { name: "Keen nose", kind: "innate", wpCost: "" },
+  { name: "Iron will", kind: "heroic", wpCost: "3" },
+] as const;
+const PUBLIC_FIELDS = ["characterId", "name", "hp", "wp", "conditions"];
+
+test("a game master's change of the abilities goes in the full record to the owner and the game masters, never to the voice channel", async () => {
+  const { call, create, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+
+  await call("char.update", GM, { characterId: alices.id, patch: { abilities: ABILITIES } });
+  const states = (await call("char.voiceState", ALICE, { channelId: VOICE }, { currentVoiceChannelId: VOICE })) as VoiceStateEntry[];
+
+  const [toUsers, toVoice] = pushes;
+  expect(toUsers!.to === "users" && [...toUsers!.userIds].sort()).toEqual([OWNER, ALICE, GM]);
+  expect(toUsers!.data.type === "character" && toUsers!.data.character.abilities).toEqual([...ABILITIES]);
+  expect([toVoice!.to, toVoice!.data.type === "voiceState" && Object.keys(toVoice!.data.state!)]).toEqual(["voice", PUBLIC_FIELDS]);
+  expect(states.map(({ state }) => Object.keys(state))).toEqual([PUBLIC_FIELDS]);
+});
+
+test("another player cannot change a character's abilities and learns nothing about it", async () => {
+  const { call, create, storedCharacter, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+
+  expect(await rejection(call("char.update", BOB, { characterId: alices.id, patch: { abilities: ABILITIES } }))).toBe(NOT_FOUND);
+  expect([storedCharacter(alices.id)?.abilities, pushes.length]).toEqual([[], 0]);
+});
+
+test("a new character is stored with no abilities", async () => {
+  const { create, storedCharacter } = await setup();
+  const alices = await create(ALICE, "Ylva");
+
+  expect([alices.abilities, storedCharacter(alices.id)?.abilities]).toEqual([[], []]);
+});
+
+// What an older plugin does with a record a newer one saved, shown with a record one version ahead.
+test("a character saved by a newer plugin counts as no active character and is left out of every list, and stays stored", async () => {
+  const { call, create, stored, listMine, errors } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  const key = `char:${alices.id}`;
+  const newer = JSON.stringify({ ...JSON.parse(stored.get(key)!), schemaVersion: CHARACTER_SCHEMA_VERSION + 1 });
+  stored.set(key, newer);
+  const inVoice = { currentVoiceChannelId: VOICE };
+
+  const states = await call("char.voiceState", ALICE, { channelId: VOICE }, inVoice);
+  const atTable = await call("char.listParty", GM, { voiceOnly: true }, inVoice);
+  const party = await call("char.listParty", GM, { voiceOnly: false });
+
+  expect([states, atTable, party, await listMine(ALICE)]).toEqual([[], [], [], []]);
+  expect(await rejection(call("char.get", ALICE, { characterId: alices.id }))).toBe(NEWER);
+  expect(errors).toEqual([`Skipped character ${key}: ${NEWER}`, `Skipped character ${key}: ${NEWER}`]);
+  expect([stored.get(key) === newer, stored.get(`active:${ALICE}`)]).toEqual([true, JSON.stringify(alices.id)]);
 });
 
 test("deleting the active character pushes the deletion, a cleared pointer and an empty voice state", async () => {

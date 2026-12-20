@@ -1,4 +1,5 @@
 import {
+  ABILITY_KINDS,
   ATTRIBUTE_KEYS,
   CHARACTER_SCHEMA_VERSION,
   CONDITION_ATTRIBUTE,
@@ -115,6 +116,7 @@ const editableShape: Record<string, Check> = {
     60,
     record({ name: text(1, 40), attribute: oneOf(ATTRIBUTE_KEYS), value: int(0, 20), trained: bool, advancement: bool }),
   ),
+  abilities: list(20, record({ name: text(1, 40), kind: oneOf(ABILITY_KINDS), wpCost: text(0, 20) })),
   weapons: list(
     10,
     record({
@@ -169,6 +171,7 @@ export function newCharacter(id: string, ownerUserId: number): Character {
     movement: 10,
     damageBonus: { STR: "none", AGL: "none" },
     skills: [],
+    abilities: [],
     weapons: [],
     armor: null,
     helmet: null,
@@ -200,18 +203,36 @@ export function isCharacterId(value: unknown): value is string {
 
 export const ownerOf = (characterId: string) => Number(characterId.slice(0, characterId.indexOf(":")));
 
-/** A stored value as a character, or a CharacterError when it is unusable or does not belong under `characterId`. */
+type StoredRecord = Record<string, unknown>;
+
+/** Step v turns a record of version v into one of version v + 1: a new object, its input left as it was. */
+const MIGRATIONS: Record<number, (old: StoredRecord) => StoredRecord> = {
+  1: (old) => ({ ...old, schemaVersion: 2, abilities: [] }),
+};
+
+const isOlderVersion = (version: unknown): version is number =>
+  Number.isInteger(version) && (version as number) >= 1 && (version as number) < CHARACTER_SCHEMA_VERSION;
+
+// Nothing is written back here: the next save stores the migrated record.
+function migrate(stored: StoredRecord): StoredRecord {
+  let record = stored;
+  while (isOlderVersion(record.schemaVersion)) record = MIGRATIONS[record.schemaVersion]!(record);
+  return record;
+}
+
+/** A stored value as a character of the current version, or a CharacterError when it is unusable or does not belong under `characterId`. */
 export function readStoredCharacter(value: unknown, characterId: string): Character {
   const version = isPlainObject(value) ? value.schemaVersion : undefined;
   if (typeof version === "number" && version > CHARACTER_SCHEMA_VERSION) {
     throw new CharacterError("This character was saved by a newer plugin version. Update the plugin.");
   }
+  const current = isPlainObject(value) ? migrate(value) : value;
   try {
-    validateCharacter(value, "");
+    validateCharacter(current, "");
   } catch {
     throw new CharacterError("This character's stored data is invalid. Ask the game master to delete it.");
   }
-  const character = value as Character;
+  const character = current as Character;
   if (character.id !== characterId || character.ownerUserId !== ownerOf(characterId)) {
     throw new CharacterError("This character's stored data is invalid. Ask the game master to delete it.");
   }

@@ -77,7 +77,7 @@ export const DICE_ROLL_COMPONENT = "dice-roll";
 /** Name of the message component that draws a check's dice and outcome. */
 export const CHECK_ROLL_COMPONENT = "check-roll";
 
-export const CHARACTER_SCHEMA_VERSION = 1;
+export const CHARACTER_SCHEMA_VERSION = 2;
 export const MAX_CHARACTERS_PER_USER = 10;
 // Host role that owns the server; the SDK does not export it.
 export const OWNER_ROLE_ID = 1;
@@ -106,6 +106,10 @@ export type Skill = {
   trained: boolean;
   advancement: boolean;
 };
+export const ABILITY_KINDS = ["innate", "heroic"] as const;
+export type AbilityKind = (typeof ABILITY_KINDS)[number];
+/** `wpCost` is text as the book gives it: a number, nothing or a word such as "variable". */
+export type Ability = { name: string; kind: AbilityKind; wpCost: string };
 export type Weapon = {
   name: string;
   grip: "1h" | "2h";
@@ -118,7 +122,7 @@ export type Protection = { name: string; rating: number };
 export type GearItem = { name: string; quantity: number };
 
 export type Character = {
-  schemaVersion: 1;
+  schemaVersion: typeof CHARACTER_SCHEMA_VERSION;
   /** "<ownerUserId>:<uuid>", set by the server */
   id: string;
   /** set by the server from the caller, never from a payload */
@@ -136,6 +140,7 @@ export type Character = {
   movement: number;
   damageBonus: Record<DamageBonusKey, DamageBonus>;
   skills: Skill[];
+  abilities: Ability[];
   weapons: Weapon[];
   armor: Protection | null;
   helmet: Protection | null;

@@ -3,7 +3,7 @@ import type { CharacterView } from "../contract";
 /** A complete character for client tests; ids follow the server's "<owner>:<uuid>" format. */
 export function sampleCharacter(overrides: Partial<CharacterView> = {}): CharacterView {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: "7:00000000-0000-4000-8000-000000000001",
     ownerUserId: 7,
     name: "Asta",
@@ -19,6 +19,10 @@ export function sampleCharacter(overrides: Partial<CharacterView> = {}): Charact
     movement: 10,
     damageBonus: { STR: "none", AGL: "d4" },
     skills: [{ name: "Sneaking", attribute: "AGL", value: 14, trained: true, advancement: false }],
+    abilities: [
+      { name: "Night eyes", kind: "innate", wpCost: "" },
+      { name: "Steady hand", kind: "heroic", wpCost: "3" },
+    ],
     weapons: [{ name: "Longbow", grip: "2h", range: "100", damage: "d12", durability: 6, features: "Spare string" }],
     armor: { name: "Leather vest", rating: 1 },
     helmet: null,
