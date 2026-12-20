@@ -241,6 +241,9 @@ test("empty values read as a dash and empty lists as None", () => {
   expect([gear.querySelector("table") === null, underSubheading(gear, "Weapons")?.textContent, underSubheading(gear, "Inventory")?.textContent]).toEqual([true, "None", "None"]);
   expect(textsOf(gear, ":scope > p")).toEqual(["None", "Armor: — · Helmet: —", "None", "Coins: 2 gold · 37 silver · 115 copper"]);
   expect([...textsOf(notes, "dd"), notes.querySelector(":scope > p")?.textContent]).toEqual(["—", "—", "—"]);
+
+  const club = { name: "Club", grip: "1h", range: "", damage: "d8", durability: 4, features: " " } as const;
+  expect(textsOf(sectionNamed(render(sampleCharacter({ weapons: [club] })), "Gear"), "tbody td")).toEqual(["Club", "1h", "—", "d8", "4", "—"]);
 });
 
 test("in German the view shows the rulebook's terms and the catalog's groups, and no English text", () => {

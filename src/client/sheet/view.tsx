@@ -322,14 +322,14 @@ function WeaponTable({ weapons }: { weapons: readonly Weapon[] }) {
           {weapons.map((weapon, index) => (
             <tr key={index}>
               <td className="font-medium" style={cellStyle}>
-                {weapon.name}
+                {orDash(weapon.name)}
               </td>
               <td style={cellStyle}>{weapon.grip}</td>
-              <td style={{ ...cellStyle, ...tabular }}>{weapon.range}</td>
-              <td style={cellStyle}>{weapon.damage}</td>
+              <td style={{ ...cellStyle, ...tabular }}>{orDash(weapon.range)}</td>
+              <td style={cellStyle}>{orDash(weapon.damage)}</td>
               <td style={{ ...cellStyle, ...tabular }}>{weapon.durability}</td>
               <td className="text-muted-foreground" style={cellStyle}>
-                {weapon.features}
+                {orDash(weapon.features)}
               </td>
             </tr>
           ))}
