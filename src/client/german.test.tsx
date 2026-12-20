@@ -512,3 +512,130 @@ test("ROLL_NO_PUSH ends the push offer in German as in English, and shows the se
 
   expect([buttonNamed(sheet, "Strapazieren") === undefined, sheet.querySelector('[role="alert"]')?.textContent]).toEqual([true, `Nicht gewürfelt: ${ROLL_NO_PUSH}`]);
 });
+
+test.each([
+  ["outside a voice channel", undefined, "Du bist in keinem Voice-Kanal. Tritt einem bei und aktualisiere, um die Charaktere an deinem Tisch zu sehen."],
+  ["in a voice channel without an active character", 3, "Niemand in deinem Voice-Kanal hat einen aktiven Charakter. Aktualisiere, sobald Spieler beitreten oder einen wählen."],
+] as const)("the GM page's empty voice party %s is explained in German, and no English text", async (_, voiceChannelId, expected) => {
+  sdk.currentVoiceChannelId = voiceChannelId;
+  sdk.answers["char.listParty"] = async () => [asta];
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  sdk.answers["char.listParty"] = async () => [];
+  await click(gm.querySelector('input[type="checkbox"]'));
+
+  expect(gm.querySelector("p")?.textContent).toBe(expected);
+  expect(englishLeft(gm)).toEqual([]);
+});
+
+test("the GM panel of a character deleted elsewhere says so in German, and no English text", async () => {
+  sdk.answers["char.listParty"] = async () => [asta, brann];
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  await click(buttonNamed(gm, "Brann"));
+  act(() => sdk.push({ type: "characterDeleted", characterId: brann.id }));
+  const panel = gm.querySelector("[data-sheet]")!;
+
+  expect([panel.querySelector("h2")?.textContent, panel.querySelector("p")?.textContent]).toEqual([
+    "Charakter gelöscht",
+    "Es gibt ihn nicht mehr; schließe dieses Feld und wähle einen anderen.",
+  ]);
+  expect(englishLeft(gm)).toEqual([]);
+});
+
+test("the GM panel of a character no longer listed says so in German, and no English text", async () => {
+  sdk.answers["char.listParty"] = async () => [asta, brann];
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  await click(buttonNamed(gm, "Brann"));
+  sdk.answers["char.listParty"] = async () => [asta];
+  await click(buttonNamed(gm, "Aktualisieren"));
+
+  expect(gm.querySelector('[data-sheet] [role="status"]')?.textContent).toBe(
+    "Nicht mehr in der Gruppenliste. Das ist der Bogen wie zuletzt geladen; du kannst Änderungen trotzdem speichern.",
+  );
+  expect(englishLeft(gm)).toEqual([]);
+});
+
+test("the voice sheet says in German that the characters are loading, and no English text", async () => {
+  const voice = render(<VoiceSheet />);
+  await click(voice.querySelector("button"));
+
+  expect(voice.querySelector("[data-sheet]")?.textContent).toContain("Deine Charaktere werden geladen…");
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("a failed roll with every condition active says in German that it cannot be pushed, and no English text", async () => {
+  sdk.answers.roll = async () => checkResult("failure");
+  const conditions = { exhausted: true, sickly: true, dazed: true, angry: true, scared: true, disheartened: true };
+  const voice = await openVoiceSheet([{ ...asta, conditions }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  await click(buttonNamed(sheet, "Würfeln"));
+
+  expect(sheet.textContent).toContain("Alle Zustände sind aktiv, darum lässt sich dieser Wurf nicht strapazieren.");
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("a roll into an open channel the sheet does not know names it in German, and no English text", async () => {
+  sdk.selectedChannelId = 99;
+  const voice = await openVoiceSheet([asta]);
+
+  expect(voice.querySelector("[data-sheet]")?.textContent).toContain("Würfe gehen in: den offenen Kanal");
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("a roll and a push of a skill without a name read in German, and no English text", async () => {
+  const unnamed = { name: " ", attribute: "STR" as const, value: 10, trained: false, advancement: false };
+  const outcomes: CheckOutcome[] = ["dragon", "failure", "demon"];
+  sdk.answers.roll = async () => checkResult(outcomes.shift()!);
+  const voice = await openVoiceSheet([{ ...asta, skills: [unnamed] }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  const status = () => sheet.querySelector('[role="status"]')?.textContent;
+  await click(buttonNamed(sheet, "Würfeln"));
+  const dragon = status();
+  await click(buttonNamed(sheet, "Würfeln"));
+  const offer = sheet.querySelector('[role="group"] span')?.textContent;
+  const pushName = buttonNamed(sheet, "Strapazieren")?.getAttribute("aria-label");
+  expect(englishLeft(voice)).toEqual([]);
+  await choose(labelled(sheet, "Zustand, den du nimmst")!, "angry");
+  await click(buttonNamed(sheet, "Strapazieren"));
+
+  expect([dragon, offer, pushName, status()]).toEqual([
+    "Probe gewürfelt: Drache. Die Fertigkeit ist für eine Steigerung markiert.",
+    "Strapazieren (Probe): einen Zustand nehmen",
+    "Probe strapazieren",
+    "Probe strapaziert, Zustand Wütend: Dämon. Die Fertigkeit ist für eine Steigerung markiert.",
+  ]);
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("a deletion on the page and the last character deleted elsewhere are reported in German, and no English text", async () => {
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta, { ...brann, ownerUserId: 7, active: false }]));
+  await click(page.querySelector('[role="menuitem"]'));
+  await click(page.querySelector("[data-dialog] button[data-confirm]"));
+  const deleted = textsOf(page, '[role="status"]');
+  expect(englishLeft(page)).toEqual([]);
+  act(() => roots.pop()!.unmount());
+
+  const last = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+
+  expect([deleted, textsOf(last, '[role="status"]')]).toEqual([["Asta gelöscht."], ["Charakter gelöscht. Es gibt ihn nicht mehr."]]);
+  expect(englishLeft(last)).toEqual([]);
+});
+
+test("the save bar says in German that it is saving, and no English text", async () => {
+  let finish = () => {};
+  sdk.answers["char.update"] = () => new Promise((resolve) => (finish = () => resolve(asta)));
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+  typeInto(labelled(page, "TP aktuell")!, "4");
+  await click(buttonNamed(page, "Speichern"));
+  const saving = buttonNamed(page, "Speichert…") !== undefined;
+  const english = englishLeft(page);
+  await act(async () => finish());
+
+  expect([saving, english]).toEqual([true, []]);
+});
