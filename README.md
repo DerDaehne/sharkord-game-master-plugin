@@ -343,8 +343,10 @@ This is an unofficial fan project. It is not affiliated with, endorsed by or
 sponsored by Free League Publishing. Dragonbane is a trademark of Free League
 Publishing; this project uses the name only to say which game the plugin supports.
 
-The repository contains no rules text, artwork, logos or other material from
-the Dragonbane books. Players enter the content of their own characters.
+The repository contains no rules text, artwork or logos from the Dragonbane
+books. Its content catalog holds short descriptions written for this project,
+game values (numbers and game terms) and page references to the German edition.
+Players enter the content of their own characters.
 
 ## License
 
