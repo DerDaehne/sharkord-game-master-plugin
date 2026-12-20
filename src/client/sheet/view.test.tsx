@@ -259,6 +259,15 @@ test("in German the view shows the rulebook's terms and the catalog's groups, an
   expect(englishIn(shownTexts(view))).toEqual([]);
 });
 
+test("in German every empty list says Keine, and no English text", () => {
+  setUserData({ language: "de" });
+  const view = render(sampleCharacter({ skills: [], abilities: [], weapons: [], gear: [], armor: null, helmet: null, notes: "" }));
+  const nones = Array.from(view.querySelectorAll("h3"), (heading) => heading.nextElementSibling?.textContent);
+
+  expect(nones).toEqual(Array(7).fill("Keine"));
+  expect(englishIn(shownTexts(view))).toEqual([]);
+});
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourceFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
