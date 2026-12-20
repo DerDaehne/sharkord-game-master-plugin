@@ -199,8 +199,13 @@ up as described under Requirements, and the plugin switched on.
 2. Enter a name and press "Create character". The character appears in the list
    and its sheet opens beside it (below it in a narrow window), and the first character you create is the
    active one. You can have at most 10 characters.
-3. Fill in the sheet. A bar "You have unsaved changes" with "Discard" and "Save"
-   appears; press "Save".
+3. The sheet shows as text and numbers under "Stats", "Skills", "Abilities",
+   "Gear" and "Notes". Press "Edit sheet" to fill it in: the sheet becomes a
+   form, and a bar "You have unsaved changes" with "Discard" and "Save" appears
+   once you change something; press "Save". Save and Discard lead back to the
+   read view, where "Saved" or "Changes discarded" shows beside "Edit sheet";
+   "Done", in place of "Edit sheet" while nothing is changed, leads back without
+   saving.
 4. Create a second character and open it: "Set as active" makes it the active
    one. The active character is the one used for the voice badges and the
    initiative order.
@@ -281,7 +286,8 @@ up as described under Requirements, and the plugin switched on.
 4. Open the "GM" page: the party table lists every character with its player, hit
    points, willpower, conditions, movement and damage bonus, live as players
    change their sheets. Click a
-   name to open and edit the whole sheet. "Only my voice channel" narrows the list
+   name to open the whole sheet in a panel, to read; "Edit sheet" below "Played
+   by" makes it a form to edit and save, as on the "Dragonbane" page. "Only my voice channel" narrows the list
    to the active characters of the people in your voice channel; after someone
    joins or leaves, press "Refresh". Players who open the page see "No access".
 5. When someone rolls with `secret` = Yes (you too), a "Secret rolls" button
