@@ -87,6 +87,12 @@ export function registerRoll(
   // one stands until the caller's next roll through the action, and a push through the API may come
   // much later. Store it with a time if a stale push matters in play.
   const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, languages, pushable: new Map() };
+  registerRollCommands(roller, gmRoleId);
+  registerRollAction(roller);
+}
+
+function registerRollCommands(roller: Roller, gmRoleId: () => number) {
+  const { ctx, rollDie, languages } = roller;
   // Read once: registering a command again would log an error per command, so a change shows after off and on.
   const t = TEXTS[languages.server()].server.commands;
   ctx.commands.register({
@@ -119,7 +125,10 @@ export function registerRoll(
       return (language) => checkAnswer(result, language, secret);
     }),
   });
+}
 
+function registerRollAction(roller: Roller) {
+  const { ctx, languages } = roller;
   ctx.actions.register({
     name: "roll",
     description:
