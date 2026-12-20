@@ -310,6 +310,31 @@ test("saving in the sheet sends only the edited field and the row shows the save
   expect(cells("Brann")[1]).toBe("4 / 14");
 });
 
+test("the game master edits a character's abilities in its sheet and saves the whole list", async () => {
+  const changed = [brann.abilities[0]!, { ...brann.abilities[1]!, wpCost: "2" }];
+  sdk.answers["char.update"] = async () => ({ ...brann, abilities: changed });
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  const costs = Array.from(container.querySelectorAll<HTMLLabelElement>("[data-sheet] label"))
+    .filter((label) => label.textContent === "WP cost")
+    .map((label) => document.getElementById(label.htmlFor) as HTMLInputElement);
+  expect(costs.map((cost) => [cost.value, cost.readOnly])).toEqual([
+    ["", false],
+    ["3", false],
+  ]);
+  typeInto(costs[1]!, "2");
+  await click(button("Save"));
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: brann.id, patch: { abilities: changed } });
+  expect(sheetText()).not.toContain("You have unsaved changes");
+});
+
+test("the party table keeps its columns and shows no abilities", async () => {
+  await mount([asta, brann]);
+  const headers = Array.from(container.querySelectorAll("thead th"), (header) => header.textContent);
+  expect(headers).toEqual(["Character", "Player", "HP", "WP", "Conditions", "Movement", "Damage bonus"]);
+  expect(container.querySelector("table")!.textContent!.includes("Night eyes")).toBe(false);
+});
+
 test("a rejected save in the sheet shows the message at its field", async () => {
   sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
   await mount([brann]);

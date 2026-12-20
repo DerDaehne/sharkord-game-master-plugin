@@ -25,6 +25,7 @@ let container: HTMLElement;
 
 beforeEach(() => {
   sdk.calls = [];
+  sdk.payloads = [];
   sdk.answers = {};
   container = document.createElement("div");
   document.body.append(container);
@@ -189,6 +190,34 @@ test("a rejection of a skill that is not saved yet lands at that skill's field",
   expect(names.length).toBe(2);
   expect(names[1]!.getAttribute("aria-invalid")).toBe("true");
   expect(hasFocus(names[1])).toBe(true);
+});
+
+const fieldsLabelled = (text: string) =>
+  Array.from(container.querySelectorAll("label"))
+    .filter((label) => label.textContent === text)
+    .map((label) => document.getElementById(label.htmlFor) as HTMLInputElement);
+
+test("Add ability, a name and Save send the whole ability list with the new heroic entry at the end", async () => {
+  answerSaves(asta);
+  await mount([asta]);
+  await click(button("Add ability"));
+  typeInto(fieldsLabelled("Ability")[2]!, "Fast learner");
+  await click(button("Save"));
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({
+    characterId: asta.id,
+    patch: { abilities: [...asta.abilities, { name: "Fast learner", kind: "heroic", wpCost: "" }] },
+  });
+});
+
+test("a rejection of an ability that is not saved yet lands at that ability's field", async () => {
+  reject("char.update", "abilities[2].name: Must be 1 to 40 characters long.");
+  await mount([asta]);
+  await click(button("Add ability"));
+  await press(button("Save"));
+  const names = fieldsLabelled("Ability");
+  expect(names.map((name) => name.getAttribute("aria-invalid"))).toEqual([null, null, "true"]);
+  expect(document.getElementById(names[2]!.getAttribute("aria-describedby")!)?.textContent).toBe("Must be 1 to 40 characters long.");
+  expect(hasFocus(names[2])).toBe(true);
 });
 
 test("a rejected save that names no field says so at the bar", async () => {

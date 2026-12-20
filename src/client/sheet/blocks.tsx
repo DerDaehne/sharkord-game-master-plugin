@@ -1,6 +1,8 @@
 import {
+  ABILITY_KINDS,
   ATTRIBUTE_KEYS,
   CONDITION_ATTRIBUTE,
+  type Ability,
   type AttributeKey,
   type ConditionKey,
   type DamageBonus,
@@ -204,6 +206,49 @@ export function SheetSkills(props: SheetBlockProps) {
   );
 }
 
+// Heroic: innate abilities come with the kin, usually one, so an added entry is mostly a heroic one.
+const NEW_ABILITY: Ability = { name: "", kind: "heroic", wpCost: "" };
+const abilityColumns = (t: Texts["sheet"]) => [
+  { header: t.ability, width: 112, grow: true },
+  // the select's longest option is the German "Angeborene Fähigkeit"
+  { header: t.kind, width: 192 },
+  { header: t.wpCost, width: 88 },
+];
+
+/** One field per column of abilityColumns; the kind shows in the user's language and sends its key. */
+function abilityCells(t: Texts, ability: Ability, index: number, change: (part: Partial<Ability>) => void) {
+  return [
+    <TextField path={`abilities[${index}].name`} label={t.sheet.ability} value={ability.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <SelectField
+      path={`abilities[${index}].kind`}
+      label={t.sheet.kind}
+      value={ability.kind}
+      options={ABILITY_KINDS}
+      textOf={(kind) => t.abilityKinds[kind]}
+      onChange={(kind) => change({ kind })}
+    />,
+    <TextField path={`abilities[${index}].wpCost`} label={t.sheet.wpCost} value={ability.wpCost} maxLength={20} width={90} onChange={(wpCost) => change({ wpCost })} />,
+  ];
+}
+
+export function SheetAbilities(props: SheetBlockProps) {
+  const { character, onChange } = props;
+  const t = useTexts();
+  const abilities = character.abilities;
+  const change = (index: number, part: Partial<Ability>) => onChange({ abilities: abilities.with(index, { ...abilities[index]!, ...part }) });
+  const rows = abilities.map((ability, index) => ({
+    cells: abilityCells(t, ability, index, (part) => change(index, part)),
+    removeLabel: t.sheet.removeAbility(index + 1),
+    onRemove: () => onChange({ abilities: abilities.toSpliced(index, 1) }),
+  }));
+  return (
+    <Section title={t.sheet.abilities} props={props}>
+      <SheetTable label={t.sheet.abilities} columns={abilityColumns(t.sheet)} rows={rows} />
+      <SheetButton label={t.sheet.addAbility} onClick={() => onChange({ abilities: [...abilities, NEW_ABILITY] })} />
+    </Section>
+  );
+}
+
 const subheadingStyle: CSSProperties = { fontSize: 14, fontWeight: 600, margin: "4px 0 0" };
 const Subheading = ({ children }: { children: ReactNode }) => <h3 style={subheadingStyle}>{children}</h3>;
 
@@ -384,6 +429,7 @@ export function CharacterSheet(props: SheetBlockProps) {
         </div>
         <div style={rightColumnStyle}>
           <SheetSkills {...props} />
+          <SheetAbilities {...props} />
           <SheetEquipment {...props} />
         </div>
       </div>

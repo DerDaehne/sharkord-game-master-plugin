@@ -12,7 +12,7 @@ import type { SheetBlockProps } from "./fields";
 
 // The blocks read the user's language through the SDK, which only exists in the running client.
 installSdkMock();
-const { CharacterSheet, SheetAttributes, SheetEquipment, SheetHeader, SheetNotes, SheetPools, SheetSkills } = await import("./blocks");
+const { CharacterSheet, SheetAbilities, SheetAttributes, SheetEquipment, SheetHeader, SheetNotes, SheetPools, SheetSkills } = await import("./blocks");
 const { createRoot } = await import("react-dom/client");
 let root: Root | undefined;
 // happy-dom's observer never reports, so a table stays in cards unless a test sets a width.
@@ -100,6 +100,7 @@ const blocks: [string, (props: SheetBlockProps) => ReactNode, string[]][] = [
   ["attributes", SheetAttributes, ["15", "d4"]],
   ["pools", SheetPools, ["9", "14", "11"]],
   ["skills", SheetSkills, ["Sneaking", "14"]],
+  ["abilities", SheetAbilities, ["Night eyes", "innate", "", "Steady hand", "heroic", "3"]],
   ["equipment", SheetEquipment, ["Longbow", "Leather vest", "Rope", "115"]],
   ["notes", SheetNotes, ["Owes the ferryman a favour."]],
 ];
@@ -269,6 +270,7 @@ test.each([
     { skills: [skill, { ...skill, name: "Hiding" }] },
     ["Sneaking", "Hiding"],
   ],
+  ["Abilities", SheetAbilities, ["Ability", "Kind", "WP cost", "Remove"], {}, ["Night eyes", "Steady hand"]],
   [
     "Weapons",
     SheetEquipment,
@@ -310,7 +312,11 @@ test("every field in a table row keeps its own label for screen readers, hidden 
   containerWidth(1000);
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
   const inRows = Array.from(container.querySelectorAll('[role="row"] label'));
-  const rowLabels = ["Skill", "Attribute", "Value", "Trained", "Advancement", "Weapon", "Grip", "Range", "Damage", "Durability", "Features"];
+  const rowLabels = [
+    ...["Skill", "Attribute", "Value", "Trained", "Advancement"],
+    ...["Ability", "Kind", "WP cost", "Ability", "Kind", "WP cost"],
+    ...["Weapon", "Grip", "Range", "Damage", "Durability", "Features"],
+  ];
   expect(inRows.map((label) => [label.textContent, label.classList.contains("sr-only")])).toEqual(rowLabels.map((text) => [text, true]));
   expect(controls(container).filter((control) => nameOf(control) === "").map((control) => control.id)).toEqual([]);
 });
@@ -381,14 +387,16 @@ test("the attributes show as six tiles in one grid, each with its name visible, 
 test("the sheet's blocks come in reading order and none is moved with CSS order", () => {
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
   const headings = Array.from(container.querySelectorAll("h2")).map((h2) => h2.textContent);
-  expect(headings).toEqual(["Character", "Attributes and conditions", "Hit points and willpower", "Skills", "Equipment", "Notes"]);
+  expect(headings).toEqual(["Character", "Attributes and conditions", "Hit points and willpower", "Skills", "Abilities", "Equipment", "Notes"]);
   const ordered = Array.from(container.querySelectorAll<HTMLElement>("*")).filter((element) => element.style.order !== "");
   expect(ordered.map((element) => `${element.tagName} order ${element.style.order}`)).toEqual([]);
 });
 
-// What each table needs, summed from its columns: skills 112 + 148 + 88 + 64 + 48 and weapons
-// 112 + 72 + 72 + 72 + 88 + 112, each with an 80 px remove column and a gap of 8 between columns.
+// What each table needs, summed from its columns: skills 112 + 148 + 88 + 64 + 48, abilities
+// 112 + 192 + 88 and weapons 112 + 72 + 72 + 72 + 88 + 112, each with an 80 px remove column and a
+// gap of 8 between columns.
 const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
+const ABILITIES_NEED = 112 + 192 + 88 + 80 + 3 * 8;
 const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
 // Three attribute tiles of at least 120 px with a gap of 8 between them.
 const THREE_TILES_NEED = 3 * 120 + 2 * 8;
@@ -407,13 +415,25 @@ test("the columns wrap, and side by side each fits three attribute tiles or the 
     sideBySide: left.parentElement === right.parentElement,
     leftFitsTiles: Number.parseFloat(left.style.flexBasis) - SECTION_INSET >= THREE_TILES_NEED,
     rightFitsWeapons: Number.parseFloat(right.style.flexBasis) - SECTION_INSET >= WEAPONS_NEED,
+    abilitiesInRight: sectionNamed("Abilities").parentElement === right,
+    abilitiesNoWider: ABILITIES_NEED <= WEAPONS_NEED,
     tilesFillLines: tiles.startsWith("repeat(auto-fit"),
     tileMinimum: tiles.includes("120px"),
-  }).toEqual({ wraps: "wrap", sideBySide: true, leftFitsTiles: true, rightFitsWeapons: true, tilesFillLines: true, tileMinimum: true });
+  }).toEqual({
+    wraps: "wrap",
+    sideBySide: true,
+    leftFitsTiles: true,
+    rightFitsWeapons: true,
+    abilitiesInRight: true,
+    abilitiesNoWider: true,
+    tilesFillLines: true,
+    tileMinimum: true,
+  });
 });
 
 test.each([
   ["Skills", SheetSkills, SKILLS_NEED],
+  ["Abilities", SheetAbilities, ABILITIES_NEED],
   ["Weapons", SheetEquipment, WEAPONS_NEED],
 ] satisfies [string, (props: SheetBlockProps) => ReactNode, number][])(
   "%s become rows at exactly the width their columns need and cards one pixel below",
@@ -441,10 +461,10 @@ test("a table follows its container back and forth between rows and cards", () =
 test("every observer a sheet started is disconnected when it unmounts", () => {
   const live = controllableObservers();
   render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
-  expect(live.length).toBe(2);
+  expect(live.length).toBe(3);
   act(() => root!.unmount());
   root = undefined;
-  expect(live.map((entry) => entry.disconnected)).toEqual([true, true]);
+  expect(live.map((entry) => entry.disconnected)).toEqual([true, true, true]);
 });
 
 /** Runs with every element as wide as this before any report; clientWidth rounds as a browser's does. */
@@ -507,7 +527,90 @@ test("Remove in a table row removes that entry", () => {
 test("no part of the sheet is moved with CSS order or tabindex in the table layout", () => {
   containerWidth(1000);
   const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
-  expect(tablesShown(container)).toEqual(["Skills", "Weapons"]);
+  expect(tablesShown(container)).toEqual(["Skills", "Abilities", "Weapons"]);
   const moved = Array.from(container.querySelectorAll<HTMLElement>("*")).filter((element) => element.style.order !== "" || element.hasAttribute("tabindex"));
   expect(moved.map((element) => element.tagName)).toEqual([]);
+});
+
+const [innate, heroic] = sampleCharacter().abilities;
+/** The controls with this role, as a native element has it, and this accessible name, in document order. */
+const ROLE_SELECTORS = { combobox: "select", textbox: 'input[type="text"]' } as const;
+const withRole = (container: HTMLElement, role: keyof typeof ROLE_SELECTORS, name: string) =>
+  Array.from(container.querySelectorAll<HTMLInputElement & HTMLSelectElement>(ROLE_SELECTORS[role])).filter((control) => nameOf(control) === name);
+function choose(select: HTMLSelectElement, value: string) {
+  select.value = value;
+  act(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+}
+function renderAbilities(patches: CharacterPatch[], lists: Partial<CharacterView> = {}) {
+  containerWidth(1000);
+  return render(<SheetAbilities character={sampleCharacter(lists)} onChange={(patch) => patches.push(patch)} />);
+}
+
+test("each ability shows its name, its kind as a word and its WP cost in one table row", () => {
+  const container = renderAbilities([]);
+  const [, ...entries] = rowsOf(tableNamed(container, "Abilities")!);
+  const shown = entries.map((row) => {
+    const [name, cost] = Array.from(row.querySelectorAll("input"), (input) => input.value);
+    const kind = row.querySelector("select")!;
+    return [name, kind.selectedOptions[0]?.textContent, cost];
+  });
+  expect(shown).toEqual([
+    ["Night eyes", "Innate", ""],
+    ["Steady hand", "Heroic", "3"],
+  ]);
+});
+
+test("the kind offers Innate and Heroic and stores innate and heroic", () => {
+  const kind = withRole(renderAbilities([]), "combobox", "Kind")[0]!;
+  expect(Array.from(kind.options, (option) => [option.value, option.textContent])).toEqual([
+    ["innate", "Innate"],
+    ["heroic", "Heroic"],
+  ]);
+});
+
+test("Add ability sends the whole list with a heroic entry without name and cost at the end", () => {
+  const patches: CharacterPatch[] = [];
+  const container = renderAbilities(patches);
+  act(() => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Add ability")!.click());
+  expect(patches).toEqual([{ abilities: [innate!, heroic!, { name: "", kind: "heroic", wpCost: "" }] }]);
+});
+
+test.each([
+  ["the name", (container: HTMLElement) => typeInto(withRole(container, "textbox", "Ability")[1]!, "Sure hand"), { ...heroic!, name: "Sure hand" }],
+  ["the kind", (container: HTMLElement) => choose(withRole(container, "combobox", "Kind")[1]!, "innate"), { ...heroic!, kind: "innate" }],
+  ["the WP cost", (container: HTMLElement) => typeInto(withRole(container, "textbox", "WP cost")[1]!, "variable"), { ...heroic!, wpCost: "variable" }],
+] as const)("changing %s of the second ability sends the whole list with exactly that change", (_, change, changed) => {
+  const patches: CharacterPatch[] = [];
+  change(renderAbilities(patches));
+  expect(patches).toEqual([{ abilities: [innate!, changed] }]);
+});
+
+test("Remove ability 2 removes the second entry, and each remove button names its row", () => {
+  const patches: CharacterPatch[] = [];
+  const container = renderAbilities(patches);
+  const remove = Array.from(container.querySelectorAll("button")).filter((button) => button.textContent === "Remove");
+  expect(remove.map((button) => button.getAttribute("aria-label"))).toEqual(["Remove ability 1", "Remove ability 2"]);
+  act(() => remove[1]!.click());
+  expect(patches).toEqual([{ abilities: [innate!] }]);
+});
+
+test.each(["name", "kind", "wpCost"])("an error at abilities[0].%s shows at that field, marked invalid and linked by aria-describedby", (key) => {
+  const path = `abilities[0].${key}`;
+  const errors = { [path]: "Must be 1 to 40 characters long." };
+  const container = render(<SheetAbilities character={sampleCharacter()} onChange={() => {}} errors={errors} />);
+  const field = controls(container).find((control) => control.id.endsWith(path))!;
+  expect([field.getAttribute("aria-invalid"), document.getElementById(field.getAttribute("aria-describedby")!)?.textContent]).toEqual([
+    "true",
+    errors[path],
+  ]);
+  expect(controls(container).filter((control) => control.hasAttribute("aria-invalid")).length).toBe(1);
+});
+
+test("without abilities the section shows no table and no field, only its heading and Add ability", () => {
+  const container = renderAbilities([], { abilities: [] });
+  expect([tablesShown(container), controls(container).length, Array.from(container.querySelectorAll("h2, button"), (element) => element.textContent)]).toEqual([
+    [],
+    0,
+    ["Abilities", "Add ability"],
+  ]);
 });

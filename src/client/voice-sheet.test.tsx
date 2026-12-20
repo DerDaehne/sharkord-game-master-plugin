@@ -138,11 +138,28 @@ test("with an active character the sheet shows its name, the quick changes, then
     "Attributes and conditions",
     "Hit points and willpower",
     "Skills",
+    "Abilities",
     "Equipment",
     "Notes",
   ]);
   expect([reading("HP"), reading("WP")]).toEqual(["HP 9 / 14", "WP 11 / 11"]);
   expect(sheetText()).toContain("Edit the whole sheet on the Dragonbane page.");
+});
+
+test("the read-only sheet shows each ability's name, kind and WP cost, locked, without Add or Remove", async () => {
+  await mount([asta]);
+  const section = Array.from(sheet()!.querySelectorAll("section")).find((candidate) => candidate.querySelector("h2")?.textContent === "Abilities")!;
+  const fields = Array.from(section.querySelectorAll<HTMLInputElement & HTMLSelectElement>("input, select"));
+
+  expect(fields.map((field) => [field.tagName === "SELECT" ? field.selectedOptions[0]?.textContent : field.value, field.readOnly || field.disabled])).toEqual([
+    ["Night eyes", true],
+    ["Innate", true],
+    ["", true],
+    ["Steady hand", true],
+    ["Heroic", true],
+    ["3", true],
+  ]);
+  expect(section.querySelectorAll("button").length).toBe(0);
 });
 
 test("only the choice, the quick changes, the rolls and the key picker can be used; the whole sheet below is locked", async () => {

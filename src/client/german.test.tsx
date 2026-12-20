@@ -102,6 +102,9 @@ function labelled(scope: ParentNode, text: string) {
 }
 const buttonNamed = (scope: ParentNode, text: string) => Array.from(scope.querySelectorAll("button")).find((button) => button.textContent === text);
 const optionTexts = (select: HTMLSelectElement | undefined) => Array.from(select?.options ?? [], (option) => option.textContent);
+/** The comboboxes named "Art", the kind of each ability, in row order. */
+const kindSelects = (scope: ParentNode) =>
+  Array.from(scope.querySelectorAll("select")).filter((select) => Array.from(scope.querySelectorAll("label")).some((label) => label.htmlFor === select.id && label.textContent === "Art"));
 /** The English dictionary texts left in the surface; texts that are not the DOM's, as a notification, come as `more`. */
 const englishLeft = (root: Node, more: string[] = []) => englishIn([...shownTexts(root), ...more]);
 
@@ -109,10 +112,11 @@ test("the sheet shows its sections, fields and column headers in the rulebook's 
   containerWidth(1000);
   const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} />);
 
-  expect(textsOf(sheet, "h2")).toEqual(["Charakter", "Attribute und Zustände", "Trefferpunkte und Willenskraft", "Fertigkeiten", "Ausrüstung", "Notizen"]);
+  expect(textsOf(sheet, "h2")).toEqual(["Charakter", "Attribute und Zustände", "Trefferpunkte und Willenskraft", "Fertigkeiten", "Fähigkeiten", "Ausrüstung", "Notizen"]);
   expect(textsOf(sheet, "h3")).toEqual(["Waffen", "Rüstung", "Gegenstände", "Münzen"]);
   expect(textsOf(sheet, '[role="columnheader"]')).toEqual([
     ...["Fertigkeit", "Attribut", "Wert", "Geübt", "Steig.", "Entfernen"],
+    ...["Fähigkeit", "Art", "WP-Kosten", "Entfernen"],
     ...["Waffe", "Griff", "Reichw.", "Schaden", "Haltbarkeit", "Merkmale", "Entfernen"],
   ]);
   expect(textsOf(sheet, "label")).toEqual([
@@ -121,12 +125,19 @@ test("the sheet shows its sections, fields and column headers in the rulebook's 
     ...["Bewegung", "Schadensbonus STÄ", "Schadensbonus GEW"],
     ...["TP aktuell", "TP Maximum", "WP aktuell", "WP Maximum"],
     ...["Fertigkeit", "Attribut", "Wert", "Geübt", "Steigerung"],
+    ...["Fähigkeit", "Art", "WP-Kosten", "Fähigkeit", "Art", "WP-Kosten"],
     ...["Waffe", "Griff", "Reichweite", "Schaden", "Haltbarkeit", "Merkmale"],
     ...["Rüstung", "Rüstungswert (Rüstung)", "Helm", "Rüstungswert (Helm)"],
     ...["Gegenstand", "Anzahl", "Gold", "Silber", "Kupfer"],
   ]);
-  expect(textsOf(sheet, "button")).toEqual(["Entfernen", "Fertigkeit hinzufügen", "Entfernen", "Waffe hinzufügen", "Entfernen", "Gegenstand hinzufügen"]);
-  expect(attributesOf(sheet, "button[aria-label]", "aria-label")).toEqual(["Fertigkeit 1 entfernen", "Waffe 1 entfernen", "Gegenstand 1 entfernen"]);
+  expect(textsOf(sheet, "button")).toEqual([
+    ...["Entfernen", "Fertigkeit hinzufügen", "Entfernen", "Entfernen", "Fähigkeit hinzufügen"],
+    ...["Entfernen", "Waffe hinzufügen", "Entfernen", "Gegenstand hinzufügen"],
+  ]);
+  expect(attributesOf(sheet, "button[aria-label]", "aria-label")).toEqual([
+    ...["Fertigkeit 1 entfernen", "Fähigkeit 1 entfernen", "Fähigkeit 2 entfernen", "Waffe 1 entfernen", "Gegenstand 1 entfernen"],
+  ]);
+  expect(kindSelects(sheet).map((select) => select.selectedOptions[0]?.textContent)).toEqual(["Angeborene Fähigkeit", "Heroisches Talent"]);
   expect(sheet.textContent).toContain("(GEW 15)");
   expect(englishLeft(sheet)).toEqual([]);
 });
@@ -142,10 +153,12 @@ test("the sheet as cards shows its labels in German, and no English text", () =>
 
 // What each table needs, summed from its columns as in the English sheet test: German changes no width.
 const SKILLS_NEED = 112 + 148 + 88 + 64 + 48 + 80 + 5 * 8;
+const ABILITIES_NEED = 112 + 192 + 88 + 80 + 3 * 8;
 const WEAPONS_NEED = 112 + 72 + 72 + 72 + 88 + 112 + 80 + 6 * 8;
 
 test.each([
   ["Fertigkeiten", SKILLS_NEED],
+  ["Fähigkeiten", ABILITIES_NEED],
   ["Waffen", WEAPONS_NEED],
 ] as const)("in German the %s table becomes rows at exactly the width its columns need, as in English", (label, needed) => {
   const reports: ((width: number) => void)[] = [];
@@ -161,7 +174,7 @@ test.each([
   const tables = () => attributesOf(sheet, '[role="table"]', "aria-label");
   const reportAll = (width: number) => act(() => reports.forEach((report) => report(width)));
 
-  expect(reports.length).toBe(2);
+  expect(reports.length).toBe(3);
   reportAll(needed - 1);
   const below = tables();
   reportAll(needed);
@@ -183,6 +196,21 @@ test("a choice shows its German text and sends the stored key: an attribute, a d
   await click(labelled(sheet, "Benommen"));
 
   expect(patches).toEqual([{ skills: [{ ...skill, attribute: "AGL" }] }, { damageBonus: { AGL: "none" } }, { conditions: { dazed: false } }]);
+});
+
+test("an ability's kind shows its German text and sends the stored key", async () => {
+  const patches: CharacterPatch[] = [];
+  const [innate, heroic] = sampleCharacter().abilities;
+  const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={(patch) => patches.push(patch)} />);
+  const kind = kindSelects(sheet)[0]!;
+  expect(Array.from(kind.options, (option) => [option.value, option.textContent])).toEqual([
+    ["innate", "Angeborene Fähigkeit"],
+    ["heroic", "Heroisches Talent"],
+  ]);
+
+  await choose(kind, Array.from(kind.options).find((option) => option.textContent === "Heroisches Talent")!.value);
+
+  expect(patches).toEqual([{ abilities: [{ ...innate!, kind: "heroic" }, heroic!] }]);
 });
 
 test("the Dragonbane page with characters shows its choice, help, list, menu, dialog and save bar in German, and no English text", async () => {

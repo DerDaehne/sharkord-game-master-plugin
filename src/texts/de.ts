@@ -4,7 +4,8 @@ import type { Texts } from "./en";
 // Unconfirmed, not covered by those chapters: "Beruf", "Alter", "Schwäche", "Andenken", "Bewegung", "Geübt",
 // "Steigerung", "Steig.", "Reichw.", "Erfolg", "Fehlschlag", "Runde", "Notizen", "Attribute", "Attribut", "Zustände",
 // "Münzen", "Gegenstände", "keiner", "Trefferpunkte", "Willenskraft", "Probe", "Fertigkeitsprobe", "Gruppe",
-// "Wurf", "Würfe", "Karte", "Am Zug".
+// "Wurf", "Würfe", "Karte", "Am Zug", "Art", "WP-Kosten".
+// "Angeborene Fähigkeit" is unconfirmed too: the chapter on kin was not at hand; a human corrects it.
 export const de = {
   attributes: { STR: "STÄ", CON: "KON", AGL: "GEW", INT: "INT", WIL: "WIL", CHA: "CHA" },
   conditions: {
@@ -18,6 +19,7 @@ export const de = {
   pools: { hp: "TP", wp: "WP" },
   outcomes: { success: "Erfolg", failure: "Fehlschlag", dragon: "Drache", demon: "Dämon" },
   damageBonuses: { none: "keiner", d4: "d4", d6: "d6" },
+  abilityKinds: { innate: "Angeborene Fähigkeit", heroic: "Heroisches Talent" },
   coins: { gold: "Gold", silver: "Silber", copper: "Kupfer" },
   language: { label: "Sprache" },
   common: {
@@ -82,6 +84,12 @@ export const de = {
     advancement: "Steigerung",
     removeSkill: (row: number) => `Fertigkeit ${row} entfernen`,
     addSkill: "Fertigkeit hinzufügen",
+    abilities: "Fähigkeiten",
+    ability: "Fähigkeit",
+    kind: "Art",
+    wpCost: "WP-Kosten",
+    removeAbility: (row: number) => `Fähigkeit ${row} entfernen`,
+    addAbility: "Fähigkeit hinzufügen",
     equipment: "Ausrüstung",
     weapons: "Waffen",
     weapon: "Waffe",
