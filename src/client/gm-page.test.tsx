@@ -157,6 +157,24 @@ test("a player without the game master role sees No access instead of the party"
   expect(container.querySelector("table") === null).toBe(true);
 });
 
+test("the game master refusal in German shows No access too, as it arrives between a change of language and the server reading it", async () => {
+  rejectParty("Nur die Spielleitung sieht die ganze Gruppe.");
+  open();
+  await act(async () => {});
+  expect(container.querySelector("h1")?.textContent).toBe("No access");
+  expect(container.querySelector("table") === null).toBe(true);
+});
+
+test.each(["Dein Konto wurde nicht gefunden. Melde dich neu an.", `Fehler: ${PARTY_GM_ONLY}`, "Fehler: Nur die Spielleitung sieht die ganze Gruppe."])(
+  "another refusal (%s) shows as a load error with its sentence, even one that holds the game master refusal",
+  async (message) => {
+    rejectParty(message);
+    open();
+    await act(async () => {});
+    expect([container.querySelector("h1")?.textContent, container.textContent?.includes(`Could not load the party: ${message}`)]).toEqual(["Party", true]);
+  },
+);
+
 test("an unknown account shows as a load error with its sentence, not as No access", async () => {
   rejectParty("Your account was not found. Sign in again.");
   open();

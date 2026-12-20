@@ -737,7 +737,22 @@ test("a push refused with ROLL_NO_PUSH ends the offer and says why", async () =>
   expect([hasPushGroup(), rollAlert(), rollStatus()]).toEqual([false, `Not rolled: ${NO_PUSH}`, ""]);
 });
 
-test.each([NO_WRITE, PUSH_TAKEN])("a push refused with another sentence (%s) keeps the offer and says why below it", async (message) => {
+test("a push refused with ROLL_NO_PUSH in German ends the offer too, as it arrives between a change of language and the server reading it", async () => {
+  const german = "ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.";
+  await failSneaking();
+  sdk.answers.roll = () => Promise.reject(new Error(german));
+  await choose(conditionChoice()!, "angry");
+  await click(named("Push Sneaking"));
+  expect([hasPushGroup(), rollAlert()]).toEqual([false, `Not rolled: ${german}`]);
+});
+
+test.each([
+  NO_WRITE,
+  PUSH_TAKEN,
+  "ROLL_PUSH_TAKEN: Dieser Zustand ist schon aktiv. Wähle einen anderen.",
+  `Error: ${NO_PUSH}`,
+  "Error: ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.",
+])("a push refused with another sentence (%s) keeps the offer and says why below it", async (message) => {
   await failSneaking();
   sdk.answers.roll = () => Promise.reject(new Error(message));
   await choose(conditionChoice()!, "angry");
