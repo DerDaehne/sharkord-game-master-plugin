@@ -46,7 +46,7 @@ test("the short answer fits the host's four-second toast and names the page, rol
   );
 });
 
-test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark and the push", () => {
+test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark, the push and the abilities", () => {
   expect(HELP_LINES.en).toEqual([
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
@@ -63,6 +63,7 @@ test("the full text explains the form, the page, roll with term, check with valu
     "In a voice channel, the character sheet button at the bottom of the left sidebar, beside camera and screen share, opens your active character: HP, WP and conditions change with one click.",
     "In the sheet, Roll beside a skill rolls a check into the channel you have open; choose Boon or Bane first if one applies; a Dragon or Demon marks the skill for advancement.",
     "After a failed roll in the sheet, Push rolls it once more and gives your character a condition you choose.",
+    "On the sheet, Abilities lists your innate and heroic abilities with their WP cost; using one spends no WP by itself, so use WP −1 in the voice sheet.",
     "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
   ]);
 });
@@ -84,6 +85,7 @@ test("the German text says the same in as many lines, in the same order, with th
     "Im Voice-Kanal öffnet der Knopf für den Charakterbogen unten in der linken Seitenleiste, neben Kamera und Bildschirmfreigabe, deinen aktiven Charakter: TP, WP und Zustände ändern sich mit einem Klick.",
     "Im Bogen würfelt „Würfeln“ neben einer Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
     "Nach einem misslungenen Wurf im Bogen würfelt „Strapazieren“ ihn noch einmal und gibt deinem Charakter einen Zustand deiner Wahl.",
+    "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; eine zu nutzen zieht von selbst keine WP ab, das machst du mit „WP −1“ im Charakterbogen am Voice-Kanal.",
     "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
   ]);
   expect(HELP_LINES.de.length).toBe(HELP_LINES.en.length);
