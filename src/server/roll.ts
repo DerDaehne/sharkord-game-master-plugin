@@ -16,8 +16,8 @@ import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type Che
 import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
 import { TEXTS, TextError, type Language, type Texts } from "../texts";
 import { CharacterStore, type Characters } from "./characters";
+import { answerInCallerLanguage, inCallerLanguage, type Languages } from "./language";
 import { gmUserIds, ROLL_PERMISSION } from "./rights";
-import { answerInCallerLanguage, inCallerLanguage } from "./language";
 
 type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
@@ -63,12 +63,13 @@ const CHECK_ARGS: TCommandArg[] = [
   SECRET_ARG,
 ];
 
-/** What the roll action works with: the host, the characters, the dice and each caller's failed roll to push. */
+/** What the rolls work with: the host, the characters, the dice, the languages and each caller's failed roll to push. */
 type Roller = {
   ctx: Context;
   store: CharacterStore;
   changeCharacter: Characters["changeCharacter"];
   rollDie: RollDie;
+  languages: Languages;
   /** null: the caller's last roll left nothing to push; Taking: a push of it is on its way */
   pushable: Map<number, Pushable | Taking | null>;
 };
@@ -83,7 +84,7 @@ export function registerRoll(
   // ponytail: the failed rolls live in memory only, so a reload or restart forgets them; no expiry,
   // one stands until the caller's next roll through the action, and a push through the API may come
   // much later. Store it with a time if a stale push matters in play.
-  const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, pushable: new Map() };
+  const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, languages, pushable: new Map() };
   ctx.commands.register({
     name: "db-roll",
     // The composer offers every command whose description contains the typed line, and
@@ -97,8 +98,8 @@ export function registerRoll(
     executes: answerInCallerLanguage(languages, async (invoker, args: RollArgs) => {
       const notation = joinParts(args);
       const secret = args.secret === true;
-      const result = secret ? roll(notation, rollDie) : await postRoll(ctx, invoker, notation, rollDie);
-      if (secret) await pushSecretRoll(ctx, invoker, gmRoleId(), rollText(result));
+      const result = secret ? roll(notation, rollDie) : await postRoll(roller, invoker, notation);
+      if (secret) await pushSecretRoll(roller, invoker, gmRoleId(), () => rollText(result));
       return (language) => rollAnswer(result, language, secret);
     }),
   });
@@ -112,8 +113,8 @@ export function registerRoll(
     executes: answerInCallerLanguage(languages, async (invoker, args: CheckArgs) => {
       const check = readCheckArgs(args);
       const secret = args.secret === true;
-      const result = secret ? rollCheck(check.value, check.mode, rollDie) : await postCheck(ctx, invoker, check, rollDie);
-      if (secret) await pushSecretRoll(ctx, invoker, gmRoleId(), checkAnswer(result, "en"));
+      const result = secret ? rollCheck(check.value, check.mode, rollDie) : await postCheck(roller, invoker, check);
+      if (secret) await pushSecretRoll(roller, invoker, gmRoleId(), (language) => checkAnswer(result, language));
       return (language) => checkAnswer(result, language, secret);
     }),
   });
@@ -129,7 +130,7 @@ export function registerRoll(
       await assertCanWrite(ctx, invoker);
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
       if (request.kind === "skill") return rollSkill(roller, invoker, request);
-      await postRoll(ctx, invoker, request.notation, rollDie);
+      await postRoll(roller, invoker, request.notation);
       roller.pushable.set(invoker.userId, null);
       return undefined;
     }),
@@ -138,14 +139,14 @@ export function registerRoll(
 
 /** Each roll that reaches the channel replaces the caller's last one, which only a failure leaves to push. */
 async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex, mode }: SkillRequest): Promise<CheckResult> {
-  const { ctx, store, rollDie, pushable } = roller;
+  const { store, pushable } = roller;
   const character = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
   // ponytail: rolls the skill at this index now; one changed between showing and clicking rolls
   // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
   // set. Add the expected name to the payload when that matters in play.
   const skill = character.skills[skillIndex] ?? fail(ROLL_NO_SKILL);
   const check = { value: skill.value, mode, label: skill.name.trim() || undefined };
-  const result = await postCheck(ctx, invoker, check, rollDie);
+  const result = await postCheck(roller, invoker, check);
   if (result.outcome === "failure") {
     pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex, name: skill.name });
   } else pushable.set(invoker.userId, null);
@@ -160,7 +161,7 @@ async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex,
  * Once the condition is saved it stays, even if the card cannot be sent.
  */
 async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
-  const { ctx, changeCharacter, rollDie, pushable } = roller;
+  const { changeCharacter, pushable } = roller;
   const { userId } = invoker;
   const entry = pushable.get(userId);
   const failed = entry && !("taking" in entry) ? entry : fail(ROLL_NO_PUSH);
@@ -180,7 +181,7 @@ async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, conditio
   });
   settle();
   if (!saved) fail(ROLL_NO_CHARACTER);
-  const result = await postCheck(ctx, invoker, failed, rollDie, condition);
+  const result = await postCheck(roller, invoker, failed, condition);
   if (marksAdvancement(result.outcome)) await markForAdvancement(roller, failed.characterId, failed.skillIndex, failed.name);
   return result;
 }
@@ -237,10 +238,12 @@ function readPayload(payload: unknown): RollPayload {
   return fail(ROLL_BAD_PAYLOAD);
 }
 
-async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie): Promise<RollResult> {
+// The channel's text is in the server's language, read as it is sent, so a change holds for the next message.
+async function postRoll({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, notation: string): Promise<RollResult> {
   const channelId = await openChannel(ctx, invoker);
   const result = roll(notation, rollDie);
-  await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker), result), {
+  const language = languages.server();
+  await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker, language), result, language), {
     parentMessageId: invoker.parentMessageId,
     previews: false,
     components: [{ name: DICE_ROLL_COMPONENT, props: result }],
@@ -249,10 +252,11 @@ async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string
 }
 
 /** `taken`: the condition a push took, which the message names. */
-async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, label }: Check, rollDie: RollDie, taken?: ConditionKey): Promise<CheckResult> {
+async function postCheck({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, { value, mode, label }: Check, taken?: ConditionKey): Promise<CheckResult> {
   const channelId = await openChannel(ctx, invoker);
   const result = rollCheck(value, mode, rollDie);
-  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker), result, label, taken), {
+  const language = languages.server();
+  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker, language), result, language, label, taken), {
     parentMessageId: invoker.parentMessageId,
     previews: false,
     components: [{ name: CHECK_ROLL_COMPONENT, props: result }],
@@ -283,20 +287,26 @@ async function assertCanWrite(ctx: Context, invoker: TInvokerContext) {
   if (!canWrite) fail(ROLL_NO_WRITE);
 }
 
-async function rollerName(ctx: Context, invoker: TInvokerContext): Promise<string> {
+async function rollerName(ctx: Context, invoker: TInvokerContext, language: Language): Promise<string> {
   const user = await ctx.users.get(invoker.userId);
-  return user?.name ?? `User ${invoker.userId}`;
+  return user?.name ?? TEXTS[language].server.chat.unknownUser(invoker.userId);
 }
 
-/** One push to each game master, the roller too if a game master; nothing goes to the channel. */
-async function pushSecretRoll(ctx: Context, invoker: TInvokerContext, gmRoleId: number, text: string) {
-  const name = await rollerName(ctx, invoker);
-  ctx.push.toUsers(gmUserIds(await ctx.users.list(), gmRoleId), { type: "secretRoll", userId: invoker.userId, name, text });
+/**
+ * One push to each game master, the roller too if a game master; nothing goes to the channel. It reaches
+ * others than the roller, so it is in the server's language, like the channel.
+ */
+async function pushSecretRoll({ ctx, languages }: Roller, invoker: TInvokerContext, gmRoleId: number, text: (language: Language) => string) {
+  const lang = languages.server();
+  const name = await rollerName(ctx, invoker, lang);
+  ctx.push.toUsers(gmUserIds(await ctx.users.list(), gmRoleId), { type: "secretRoll", userId: invoker.userId, name, text: text(lang), lang });
 }
+
+const strong = (text: string | number) => `<strong>${text}</strong>`;
 
 /** Who rolled what and the total; the single dice are only in the dice component. */
-export function describeRoll(name: string, result: RollResult): string {
-  return `<p><strong>${Bun.escapeHTML(name)}</strong> rolled ${result.notation} = <strong>${result.total}</strong></p>`;
+export function describeRoll(name: string, result: RollResult, language: Language): string {
+  return `<p>${TEXTS[language].server.chat.rolled(strong(Bun.escapeHTML(name)), result.notation, strong(result.total))}</p>`;
 }
 
 /** "2d6+1 = 8", plain text. */
@@ -317,13 +327,16 @@ function checkLine({ value, mode, rolls, keptIndex }: CheckResult, language: Lan
 }
 
 /** Everything the check card draws, as text for readers who see no plugin cards; a push also names the condition it took. */
-export function describeCheck(name: string, result: CheckResult, label?: string, taken?: ConditionKey): string {
-  const what = label === undefined ? "a check" : Bun.escapeHTML(label);
-  const rolled = taken === undefined ? `rolled ${what}` : `pushed ${what}, taking ${capitalize(taken)},`;
-  return `<p><strong>${Bun.escapeHTML(name)}</strong> ${rolled} ${checkLine(result, "en")} <strong>${TEXTS.en.server.check.outcomes[result.outcome]}</strong></p>`;
+export function describeCheck(name: string, result: CheckResult, language: Language, label?: string, taken?: ConditionKey): string {
+  const t = TEXTS[language];
+  const { chat, check } = t.server;
+  const who = strong(Bun.escapeHTML(name));
+  const what = label === undefined ? chat.aCheck : Bun.escapeHTML(label);
+  const line = checkLine(result, language);
+  const outcome = strong(check.outcomes[result.outcome]);
+  if (taken === undefined) return `<p>${chat.checkRolled(who, what, line, outcome)}</p>`;
+  return `<p>${chat.checkPushed(who, what, t.conditions[taken], line, outcome)}</p>`;
 }
-
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** The caller's toast for a check, plain text. */
 export function checkAnswer(result: CheckResult, language: Language, secret = false): string {

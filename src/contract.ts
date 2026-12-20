@@ -45,8 +45,11 @@ export type InitiativeProps = {
 /** Sent to the one user whose turn it is. */
 export type CombatPush = { type: "yourTurn"; channelId: number; name: string };
 
-/** A roll with `secret`, sent to every game master; `text` is plain text, the roller's answer holds it too. */
-export type SecretRollPush = { type: "secretRoll"; userId: number; name: string; text: string };
+/**
+ * A roll with `secret`, sent to every game master; `text` is plain text in the server's language `lang`,
+ * the roller's answer holds the same roll in the roller's language.
+ */
+export type SecretRollPush = { type: "secretRoll"; userId: number; name: string; text: string; lang: Language };
 
 export const CHECK_MODES = ["boon", "bane"] as const;
 export type CheckMode = (typeof CHECK_MODES)[number];

@@ -4,11 +4,12 @@ import { Button } from "@sharkord/ui/src/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@sharkord/ui/src/components/popover";
 import { useState, type CSSProperties } from "react";
 import type { GameMasterContract } from "../contract";
+import type { Language } from "../texts";
 import { useLanguage } from "./language";
 
 export const MAX_SECRET_ROLLS = 20;
 
-type Entry = { id: number; time: string; name: string; text: string };
+type Entry = { id: number; time: string; name: string; text: string; lang: Language };
 
 const listStyle: CSSProperties = { margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 6, fontSize: 14 };
 const titleStyle: CSSProperties = { margin: "0 0 8px", fontWeight: 600 };
@@ -33,7 +34,7 @@ export function SecretRolls() {
   const [open, setOpen] = useState(false);
   usePush<GameMasterContract>((data) => {
     if (data.type !== "secretRoll") return;
-    const entry = { id: ++lastId, time: clock(new Date()), name: data.name, text: data.text };
+    const entry = { id: ++lastId, time: clock(new Date()), name: data.name, text: data.text, lang: data.lang };
     setEntries((list) => [entry, ...list].slice(0, MAX_SECRET_ROLLS));
     if (!open) setUnseen((count) => Math.min(count + 1, MAX_SECRET_ROLLS));
     // Stays silent unless the user switched plugin notifications on; the button does not depend on it.
@@ -48,7 +49,8 @@ export function SecretRolls() {
     <>
       {/* Mounted before the first roll arrives, so a screen reader announces that one too; the key
           gives each roll a new text node, so a second roll from the same name is announced again.
-          The list is drawn outside the top bar, so it carries the language itself. The rolls are the server's text. */}
+          The list is drawn outside the top bar, so it carries the language itself. Each roll is the server's text in
+          the server's language, which its own lang names. */}
       <span lang={language} role="status" className="sr-only">
         {entries[0] && <span key={entries[0].id}>{t.announce(entries[0].name)}</span>}
       </span>
@@ -63,9 +65,9 @@ export function SecretRolls() {
           <PopoverContent lang={language} align="end" aria-label={t.title}>
             <p style={titleStyle}>{t.title}</p>
             <ol style={listStyle}>
-              {entries.map(({ id, time, name, text }) => (
+              {entries.map(({ id, time, name, text, lang }) => (
                 <li key={id}>
-                  <span style={timeStyle}>{time}</span> {name}: {text}
+                  <span style={timeStyle}>{time}</span> {name}: <span lang={lang}>{text}</span>
                 </li>
               ))}
             </ol>

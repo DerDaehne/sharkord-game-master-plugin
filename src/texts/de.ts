@@ -238,6 +238,17 @@ export const de = {
       outcomes: { success: "Erfolg.", failure: "Fehlschlag.", dragon: "Drache, ein Erfolg.", demon: "Dämon, ein Fehlschlag." },
     },
     rounds: (count: number) => `${count} Runde${count === 1 ? "" : "n"}`,
+    chat: {
+      unknownUser: (userId: number) => `Nutzer ${userId}`,
+      rolled: (who: string, notation: string, total: string) => `${who} würfelt ${notation} = ${total}`,
+      aCheck: "eine Probe",
+      checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} würfelt ${what} ${line} ${outcome}`,
+      checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
+        `${who} strapaziert ${what}, Zustand ${condition}, ${line} ${outcome}`,
+      initiative: "Initiative",
+      tracker: (title: string, round: number, name: string) => `${title}, Runde ${round}: ${name} ist dran`,
+      combatOver: (title: string, rounds: string) => `${title}, Kampf nach ${rounds} beendet`,
+    },
     fields: {
       text: "Muss Text sein.",
       atMost: (max: number) => `Darf höchstens ${max} Zeichen lang sein.`,

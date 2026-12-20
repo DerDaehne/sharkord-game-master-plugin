@@ -34,7 +34,7 @@ afterEach(() => {
 const button = () => container.querySelector("button");
 const status = () => container.querySelector('[role="status"]')?.textContent;
 const entries = () => Array.from(container.querySelectorAll("li"), (item) => item.textContent);
-const secretRoll = (name: string, text: string) => act(() => sdk.push({ type: "secretRoll", userId: 8, name, text }));
+const secretRoll = (name: string, text: string) => act(() => sdk.push({ type: "secretRoll", userId: 8, name, text, lang: "en" }));
 const toggle = () => act(() => button()!.click());
 
 test("it sits in the top bar beside the turn notifier", () => {
@@ -63,6 +63,19 @@ test("each secret roll counts on the button, which opens a panel named Secret ro
   expect(entries()).toEqual(["21:40 <b>Eve</b>: Check against 12: 3. Success.", "09:05 Bob: d20 = 5"]);
   expect(container.querySelector("li b") === null).toBe(true);
   expect([button()?.textContent, button()?.getAttribute("aria-label")]).toEqual(["Secret rolls", "Secret rolls"]);
+});
+
+test("each roll's text carries the language the server wrote it in, not the language the list is read in", () => {
+  act(() => sdk.push({ type: "secretRoll", userId: 8, name: "Bob", text: "Probe gegen 12: 3. Erfolg.", lang: "de" }));
+  secretRoll("Eve", "d20 = 5");
+  toggle();
+
+  const texts = Array.from(container.querySelectorAll("li span[lang]"), (span) => [span.getAttribute("lang"), span.textContent]);
+  expect(texts).toEqual([
+    ["en", "d20 = 5"],
+    ["de", "Probe gegen 12: 3. Erfolg."],
+  ]);
+  expect(container.querySelector("[data-popover]")?.getAttribute("lang")).toBe("en");
 });
 
 test("a roll that arrives while the list is open is seen, one after closing counts again", () => {

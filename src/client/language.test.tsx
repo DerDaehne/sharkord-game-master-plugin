@@ -276,7 +276,7 @@ test.each(languages)("the voice badges are read in %s", async (language) => {
 test.each(languages)("the secret rolls' announcement, button and list are read in %s", async (language) => {
   setUserData({ language });
   const top = render(<SecretRolls />);
-  act(() => sdk.push({ type: "secretRoll", userId: 8, name: "Brann", text: "d20 = 5" }));
+  act(() => sdk.push({ type: "secretRoll", userId: 8, name: "Brann", text: "d20 = 5", lang: "en" }));
   await click(top.querySelector("button"));
 
   expect([langOf(top.querySelector('[role="status"] span')), langOf(top.querySelector("button")), langOf(top.querySelector("[data-popover] p"))]).toEqual([

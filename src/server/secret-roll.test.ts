@@ -10,6 +10,8 @@ const OWNER = 1;
 const GM = 2;
 const PLAYER = 7;
 const GM_ROLE = 5;
+// No user of the host has this id.
+const UNKNOWN = 42;
 const HINT = "Only you and the game master see it; a game master who is offline does not get it.";
 
 /** Faces in the given order, then 3 for ever. */
@@ -79,7 +81,7 @@ test("/db-roll with secret sends no message, answers the result with the hint an
 
   expect(messages.size).toBe(0);
   expect(answer).toBe(`Rolled 2d6+1 = 8. ${HINT}`);
-  expect(pushes).toEqual([{ to: "users", userIds: [OWNER, GM], data: { type: "secretRoll", userId: PLAYER, name: "Alice", text: "2d6+1 = 8" } }]);
+  expect(pushes).toEqual([{ to: "users", userIds: [OWNER, GM], data: { type: "secretRoll", userId: PLAYER, name: "Alice", text: "2d6+1 = 8", lang: "en" } }]);
   expect(answer).toContain((pushes[0]!.data as { text: string }).text);
 });
 
@@ -91,7 +93,7 @@ test("/db-check with secret sends no message, answers the check with the hint an
   const text = "Check against 12 with a boon: 15 and 1, kept 1. Dragon, a success.";
   expect(messages.size).toBe(0);
   expect(answer).toBe(`${text} ${HINT}`);
-  expect(pushes).toEqual([{ to: "users", userIds: [OWNER, GM], data: { type: "secretRoll", userId: PLAYER, name: "Alice", text } }]);
+  expect(pushes).toEqual([{ to: "users", userIds: [OWNER, GM], data: { type: "secretRoll", userId: PLAYER, name: "Alice", text, lang: "en" } }]);
 });
 
 test("a secret roll goes to the owner alone without a game master role, else to the owner and each role holder once, a rolling game master included", async () => {
@@ -147,6 +149,39 @@ test("a caller who chose German gets the answers of /db-roll and /db-check in Ge
     `Gewürfelt: 2d6+1 = 8. ${hint}`,
     `Probe gegen 12 mit Vorteil: 15 und 1, behalten 1. Drache, ein Erfolg. ${hint}`,
   ]);
+});
+
+test("on a server set to German a secret check goes to the game masters in German, named so, and the English roller reads English", async () => {
+  const { run, pushes, settings, userData } = setup([15, 1]);
+  settings.language = "de";
+  userData.set(PLAYER, { language: "en" });
+
+  const answer = await run("db-check", { value: "12", mode: "boon", secret: true });
+
+  expect(answer).toBe(`Check against 12 with a boon: 15 and 1, kept 1. Dragon, a success. ${HINT}`);
+  expect(pushes.map(({ data }) => data)).toEqual([
+    { type: "secretRoll", userId: PLAYER, name: "Alice", text: "Probe gegen 12 mit Vorteil: 15 und 1, behalten 1. Drache, ein Erfolg.", lang: "de" },
+  ]);
+});
+
+test("on a server set to English a German roller's secret roll goes to the game masters in English", async () => {
+  const { run, pushes, userData } = setup([15, 1]);
+  userData.set(PLAYER, { language: "de" });
+
+  await run("db-check", { value: "12", secret: true });
+
+  expect(pushes.map(({ data }) => data)).toEqual([{ type: "secretRoll", userId: PLAYER, name: "Alice", text: "Check against 12: 15. Failure.", lang: "en" }]);
+});
+
+test("a roller the host does not know is named by id in the server's language, in the channel and in a secret roll", async () => {
+  const { run, pushes, messages, settings } = setup([3, 4]);
+  settings.language = "de";
+
+  await run("db-roll", { term: "d6" }, UNKNOWN);
+  await run("db-roll", { term: "d6", secret: true }, UNKNOWN);
+
+  expect([...messages.values()].map(({ content }) => content)).toEqual(["<p><strong>Nutzer 42</strong> würfelt d6 = <strong>3</strong></p>"]);
+  expect(pushes.map(({ data }) => (data as { name: string }).name)).toEqual(["Nutzer 42"]);
 });
 
 test("a caller who chose English on a German server gets the answers in English", async () => {

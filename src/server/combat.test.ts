@@ -173,13 +173,13 @@ test("next edits the text to name whose turn it is now and moves the tracker on"
 test("the message text is one line with the round and whose turn it is", () => {
   const combat: Combat = { round: 2, current: 1, participants: [{ name: "Asta", card: 3 }, { name: "Brann", card: 8 }] };
 
-  expect(trackerText(combat)).toBe("<p><strong>Initiative</strong>, round 2: Brann is up</p>");
+  expect(trackerText(combat, "en")).toBe("<p><strong>Initiative</strong>, round 2: Brann is up</p>");
 });
 
 test("a name with markup is escaped in the message text", () => {
   const combat: Combat = { round: 1, current: 0, participants: [{ name: "<b>Orc", card: 3 }] };
 
-  expect(trackerText(combat)).toContain("&lt;b&gt;Orc is up");
+  expect(trackerText(combat, "en")).toContain("&lt;b&gt;Orc is up");
 });
 
 test("every subcommand answers the game master with what it did", async () => {
@@ -211,6 +211,42 @@ test("a game master who chose German gets every answer in German, whatever the s
   expect(await run(gmInvoker, { sub: "next" })).toBe(`Runde 1: ${turnHolder(stored()!).name} ist dran`);
   expect(await run(gmInvoker, { sub: "next" })).toBe(`Runde 2: ${turnHolder(stored()!).name} ist dran`);
   expect(await run(gmInvoker, { sub: "end" })).toBe("Kampf nach 2 Runden beendet");
+});
+
+test("on a server set to German the tracker and its end read German for an English game master, who gets the answers in English", async () => {
+  const { fake, run, stored } = await setup();
+  fake.settings.language = "de";
+  fake.userData.set(GM_ID, { language: "en" });
+
+  const answer = await run(gmInvoker, { sub: "start" });
+  const first = turnHolder(stored()!).name;
+  const started = fake.messages.get(1)!.content;
+  await run(gmInvoker, { sub: "next" });
+  const second = turnHolder(stored()!).name;
+  const next = fake.messages.get(1)!.content;
+  await run(gmInvoker, { sub: "end" });
+
+  expect([started, next, fake.messages.get(1)!.content]).toEqual([
+    `<p><strong>Initiative</strong>, Runde 1: ${first} ist dran</p>`,
+    `<p><strong>Initiative</strong>, Runde 1: ${second} ist dran</p>`,
+    "<p><strong>Initiative</strong>, Kampf nach 1 Runde beendet</p>",
+  ]);
+  expect(answer).toBe(`Combat started. Round 1: ${first} is up`);
+});
+
+test("on a server set to English the tracker reads English for a German game master, and a change of the setting shows at the next turn", async () => {
+  const { fake, run, stored } = await setup();
+  fake.userData.set(GM_ID, { language: "de" });
+  await run(gmInvoker, { sub: "start" });
+  const started = fake.messages.get(1)!.content;
+
+  fake.settings.language = "de";
+  await run(gmInvoker, { sub: "next" });
+
+  expect([started, fake.messages.get(1)!.content]).toEqual([
+    `<p><strong>Initiative</strong>, round 1: ${stored()!.participants[0]!.name} is up</p>`,
+    `<p><strong>Initiative</strong>, Runde 1: ${turnHolder(stored()!).name} ist dran</p>`,
+  ]);
 });
 
 test("the German end of a one-round combat counts one round", async () => {

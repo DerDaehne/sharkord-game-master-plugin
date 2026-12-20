@@ -14,8 +14,8 @@ import {
   type RandomBelow,
 } from "./combat-core";
 import { CharacterStore, voiceUserIds, type Characters } from "./characters";
+import { answerInCallerLanguage, type Answer, type Languages } from "./language";
 import { COMBAT_PERMISSION, isGm } from "./rights";
-import { answerInCallerLanguage, type Answer } from "./language";
 import type { WriteQueue } from "./write-queue";
 
 type Context = PluginContext<GameMasterContract>;
@@ -47,7 +47,7 @@ export function registerCombat(
   { gmRoleId, languages }: Pick<Characters, "gmRoleId" | "languages">,
   randomBelow: RandomBelow = randomInt,
 ) {
-  const combat = new CombatCommand(ctx, queue, gmRoleId, randomBelow);
+  const combat = new CombatCommand(ctx, queue, gmRoleId, languages, randomBelow);
   ctx.commands.register({
     name: "db-combat",
     // No example in the description: see the roll command.
@@ -67,6 +67,7 @@ class CombatCommand {
     private readonly ctx: Context,
     private readonly queue: WriteQueue,
     private readonly gmRoleId: () => number,
+    private readonly languages: Languages,
     private readonly randomBelow: RandomBelow,
   ) {
     this.characters = new CharacterStore(ctx);
@@ -141,7 +142,8 @@ class CombatCommand {
     const stored = await this.loadRunning(channelId);
     await this.ctx.storage.delete(combatKey(channelId));
     try {
-      const text = `<p><strong>Initiative</strong>, combat over after ${TEXTS.en.server.rounds(stored.round)}</p>`;
+      const { chat, rounds } = TEXTS[this.languages.server()].server;
+      const text = `<p>${chat.combatOver(strong(chat.initiative), rounds(stored.round))}</p>`;
       await this.ctx.messages.edit(stored.messageId, text, { previews: false });
       await this.ctx.messages.setComponents(stored.messageId, null);
       await this.ctx.messages.unpin(stored.messageId);
@@ -169,15 +171,17 @@ class CombatCommand {
     const { messageId } = previous;
     // A deleted tracker is replaced; the combat itself is kept.
     if (!(await this.ctx.messages.get(messageId))) return this.postTracker(channelId, combat);
-    // Every text edit marks the message as edited, so an unchanged text is not sent again.
-    const text = trackerText(combat);
-    if (text !== trackerText(previous)) await this.ctx.messages.edit(messageId, text, { previews: false });
+    // Every text edit marks the message as edited, so an unchanged text is not sent again; a change of
+    // the server's language therefore shows once the round or the turn changes the text.
+    const language = this.languages.server();
+    const text = trackerText(combat, language);
+    if (text !== trackerText(previous, language)) await this.ctx.messages.edit(messageId, text, { previews: false });
     await this.ctx.messages.setComponents(messageId, [trackerComponent(combat)]);
     return messageId;
   }
 
   private async postTracker(channelId: number, combat: Combat): Promise<number> {
-    const { messageId } = await this.ctx.messages.send(channelId, trackerText(combat), {
+    const { messageId } = await this.ctx.messages.send(channelId, trackerText(combat, this.languages.server()), {
       previews: false,
       components: [trackerComponent(combat)],
     });
@@ -224,11 +228,13 @@ function position(word: string | undefined): number {
 }
 
 /** The round and whose turn it is as message text; the whole order is only in the tracker component. */
-export function trackerText(combat: Combat): string {
+export function trackerText(combat: Combat, language: Language): string {
   const { name } = combat.participants[combat.current]!;
-  return `<p><strong>Initiative</strong>, round ${combat.round}: ${Bun.escapeHTML(name)} is up</p>`;
+  const { chat } = TEXTS[language].server;
+  return `<p>${chat.tracker(strong(chat.initiative), combat.round, Bun.escapeHTML(name))}</p>`;
 }
 
+const strong = (text: string) => `<strong>${text}</strong>`;
 const answersIn = (language: Language) => TEXTS[language].server.answers;
 
 /** The game master's toast after start and next, plain text. */

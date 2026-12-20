@@ -236,6 +236,18 @@ export const en = {
       outcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, a success.", demon: "Demon, a failure." },
     },
     rounds: (count: number) => `${count} round${count === 1 ? "" : "s"}`,
+    /** what everyone reads in the channel, in the server's language; `who` and `title` come set in bold */
+    chat: {
+      unknownUser: (userId: number) => `User ${userId}`,
+      rolled: (who: string, notation: string, total: string) => `${who} rolled ${notation} = ${total}`,
+      aCheck: "a check",
+      checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} rolled ${what} ${line} ${outcome}`,
+      checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
+        `${who} pushed ${what}, taking ${condition}, ${line} ${outcome}`,
+      initiative: "Initiative",
+      tracker: (title: string, round: number, name: string) => `${title}, round ${round}: ${name} is up`,
+      combatOver: (title: string, rounds: string) => `${title}, combat over after ${rounds}`,
+    },
     /** the sentence after a field's path */
     fields: {
       text: "Must be text.",

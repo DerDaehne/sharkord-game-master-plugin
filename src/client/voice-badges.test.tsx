@@ -136,7 +136,7 @@ test("pushes other than voice states leave the badges as they are", async () => 
 
   const card = slot("card", ASTA).textContent;
   act(() => sdk.push({ type: "activeCharacter", userId: ASTA, characterId: null }));
-  act(() => sdk.push({ type: "secretRoll", userId: ASTA, name: "Asta", text: "d20 = 4" }));
+  act(() => sdk.push({ type: "secretRoll", userId: ASTA, name: "Asta", text: "d20 = 4", lang: "en" }));
 
   expect(slot("row", ASTA).textContent).toBe("HP 9/14");
   expect(slot("card", ASTA).textContent).toBe(card);

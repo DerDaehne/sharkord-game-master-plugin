@@ -449,7 +449,7 @@ test("the badges show TP and the conditions in German, and no English text", asy
 
 test("a secret roll is announced, counted, listed and notified in German, with the server's text as it came", async () => {
   const top = render(<SecretRolls />);
-  act(() => sdk.push({ type: "secretRoll", userId: 8, name: "Brann", text: "d20 = 5" }));
+  act(() => sdk.push({ type: "secretRoll", userId: 8, name: "Brann", text: "d20 = 5", lang: "en" }));
   const button = top.querySelector("button")!;
 
   expect([top.querySelector('[role="status"]')?.textContent, button.textContent, button.getAttribute("aria-label")]).toEqual([

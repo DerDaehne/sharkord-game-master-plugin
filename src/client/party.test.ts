@@ -51,7 +51,7 @@ test("pushes that are not about characters leave the list as it is", () => {
   const list = [asta];
   const voiceState = applyPartyPush(list, { type: "voiceState", userId: 7, state: null }, true);
   const turn = applyPartyPush(list, { type: "yourTurn", channelId: 3, name: "Asta" }, true);
-  const secretRoll = applyPartyPush(list, { type: "secretRoll", userId: 7, name: "Asta", text: "d20 = 4" }, true);
+  const secretRoll = applyPartyPush(list, { type: "secretRoll", userId: 7, name: "Asta", text: "d20 = 4", lang: "en" }, true);
   expect(voiceState.characters).toBe(list);
   expect(turn.characters).toBe(list);
   expect(secretRoll.characters).toBe(list);

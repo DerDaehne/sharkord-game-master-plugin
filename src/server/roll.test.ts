@@ -1121,6 +1121,62 @@ test("the roll action refuses a German caller in German with the English code in
   expect([isNoPush(german.push), isNoPush(english.push), isNoPush(german.skill)]).toEqual([true, true, false]);
 });
 
+/** Rolls 2d6+1, a check of 12 with a boon, a failed Sneaking roll and its push, as `caller` on a server set to `server`. */
+async function rollEverything(server: string, caller: string) {
+  const setup = await freshSetup("Alice", facesDie(3, 4, 15, 1, FAIL, 10));
+  setup.settings.language = server;
+  setup.userData.set(ROLLER, { language: caller });
+  await setup.createCharacter(SNEAKING);
+  const answers = [
+    await setup.commands.get("db-roll")!.executes(inChannel, { term: "2d6+1" }),
+    await setup.commands.get("db-check")!.executes(inChannel, { value: "12", mode: "boon" }),
+  ];
+  await setup.call("roll", skillPayload);
+  await setup.call("roll", pushPayload("dazed"));
+  const props = setup.sent.map(({ options }) => options.components);
+  return { texts: setup.sent.map(({ content }) => content), answers, props };
+}
+
+test("on a server set to German the channel reads German for an English caller, who gets the answers in English", async () => {
+  const german = await rollEverything("de", "en");
+
+  expect(german.texts).toEqual([
+    "<p><strong>Alice</strong> würfelt 2d6+1 = <strong>8</strong></p>",
+    "<p><strong>Alice</strong> würfelt eine Probe gegen 12 mit Vorteil: 15 und 1, behalten 1. <strong>Drache, ein Erfolg.</strong></p>",
+    "<p><strong>Alice</strong> würfelt Sneaking gegen 12: 15. <strong>Fehlschlag.</strong></p>",
+    "<p><strong>Alice</strong> strapaziert Sneaking, Zustand Benommen, gegen 12: 10. <strong>Erfolg.</strong></p>",
+  ]);
+  expect(german.answers).toEqual(["Rolled 2d6+1 = 8", "Check against 12 with a boon: 15 and 1, kept 1. Dragon, a success."]);
+});
+
+test("on a server set to English the channel reads English for a German caller, and the cards are the same in both", async () => {
+  const english = await rollEverything("en", "de");
+  const german = await rollEverything("de", "en");
+
+  expect(english.texts).toEqual([
+    "<p><strong>Alice</strong> rolled 2d6+1 = <strong>8</strong></p>",
+    "<p><strong>Alice</strong> rolled a check against 12 with a boon: 15 and 1, kept 1. <strong>Dragon, a success.</strong></p>",
+    "<p><strong>Alice</strong> rolled Sneaking against 12: 15. <strong>Failure.</strong></p>",
+    "<p><strong>Alice</strong> pushed Sneaking, taking Dazed, against 12: 10. <strong>Success.</strong></p>",
+  ]);
+  expect(english.answers[0]).toBe("Gewürfelt: 2d6+1 = 8");
+  expect(german.props).toEqual(english.props);
+  expect(english.props.length).toBe(4);
+});
+
+test("a change of the server's language holds for the next message without a reload", async () => {
+  const { commands, sent, settings } = await freshSetup();
+  await commands.get("db-roll")!.executes(inChannel, { term: "d6" });
+
+  settings.language = "de";
+  await commands.get("db-roll")!.executes(inChannel, { term: "d6" });
+
+  expect(sent.map(({ content }) => content)).toEqual([
+    "<p><strong>Alice</strong> rolled d6 = <strong>3</strong></p>",
+    "<p><strong>Alice</strong> würfelt d6 = <strong>4</strong></p>",
+  ]);
+});
+
 test("a successful update and roll read no user data; only a text for the caller does", async () => {
   const { createCharacter, call, reads } = await freshSetup("Alice", facesDie(FAIL, 3));
   const character = await createCharacter(SNEAKING);
