@@ -1,6 +1,6 @@
 import { ChannelType } from "@sharkord/plugin-sdk";
 import { mock } from "bun:test";
-import { createContext, createElement, Fragment, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, createElement, Fragment, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { CharacterView, GameMasterContract } from "../contract";
 
 /** Stands in for the plugin SDK in client tests; bun test shares this module, so every test file drives the same one. */
@@ -29,9 +29,43 @@ export const sdk = {
   hotkeys: {} as Record<string, { label: string; handler: (phase: "down" | "up") => void }>,
   /** every notification a component asked useNotify for, oldest first */
   notifications: [] as { title: string; body?: string }[],
+  /** every object a component passed to useUserData's save, oldest first */
+  saves: [] as Record<string, unknown>[],
+  /** answers a save; one that rejects leaves the user's data as it was */
+  answerSave: (_data: Record<string, unknown>): Promise<void> => Promise.resolve(),
 };
 
-const HOTKEY_LABELS = { unbound: "Not bound", recording: "Press a key…", clear: "Clear", hint: "Esc cancels" };
+/** The host's texts of the key picker, which the plugin passes through untranslated. */
+export const HOTKEY_LABELS = { unbound: "Not bound", recording: "Press a key…", clear: "Clear", hint: "Esc cancels" };
+
+// One copy of the user's data for every component, as the host keeps it.
+let userData = { data: {} as Record<string, unknown>, loading: false };
+const userDataListeners = new Set<() => void>();
+
+/** Sets what useUserData returns and re-renders every component that reads it. */
+export function setUserData(data: Record<string, unknown>, loading = false) {
+  userData = { data, loading };
+  userDataListeners.forEach((listener) => listener());
+}
+
+/** Back to the defaults: no stored data, loaded, no saves, every save succeeds. */
+export function resetUserData() {
+  setUserData({});
+  sdk.saves = [];
+  sdk.answerSave = () => Promise.resolve();
+}
+
+function subscribeUserData(listener: () => void) {
+  userDataListeners.add(listener);
+  return () => userDataListeners.delete(listener);
+}
+
+// As the host does: the new data shows only once the server took it.
+async function saveUserData(data: Record<string, unknown>) {
+  sdk.saves.push(data);
+  await sdk.answerSave(data);
+  setUserData(data);
+}
 
 // The host's plugin store only exists in the running client.
 export function installSdkMock() {
@@ -61,6 +95,7 @@ export function installSdkMock() {
     useNotify: () => (notification: { title: string; body?: string }) => {
       sdk.notifications.push(notification);
     },
+    useUserData: () => ({ ...useSyncExternalStore(subscribeUserData, () => userData), save: saveUserData }),
   }));
 }
 
@@ -111,9 +146,10 @@ function useCloseAutoFocus(onCloseAutoFocus: unknown) {
   );
 }
 
-function DialogContent({ onCloseAutoFocus, children }: Props) {
+// The content's own props, `lang` among them, stay readable on a div.
+function DialogContent({ onCloseAutoFocus, ...props }: Props) {
   useCloseAutoFocus(onCloseAutoFocus);
-  return createElement(Fragment, null, children);
+  return createElement("div", { ...props, "data-dialog": true });
 }
 
 // Radix's own props stay off the div; a click outside is not simulated, its handler is kept in `ui`.

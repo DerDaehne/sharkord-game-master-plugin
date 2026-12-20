@@ -1,4 +1,5 @@
 import type { CheckResult } from "./dice/check";
+import type { Language } from "./texts";
 
 // Shared by server and client; PluginContext<C> and createCallAction<C> check
 // it against TPluginContract.
@@ -23,6 +24,8 @@ export type GameMasterContract = {
     "help-gamemaster": { args: void; response: string };
   };
   push: CharacterPush | CombatPush | SecretRollPush;
+  /** each user's own; any client may write any value here, so a reader checks it with isLanguage */
+  userData: { language?: Language };
 };
 
 /** `/db-combat` with `sub`, `who` and `with`; `extra` only catches a fourth token, which is refused. */
