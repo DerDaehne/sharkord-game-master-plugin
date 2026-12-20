@@ -24,7 +24,7 @@ const { SecretRolls } = await import("./secret-rolls");
 const { TurnNotifier } = await import("./turn-notifier");
 const { CheckRoll, DiceRoll } = await import("./dice-roll");
 const { InitiativeTracker } = await import("./initiative-tracker");
-const { CharacterSheet } = await import("./sheet/blocks");
+const { CharacterSheet, SheetAbilities } = await import("./sheet/blocks");
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({ id: "8:00000000-0000-4000-8000-000000000002", ownerUserId: 8, name: "Brann", active: true, damageBonus: { STR: "none", AGL: "none" } });
@@ -666,4 +666,30 @@ test("the save bar says in German that it is saving, and no English text", async
   await act(async () => finish());
 
   expect([saving, english]).toEqual([true, []]);
+});
+
+test("a sheet without abilities shows only the German section and its add button, and no English text", () => {
+  const sheet = render(<SheetAbilities character={sampleCharacter({ abilities: [] })} onChange={() => {}} />);
+
+  expect([textsOf(sheet, "h2"), textsOf(sheet, "button"), sheet.querySelectorAll("input, select").length]).toEqual([["Fähigkeiten"], ["Fähigkeit hinzufügen"], 0]);
+  expect(englishLeft(sheet)).toEqual([]);
+});
+
+/** The fields of the column "WP-Kosten", one per ability in row order. */
+const wpCosts = (scope: ParentNode) =>
+  Array.from(scope.querySelectorAll("label"))
+    .filter((label) => label.textContent === "WP-Kosten")
+    .map((label) => document.getElementById(label.htmlFor) as HTMLInputElement);
+
+test("a rejected ability lands at its German field on the page, and the bar says Not saved in German", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("abilities[1].wpCost: Must be at most 20 characters long."));
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList([asta]));
+  typeInto(wpCosts(page)[1]!, "3 oder 4");
+  await click(buttonNamed(page, "Speichern"));
+
+  const costs = wpCosts(page);
+  expect(costs.map((cost) => cost.getAttribute("aria-invalid"))).toEqual([null, "true"]);
+  expect(document.getElementById(costs[1]!.getAttribute("aria-describedby")!)?.textContent).toBe("Must be at most 20 characters long.");
+  expect(page.querySelector('[role="alert"]')?.textContent).toBe("Nicht gespeichert: Must be at most 20 characters long.");
 });
