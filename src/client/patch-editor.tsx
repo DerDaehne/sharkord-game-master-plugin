@@ -18,7 +18,8 @@ const floatingStyle: CSSProperties = {
 };
 const CARD_CLASS = "rounded-xl border bg-card px-4 py-3 shadow-lg";
 const BAR_CLASS = `${CARD_CLASS} mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4`;
-const controlsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 };
+// A button's height kept when the first change takes Done away, so the form does not move up while typing.
+const controlsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, minHeight: 36 };
 const statusStyle: CSSProperties = { margin: 0, fontSize: 14, fontWeight: 500 };
 
 /** Runs an action and sorts its rejection to the field its prefix names in `draft`, or to the whole form. */
