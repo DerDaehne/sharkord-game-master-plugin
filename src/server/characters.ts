@@ -10,6 +10,7 @@ import {
   type PublicCharacterState,
   type VoiceStateEntry,
 } from "../contract";
+import { LANGUAGE_NAMES, LANGUAGES } from "../texts";
 import {
   applyPatch,
   CharacterError,
@@ -20,6 +21,7 @@ import {
   publicState,
   readStoredCharacter,
 } from "./character-schema";
+import { languagesOf } from "./language";
 import { canAccessCharacter, gmUserIds, isGm } from "./rights";
 import type { WriteQueue } from "./write-queue";
 
@@ -47,6 +49,7 @@ const field = (payload: unknown, key: string) => (isPlainObject(payload) ? paylo
 const isDefined = <T>(value: T | undefined): value is T => value !== undefined;
 
 export async function registerCharacters(ctx: Context, queue: WriteQueue) {
+  // One call for all settings: a second one replaces the definitions of the first.
   const settings = await ctx.settings.register([
     {
       key: "gmRole",
@@ -56,7 +59,19 @@ export async function registerCharacters(ctx: Context, queue: WriteQueue) {
       defaultValue: 0,
       noneLabel: "Server owner only",
     },
+    {
+      key: "language",
+      name: "Language for chat and commands",
+      description:
+        "Language of roll, check and initiative messages in the channel and of the command descriptions. " +
+        "Command descriptions change after the plugin is switched off and on.",
+      type: "enum",
+      // English, so an update changes nothing on a server that runs the plugin already.
+      defaultValue: "en",
+      options: LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] })),
+    },
   ] as const);
+  const languages = languagesOf(ctx, () => settings.get("language"));
   const characters = new CharacterActions(ctx, queue, () => settings.get("gmRole"));
 
   ctx.actions.register({ name: "char.create", executes: characters.create });
@@ -68,7 +83,7 @@ export async function registerCharacters(ctx: Context, queue: WriteQueue) {
   ctx.actions.register({ name: "char.setActive", executes: characters.setActive });
   ctx.actions.register({ name: "char.voiceState", executes: characters.voiceState });
   ctx.events.on("user:joined_voice", characters.onJoinedVoice);
-  return { gmRoleId: () => settings.get("gmRole"), changeCharacter: characters.change };
+  return { gmRoleId: () => settings.get("gmRole"), changeCharacter: characters.change, languages };
 }
 
 /** What registerCharacters hands to the other parts of the server. */

@@ -22,6 +22,8 @@ export type FakeUser = { id: number; roleIds: number[] };
 export type FakeOptions = {
   users: FakeUser[];
   gmRole: number;
+  /** the admin's language setting; English when left out, as the host's default */
+  language?: string;
   /** voice channels with a live runtime and who is connected */
   voice?: Map<number, number[]>;
   /** each storage read and write waits a moment, so concurrent requests interleave */
@@ -45,7 +47,13 @@ export function fakeContext(options: FakeOptions) {
   const messageLog = new Map<number, FakeMessage>();
   let lastMessageId = 0;
   const errors: string[] = [];
-  const settings = { gmRole: options.gmRole };
+  /** the settings as an admin saved them; a test may change one between calls */
+  const settings: Record<string, unknown> = { gmRole: options.gmRole, language: options.language ?? "en" };
+  /** each settings.register call's definitions, oldest first */
+  const settingRegistrations: unknown[][] = [];
+  /** each user's plugin data as a client or the server stored it */
+  const userData = new Map<number, Record<string, unknown>>();
+  const reads = { userData: 0 };
   const voice = options.voice ?? new Map<number, number[]>();
   const dms = options.dms ?? [];
   const hiddenChannels = options.hiddenChannels ?? [];
@@ -127,7 +135,22 @@ export function fakeContext(options: FakeOptions) {
     ui: { enable: () => {}, disable: () => {} },
     logger: { log: () => {}, debug: () => {}, error: (message: string) => errors.push(message) },
     events: { on: (event: string, handler: EventHandler) => events.set(event, handler) },
-    settings: { register: async () => ({ get: () => settings.gmRole }) },
+    settings: {
+      register: async (definitions: unknown[]) => {
+        settingRegistrations.push(definitions);
+        return { get: (key: string) => settings[key] };
+      },
+    },
+    // As the host: an empty object for a user without data, and a copy, so a caller cannot change what is stored.
+    userData: {
+      get: async (userId: number) => {
+        reads.userData += 1;
+        return structuredClone(userData.get(userId) ?? {});
+      },
+      set: async (userId: number, data: Record<string, unknown>) => {
+        userData.set(userId, structuredClone(data));
+      },
+    },
     users: {
       get: async (userId: number) => options.users.find((user) => user.id === userId),
       list: async () => options.users,
@@ -199,5 +222,5 @@ export function fakeContext(options: FakeOptions) {
     storage,
   } as unknown as PluginContext<GameMasterContract>;
 
-  return { ctx, actions, events, stored, pushes, errors, settings, voice, commands, messages: messageLog, permissions, policies, registrations };
+  return { ctx, actions, events, stored, pushes, errors, settings, settingRegistrations, userData, reads, voice, commands, messages: messageLog, permissions, policies, registrations };
 }

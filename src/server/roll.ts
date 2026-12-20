@@ -73,7 +73,7 @@ type Roller = {
 /** Stands while a push waits, so any roll or push since replaces it and the push does not put its roll back. */
 type Taking = { taking: Pushable };
 
-export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Characters, rollDie: RollDie = fairDie) {
+export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Pick<Characters, "gmRoleId" | "changeCharacter">, rollDie: RollDie = fairDie) {
   // ponytail: the failed rolls live in memory only, so a reload or restart forgets them; no expiry,
   // one stands until the caller's next roll through the action, and a push through the API may come
   // much later. Store it with a time if a stale push matters in play.
