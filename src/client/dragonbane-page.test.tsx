@@ -68,6 +68,12 @@ const press = (target: HTMLElement | undefined) => {
   return click(target);
 };
 const answerSaves = (view: CharacterView) => (sdk.answers["char.update"] = async () => view);
+const editSheet = () => press(button("Edit sheet"));
+/** The texts of the sheet's status and the page's status line, in that order. */
+const statusTexts = () => statuses().map((element) => element.textContent);
+/** The fields of the read view, which has none, and of the form. */
+const fieldCount = () => container.querySelectorAll("section input, section select, section textarea").length;
+const meterNow = (label: string) => container.querySelector(`[role="meter"][aria-label="${label}"]`)?.getAttribute("aria-valuenow");
 /** an action that stays pending until the returned function settles it */
 function holdAnswer(action: string, value: unknown) {
   let finish = () => {};
@@ -109,14 +115,16 @@ test("without a choice the active character is shown, also when it is not the fi
   expect(heading()).toBe("Asta");
 });
 
-test("selecting another character drops the unsaved changes of the one before", async () => {
+test("selecting another character drops the unsaved changes of the one before and shows its read view", async () => {
   await mount([asta, { ...brann, hp: { current: 6, max: 12 } }]);
+  await editSheet();
   typeInto(field("HP current"), "4");
   expect(hasBar()).toBe(true);
   await click(listEntry("Brann"));
   expect(heading()).toBe("Brann");
+  expect([hasBar(), fieldCount(), meterNow("Hit points"), button("Edit sheet") !== undefined]).toEqual([false, 0, "6", true]);
+  await editSheet();
   expect(field("HP current").value).toBe("6");
-  expect(hasBar()).toBe(false);
 });
 
 test("a notice about one character is gone once another one is selected", async () => {
@@ -138,27 +146,77 @@ test("a failed load shows only its error line, in the error colour", async () =>
   expect(container.querySelectorAll("input, button").length).toBe(0);
 });
 
-test("the bar with Discard and Save shows only while there are unsaved changes, and Discard hands the focus to its confirmation", async () => {
+test("the bar with Discard and Save shows only while there are unsaved changes, and Discard returns to the read view with the focus on Edit sheet", async () => {
   answerSaves(asta);
   await mount([asta]);
+  await editSheet();
   expect(hasBar()).toBe(false);
   expect(button("Save") === undefined).toBe(true);
 
   typeInto(field("HP current"), "4");
   expect(hasBar()).toBe(true);
   await press(button("Discard"));
-  expect(hasBar()).toBe(false);
-  expect(field("HP current").value).toBe("9");
-  expect(hasFocus(status("Changes discarded"))).toBe(true);
+  expect([hasBar(), fieldCount(), meterNow("Hit points")]).toEqual([false, 0, "9"]);
+  expect(hasFocus(button("Edit sheet"))).toBe(true);
+  expect(statusTexts()).toEqual(["Changes discarded", ""]);
 
+  await editSheet();
+  expect(field("HP current").value).toBe("9");
   typeInto(field("HP current"), "4");
   await click(button("Save"));
   expect(hasBar()).toBe(false);
 });
 
-test("a rejected save focuses its field, scrolled into view, and says Not saved at the bar", async () => {
+test("Edit sheet opens the form with the focus in the name field, and Done stands in its place until something changes", async () => {
+  await mount([asta]);
+  expect([fieldCount(), button("Done") === undefined]).toEqual([0, true]);
+  await editSheet();
+  expect([fieldCount() > 20, hasFocus(field("Name")), button("Edit sheet") === undefined, button("Done") !== undefined]).toEqual([true, true, true, true]);
+  typeInto(field("HP current"), "4");
+  expect([button("Done") === undefined, hasBar()]).toEqual([true, true]);
+});
+
+test("Done returns to the read view without saving, with the focus on Edit sheet and an empty status", async () => {
+  await mount([asta]);
+  await editSheet();
+  await press(button("Done"));
+  expect([fieldCount(), hasFocus(button("Edit sheet")), sdk.calls.includes("char.update")]).toEqual([0, true, false]);
+  expect(statusTexts()).toEqual(["", ""]);
+});
+
+test("the sheet's status stays the same element from Edit sheet through Save, so a screen reader hears what arrives", async () => {
+  answerSaves(asta);
+  await mount([asta]);
+  const before = statuses()[0];
+  await editSheet();
+  typeInto(field("HP current"), "4");
+  const whileEditing = statuses()[0];
+  await press(button("Save"));
+  expect([before === whileEditing, whileEditing === statuses()[0], statuses()[0]!.textContent]).toEqual([true, true, "Saved"]);
+});
+
+test("in the read view a pushed change shows at once", async () => {
+  await mount([asta]);
+  act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 3, max: 14 }, notes: "Lost the map." }, active: true }));
+  expect([meterNow("Hit points"), container.textContent!.includes("Lost the map."), fieldCount()]).toEqual(["3", true, 0]);
+});
+
+test("while editing, a pushed change of another field shows in the form and the own draft stays", async () => {
+  answerSaves(asta);
+  await mount([asta]);
+  await editSheet();
+  typeInto(field("Name"), "Astrid");
+  act(() => sdk.push({ type: "character", character: { ...asta, notes: "Lost the map." }, active: true }));
+  const notes = container.querySelector("textarea")!;
+  expect([notes.value, field("Name").value, hasBar()]).toEqual(["Lost the map.", "Astrid", true]);
+  await click(button("Save"));
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: asta.id, patch: { name: "Astrid" } });
+});
+
+test("a rejected save stays in the form, focuses its field, scrolled into view, and says Not saved at the bar", async () => {
   reject("char.update", "hp.max: Must be a whole number from 1 to 30.");
   await mount([asta]);
+  await editSheet();
   const scrolled: Element[] = [];
   const realScroll = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
@@ -177,11 +235,13 @@ test("a rejected save focuses its field, scrolled into view, and says Not saved 
   expect(scrolled.length).toBe(1);
   expect(scrolled[0] === max).toBe(true);
   expect(alertText()).toBe("Not saved: Must be a whole number from 1 to 30.");
+  expect([button("Edit sheet") === undefined, hasBar(), statusTexts()]).toEqual([true, true, ["", ""]]);
 });
 
 test("a rejection of a skill that is not saved yet lands at that skill's field", async () => {
   reject("char.update", "skills[1].name: Must be 1 to 40 characters long.");
   await mount([asta]);
+  await editSheet();
   await click(button("Add skill"));
   await press(button("Save"));
   const names = Array.from(container.querySelectorAll("label"))
@@ -200,6 +260,7 @@ const fieldsLabelled = (text: string) =>
 test("Add ability, a name and Save send the whole ability list with the new heroic entry at the end", async () => {
   answerSaves(asta);
   await mount([asta]);
+  await editSheet();
   await click(button("Add ability"));
   typeInto(fieldsLabelled("Ability")[2]!, "Fast learner");
   await click(button("Save"));
@@ -212,6 +273,7 @@ test("Add ability, a name and Save send the whole ability list with the new hero
 test("a rejection of an ability that is not saved yet lands at that ability's field", async () => {
   reject("char.update", "abilities[2].name: Must be 1 to 40 characters long.");
   await mount([asta]);
+  await editSheet();
   await click(button("Add ability"));
   await press(button("Save"));
   const names = fieldsLabelled("Ability");
@@ -223,6 +285,7 @@ test("a rejection of an ability that is not saved yet lands at that ability's fi
 test("a rejected save that names no field says so at the bar", async () => {
   reject("char.update", "No such character. Reload the list.");
   await mount([asta]);
+  await editSheet();
   typeInto(field("HP max"), "12");
   await click(button("Save"));
   expect(alertText()).toBe("Not saved: No such character. Reload the list.");
@@ -232,6 +295,7 @@ test("while saving, Save keeps the focus, says Saving and sends no second save",
   let finish = () => {};
   sdk.answers["char.update"] = () => new Promise((resolve) => (finish = () => resolve(asta)));
   await mount([asta]);
+  await editSheet();
   typeInto(field("HP current"), "4");
   const save = button("Save")!;
   await press(save);
@@ -243,38 +307,44 @@ test("while saving, Save keeps the focus, says Saving and sends no second save",
   await act(async () => finish());
 });
 
-test("after Save a status says Saved and holds the focus until the focus moves on", async () => {
-  answerSaves(asta);
+test("after Save the read view returns with the focus on Edit sheet, and a status says Saved until the next Edit sheet", async () => {
+  answerSaves({ ...asta, hp: { current: 4, max: 14 } });
   await mount([asta]);
+  await editSheet();
   typeInto(field("HP current"), "4");
   await press(button("Save"));
-  expect(hasFocus(status("Saved"))).toBe(true);
-  act(() => field("HP current").focus());
-  expect(status("Saved") === undefined).toBe(true);
+  expect([fieldCount(), meterNow("Hit points"), hasFocus(button("Edit sheet")), hasFocus(status("Saved"))]).toEqual([0, "4", true, false]);
+  expect(statusTexts()).toEqual(["Saved", ""]);
+  await editSheet();
+  expect(statusTexts()).toEqual(["", ""]);
 });
 
-test("a second save after further changes is announced and focused again", async () => {
+test("a second save after further changes is announced again and hands the focus back again", async () => {
   answerSaves(asta);
   await mount([asta]);
+  await editSheet();
   typeInto(field("HP current"), "4");
   await press(button("Save"));
-  expect(hasFocus(status("Saved"))).toBe(true);
+  expect(hasFocus(button("Edit sheet"))).toBe(true);
+  await editSheet();
   typeInto(field("HP current"), "5");
   await press(button("Save"));
-  expect(hasFocus(status("Saved"))).toBe(true);
+  expect([hasFocus(button("Edit sheet")), statusTexts()[0]]).toEqual([true, "Saved"]);
 });
 
-test("once a rejected value is corrected and saved, its field and the bar show no error", async () => {
+test("once a rejected value is corrected and saved, the form opens again without an error", async () => {
   reject("char.update", "hp.max: Must be a whole number from 1 to 30.");
   await mount([asta]);
+  await editSheet();
   typeInto(field("HP max"), "99");
   await press(button("Save"));
   expect(field("HP max").getAttribute("aria-invalid")).toBe("true");
   answerSaves(asta);
   typeInto(field("HP max"), "12");
   await press(button("Save"));
+  expect([fieldCount(), alertText()]).toEqual([0, undefined]);
+  await editSheet();
   expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
-  expect(alertText()).toBeUndefined();
 });
 
 test("creating a character from the list announces it and opens its sheet", async () => {
@@ -500,6 +570,7 @@ test("every class on the page occurs in the host's ui sources", async () => {
   await mount([asta]);
   await click(button("Help"));
   collect();
+  await editSheet();
   typeInto(field("HP max"), "12");
   await click(button("Save"));
   await click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]'))[0]);
@@ -509,7 +580,7 @@ test("every class on the page occurs in the host's ui sources", async () => {
   expect(status("Saved")).toBeDefined();
   collect();
 
-  // the bar, its error, the Saved card, the first-character panel and the destructive confirmation
-  for (const token of ["shadow-lg", "text-destructive", "w-fit", "rounded-xl", "bg-destructive"]) expect(seen).toContain(token);
+  // the bar, its error, the first-character panel, the read view's tiles and the destructive confirmation
+  for (const token of ["shadow-lg", "text-destructive", "rounded-xl", "rounded-md", "bg-destructive"]) expect(seen).toContain(token);
   expect([...seen].filter((token) => !hostTokens.has(token))).toEqual([]);
 });

@@ -78,6 +78,9 @@ const voiceFilter = () =>
     .querySelector("input")!;
 const click = (target: HTMLElement) => act(async () => target.click());
 const sheetText = () => container.querySelector("[data-sheet]")?.textContent ?? "";
+const editSheet = () => click(button("Edit sheet"));
+const meterNow = (label: string) => container.querySelector(`[data-sheet] [role="meter"][aria-label="${label}"]`)?.getAttribute("aria-valuenow");
+const panelFieldCount = () => container.querySelectorAll("[data-sheet] input, [data-sheet] select, [data-sheet] textarea").length;
 const wait = (ms: number) => act(async () => Bun.sleep(ms));
 
 // Brann's sheet is open over the voice party, and his owner just picked no active character.
@@ -266,12 +269,26 @@ test("a push after a failed load adds no row to the error", async () => {
   expect(container.textContent).toContain("Could not load the party: network down");
 });
 
-test("the open sheet shows a player's change to its character at once", async () => {
+test("the open sheet's read view shows a player's change to its character at once", async () => {
   await mount([asta, brann]);
   await click(button("Brann"));
   act(() => sdk.push({ type: "character", character: { ...brann, hp: { current: 2, max: 14 } }, active: true }));
-  expect(field("HP current").value).toBe("2");
+  expect([meterNow("Hit points"), panelFieldCount()]).toEqual(["2", 0]);
   expect(sheetText()).not.toContain("No longer in the party list.");
+});
+
+test("the panel shows title, player, then Edit sheet beside its status, then the read view, and Done leads back", async () => {
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  const panel = container.querySelector("[data-sheet]")!;
+  const order = Array.from(panel.querySelectorAll("h2, p, button, section"), (element) => element.getAttribute("role") ?? element.tagName);
+  expect(order.slice(0, 6)).toEqual(["H2", "P", "BUTTON", "status", "SECTION", "H2"]);
+  expect([panel.querySelector("button")?.textContent, panelFieldCount()]).toEqual(["Edit sheet", 0]);
+
+  await editSheet();
+  expect([panelFieldCount() > 20, button("Done") !== undefined]).toEqual([true, true]);
+  await click(button("Done"));
+  expect([panelFieldCount(), document.activeElement === button("Edit sheet")]).toEqual([0, true]);
 });
 
 test("a character that only left the voice party stays open with a note, not called deleted", async () => {
@@ -280,7 +297,7 @@ test("a character that only left the voice party stays open with a note, not cal
   expect(rowOf("Brann") === undefined).toBe(true);
   expect(sheetText()).not.toContain("Character deleted");
   expect(sheetText()).toContain("No longer in the party list.");
-  expect(field("HP current").value).toBe("9");
+  expect(meterNow("Hit points")).toBe("9");
 });
 
 test("a failed reload does not call the open character deleted", async () => {
@@ -294,20 +311,24 @@ test("saving a character that left the list shows the saved values in its sheet"
   sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
   await openBrannInVoicePartyThenDropHim();
   await act(async () => answerParty([asta]));
+  await editSheet();
   typeInto(field("HP current"), "4");
   await click(button("Save"));
-  expect(field("HP current").value).toBe("4");
+  expect(meterNow("Hit points")).toBe("4");
   expect(sheetText()).not.toContain("You have unsaved changes");
 });
 
-test("saving in the sheet sends only the edited field and the row shows the saved value", async () => {
+test("saving in the sheet sends only the edited field, returns to the read view and the row shows the saved value", async () => {
   sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
   await mount([asta, brann]);
   await click(button("Brann"));
+  await editSheet();
   typeInto(field("HP current"), "4");
   await click(button("Save"));
   expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: brann.id, patch: { hp: { current: 4 } } });
   expect(cells("Brann")[1]).toBe("4 / 14");
+  expect([panelFieldCount(), meterNow("Hit points"), document.activeElement === button("Edit sheet")]).toEqual([0, "4", true]);
+  expect(Array.from(container.querySelectorAll('[data-sheet] [role="status"]'), (status) => status.textContent)).toEqual(["Saved"]);
 });
 
 test("the game master edits a character's abilities in its sheet and saves the whole list", async () => {
@@ -315,6 +336,7 @@ test("the game master edits a character's abilities in its sheet and saves the w
   sdk.answers["char.update"] = async () => ({ ...brann, abilities: changed });
   await mount([asta, brann]);
   await click(button("Brann"));
+  await editSheet();
   const costs = Array.from(container.querySelectorAll<HTMLLabelElement>("[data-sheet] label"))
     .filter((label) => label.textContent === "WP cost")
     .map((label) => document.getElementById(label.htmlFor) as HTMLInputElement);
@@ -339,6 +361,7 @@ test("a rejected save in the sheet shows the message at its field", async () => 
   sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
   await mount([brann]);
   await click(button("Brann"));
+  await editSheet();
   typeInto(field("HP max"), "99");
   await click(button("Save"));
   const max = field("HP max");
@@ -350,6 +373,7 @@ test("a successful save in the sheet leaves nothing unsaved", async () => {
   sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
   await mount([brann]);
   await click(button("Brann"));
+  await editSheet();
   typeInto(field("HP current"), "4");
   expect(sheetText()).toContain("You have unsaved changes");
   await click(button("Save"));
@@ -361,10 +385,13 @@ test("Discard after a rejected save clears the field's error and restores its va
   sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
   await mount([brann]);
   await click(button("Brann"));
+  await editSheet();
   typeInto(field("HP max"), "99");
   await click(button("Save"));
   expect(field("HP max").getAttribute("aria-invalid")).toBe("true");
   await click(button("Discard"));
+  expect([panelFieldCount(), meterNow("Hit points")]).toEqual([0, "9"]);
+  await editSheet();
   expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
   expect(field("HP max").value).toBe("14");
 });

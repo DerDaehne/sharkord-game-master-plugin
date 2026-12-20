@@ -316,7 +316,7 @@ test("the Dragonbane page and the voice button load the list once together, and 
   await mount([asta]);
   expect(sdk.calls.filter((call) => call === "char.listMine").length).toBe(1);
   act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 3, max: 14 } }, active: true }));
-  expect([labelled("HP current", page)!.value, reading("HP")]).toEqual(["3", "HP 3 / 14"]);
+  expect([page.querySelector('[role="meter"][aria-label="Hit points"]')?.getAttribute("aria-valuenow"), reading("HP")]).toEqual(["3", "HP 3 / 14"]);
 });
 
 test("the slot registers the toggle hotkey under its label, and the key opens and closes the sheet", async () => {

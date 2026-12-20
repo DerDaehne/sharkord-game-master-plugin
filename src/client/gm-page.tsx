@@ -3,7 +3,7 @@ import { useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type DamageBonusKey, type Pool } from "../contract";
 import type { Texts } from "../texts";
 import { useLanguage, useTexts } from "./language";
@@ -204,18 +204,19 @@ type EditorProps = { character: CharacterView; player: string; listed: boolean; 
 function PartyEditor({ character, player, listed, onSaved }: EditorProps) {
   const t = useTexts().gm;
   const save = async (patch: CharacterPatch) => onSaved(await partyActions.update(character.id, patch));
-  return (
+  const header = (controls: ReactNode) => (
     <>
       <SheetHeader style={{ padding: 0 }}>
         <SheetTitle>{character.name}</SheetTitle>
         <SheetDescription>{t.playedBy(player)}</SheetDescription>
       </SheetHeader>
+      {controls}
       {!listed && (
         <p role="status" style={{ margin: 0, fontWeight: 600 }}>
           {t.unlisted}
         </p>
       )}
-      <PatchEditor character={character} save={save} />
     </>
   );
+  return <PatchEditor character={character} save={save} header={header} />;
 }

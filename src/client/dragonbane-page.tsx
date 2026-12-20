@@ -292,9 +292,9 @@ function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps
   const remove = async () => {
     if (await run(() => characterActions.remove(character.id).then(() => true))) onDeleted(character.name);
   };
-  // Name, actions, help and status each keep their own line, and all that can
-  // appear or grow sits below the actions, so no button moves.
-  const header = (
+  // Name, actions, help, the sheet's controls and status each keep their own line, and all that
+  // can appear or grow sits below the controls or after them on their line, so no button moves.
+  const header = (controls: ReactNode) => (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0, overflowWrap: "anywhere" }}>
         {character.name}
@@ -311,6 +311,7 @@ function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps
         <DeleteMenu character={character} onConfirm={remove} />
       </div>
       <p style={mutedStyle}>{t.page.activeInCombat}</p>
+      {controls}
       {notice}
       {formError && (
         <p role="alert" style={errorStyle}>

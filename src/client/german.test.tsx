@@ -218,6 +218,9 @@ test("the Dragonbane page with characters shows its choice, help, list, menu, di
   await act(async () => sdk.resolveList([asta, { ...brann, ownerUserId: 7, active: false }]));
   await click(buttonNamed(page, "Hilfe"));
   await click(page.querySelector('[role="menuitem"]'));
+  const readView = { edit: buttonNamed(page, "Bogen bearbeiten") !== undefined, english: englishLeft(page) };
+  await click(buttonNamed(page, "Bogen bearbeiten"));
+  const done = buttonNamed(page, "Fertig") !== undefined;
   typeInto(labelled(page, "TP aktuell")!, "4");
 
   expect(labelled(page, "Sprache")?.value).toBe("de");
@@ -231,6 +234,7 @@ test("the Dragonbane page with characters shows its choice, help, list, menu, di
   expect(page.textContent).toContain("Der Name deines aktiven Charakters steht im Kampf in der Reihenfolge.");
   expect(page.textContent).toContain("Du hast ungespeicherte Änderungen");
   expect([buttonNamed(page, "Verwerfen") !== undefined, buttonNamed(page, "Speichern") !== undefined]).toEqual([true, true]);
+  expect([readView, done]).toEqual([{ edit: true, english: [] }, true]);
   expect(englishLeft(page)).toEqual([]);
 });
 
@@ -241,22 +245,32 @@ test("the Dragonbane page's notices and hints are German: none active, set as ac
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([kira]));
   const notices: string[] = [];
-  const note = () => notices.push(page.querySelector('[role="status"]')?.textContent ?? "");
+  // the sheet's status, then the page's status line
+  const note = () => notices.push(textsOf(page, '[role="status"]').join(" | "));
+  const changeHp = async () => {
+    await click(buttonNamed(page, "Bogen bearbeiten"));
+    typeInto(labelled(page, "TP aktuell")!, "4");
+  };
 
   expect(page.textContent).toContain("Kein aktiver Charakter. Öffne einen und wähle „Als aktiv setzen“.");
   await click(buttonNamed(page, "Als aktiv setzen"));
   note();
-  typeInto(labelled(page, "TP aktuell")!, "4");
+  await changeHp();
   await click(buttonNamed(page, "Verwerfen"));
-  notices.push(textsOf(page, '[role="status"]').join(" | "));
-  typeInto(labelled(page, "TP aktuell")!, "4");
+  note();
+  await changeHp();
   await click(buttonNamed(page, "Speichern"));
-  notices.push(textsOf(page, '[role="status"]').join(" | "));
+  note();
   typeInto(labelled(page, "Name des neuen Charakters")!, "Ylva");
   await click(buttonNamed(page, "Charakter anlegen"));
-  notices.push(textsOf(page, '[role="status"]').join(" | "));
+  note();
 
-  expect(notices).toEqual(["Kira ist jetzt dein aktiver Charakter.", "Kira ist jetzt dein aktiver Charakter. | Änderungen verworfen", "Kira ist jetzt dein aktiver Charakter. | Gespeichert", "Ylva angelegt."]);
+  expect(notices).toEqual([
+    " | Kira ist jetzt dein aktiver Charakter.",
+    "Änderungen verworfen | Kira ist jetzt dein aktiver Charakter.",
+    "Gespeichert | Kira ist jetzt dein aktiver Charakter.",
+    " | Ylva angelegt.",
+  ]);
   expect(englishLeft(page)).toEqual([]);
 });
 
@@ -380,12 +394,18 @@ test("the GM page shows its table and character panel in German, and no English 
 
   const toolbar = gm.querySelector("h1")!.parentElement!;
   expect([textsOf(toolbar, "h1"), textsOf(toolbar, "label"), textsOf(toolbar, "button")]).toEqual([["Gruppe"], ["Nur mein Voice-Kanal"], ["Aktualisieren"]]);
-  expect(textsOf(gm, "thead th")).toEqual(["Charakter", "Spieler", "TP", "WP", "Zustände", "Bewegung", "Schadensbonus"]);
+  expect(textsOf(gm.querySelector("table")!, "thead th")).toEqual(["Charakter", "Spieler", "TP", "WP", "Zustände", "Bewegung", "Schadensbonus"]);
   expect(Array.from(cells("Asta") ?? [], (cell) => cell.textContent)).toEqual(["Mira", "9 / 14", "11 / 11", "Benommen", "10", "GEW d4"]);
   expect(Array.from(cells("Brann") ?? [], (cell) => cell.textContent)).toEqual(["Unbekannter Nutzer (#8)", "9 / 14", "11 / 11", "Benommen", "10", "Keiner"]);
   expect(textsOf(gm, "tbody [data-badge]")).toEqual(["Aktiv", "Aktiv"]);
   expect(gm.querySelector("[data-sheet] p")?.textContent).toBe("Gespielt von Mira");
-  expect(englishLeft(gm)).toEqual([]);
+  expect([gm.querySelector("[data-sheet] button")?.textContent, textsOf(gm, "[data-sheet] section > h2")]).toEqual([
+    "Bogen bearbeiten",
+    ["Werte", "Fertigkeiten", "Fähigkeiten", "Ausrüstung", "Notizen"],
+  ]);
+  const readView = englishLeft(gm);
+  await click(buttonNamed(gm, "Bogen bearbeiten"));
+  expect([buttonNamed(gm, "Fertig") !== undefined, readView, englishLeft(gm)]).toEqual([true, [], []]);
 });
 
 test.each([
@@ -511,6 +531,7 @@ test("a field error in German still lands at its field, and the bar says Not sav
   sdk.answers["char.update"] = () => Promise.reject(new Error("hp.max: Must be a whole number from 1 to 30."));
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta]));
+  await click(buttonNamed(page, "Bogen bearbeiten"));
   typeInto(labelled(page, "TP Maximum")!, "99");
   await click(buttonNamed(page, "Speichern"));
 
@@ -579,9 +600,11 @@ test("the GM panel of a character no longer listed says so in German, and no Eng
   sdk.answers["char.listParty"] = async () => [asta];
   await click(buttonNamed(gm, "Aktualisieren"));
 
-  expect(gm.querySelector('[data-sheet] [role="status"]')?.textContent).toBe(
+  // the sheet's status, empty, then the note
+  expect(textsOf(gm, '[data-sheet] [role="status"]')).toEqual([
+    "",
     "Nicht mehr in der Gruppenliste. Das ist der Bogen wie zuletzt geladen; du kannst Änderungen trotzdem speichern.",
-  );
+  ]);
   expect(englishLeft(gm)).toEqual([]);
 });
 
@@ -650,7 +673,8 @@ test("a deletion on the page and the last character deleted elsewhere are report
   await act(async () => sdk.resolveList([asta]));
   act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
 
-  expect([deleted, textsOf(last, '[role="status"]')]).toEqual([["Asta gelöscht."], ["Charakter gelöscht. Es gibt ihn nicht mehr."]]);
+  // after the deletion the next character's sheet shows, with its own empty status first
+  expect([deleted, textsOf(last, '[role="status"]')]).toEqual([["", "Asta gelöscht."], ["Charakter gelöscht. Es gibt ihn nicht mehr."]]);
   expect(englishLeft(last)).toEqual([]);
 });
 
@@ -659,6 +683,7 @@ test("the save bar says in German that it is saving, and no English text", async
   sdk.answers["char.update"] = () => new Promise((resolve) => (finish = () => resolve(asta)));
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta]));
+  await click(buttonNamed(page, "Bogen bearbeiten"));
   typeInto(labelled(page, "TP aktuell")!, "4");
   await click(buttonNamed(page, "Speichern"));
   const saving = buttonNamed(page, "Speichert…") !== undefined;
@@ -685,6 +710,7 @@ test("a rejected ability lands at its German field on the page, and the bar says
   sdk.answers["char.update"] = () => Promise.reject(new Error("abilities[1].wpCost: Must be at most 20 characters long."));
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta]));
+  await click(buttonNamed(page, "Bogen bearbeiten"));
   typeInto(wpCosts(page)[1]!, "3 oder 4");
   await click(buttonNamed(page, "Speichern"));
 

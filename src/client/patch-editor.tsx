@@ -6,6 +6,7 @@ import { errorMessage, splitError, withPatch } from "./character-list";
 import { useTexts } from "./language";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
+import { SheetView } from "./sheet/view";
 
 // The host's SaveBar (server settings): it floats at the bottom of the scrolled view
 // while the sheet is in it. The host's CSS lacks its sticky classes, so those are inline.
@@ -17,7 +18,8 @@ const floatingStyle: CSSProperties = {
 };
 const CARD_CLASS = "rounded-xl border bg-card px-4 py-3 shadow-lg";
 const BAR_CLASS = `${CARD_CLASS} mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4`;
-const OUTCOME_CLASS = `${CARD_CLASS} mx-auto w-fit text-sm font-medium`;
+const controlsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 };
+const statusStyle: CSSProperties = { margin: 0, fontSize: 14, fontWeight: 500 };
 
 /** Runs an action and sorts its rejection to the field its prefix names in `draft`, or to the whole form. */
 export function useActionErrors(draft: object) {
@@ -51,53 +53,119 @@ type PatchEditorProps = {
   character: CharacterView;
   /** rejects with the server's message */
   save: (patch: CharacterPatch) => Promise<unknown>;
-  /** shown above the sheet */
-  header?: ReactNode;
+  /** shown above the sheet, with the controls that switch between reading and editing placed in it */
+  header: (controls: ReactNode) => ReactNode;
 };
 
-// Edits collect in a patch over the live character, so another user's change
-// to a different field shows at once and only the edited fields are sent.
+type Outcome = "saved" | "discarded";
+
+// The sheet reads until "Edit sheet". Edits collect in a patch over the live character, so another
+// user's change to a different field shows at once and only the edited fields are sent.
 export function PatchEditor({ character, save, header }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
-  /** what became of the last changes, shown where the bar was */
-  const [outcome, setOutcome] = useState<"saved" | "discarded">();
-  const t = useTexts().editor;
   const [failedSaves, setFailedSaves] = useState(0);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const { editing, outcome, switchTo, sheetRef, editButtonRef } = useEditMode();
   const draft = withPatch(character, pending);
   const { run, reset, busy, errors, formError } = useActionErrors(draft);
   useFocusFirstInvalid(sheetRef, failedSaves);
 
-  const edit = (patch: CharacterPatch) => {
-    setPending((current) => withPatch(current, patch));
-    setOutcome(undefined);
-  };
+  const edit = (patch: CharacterPatch) => setPending((current) => withPatch(current, patch));
   const discard = () => {
     setPending({});
     reset();
-    setOutcome("discarded");
+    switchTo(false, "discarded");
   };
   const savePending = async () => {
     if (busy) return;
     if (await run(() => save(pending).then(() => true))) {
       setPending({});
-      setOutcome("saved");
+      switchTo(false, "saved");
     } else {
       setFailedSaves((count) => count + 1);
     }
   };
   const unsaved = Object.keys(pending).length > 0;
+  const controls = (
+    <EditControls editing={editing} unsaved={unsaved} outcome={outcome} editButtonRef={editButtonRef} onEdit={() => switchTo(true)} onDone={() => switchTo(false)} />
+  );
 
   return (
     <>
-      {header}
-      <div ref={sheetRef}>
-        <CharacterSheet character={draft} errors={errors} onChange={edit} />
-      </div>
-      {unsaved && <SaveBar busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
-      {!unsaved && outcome && <Outcome text={t[outcome]} onGone={() => setOutcome(undefined)} />}
+      {header(controls)}
+      {editing ? (
+        <div ref={sheetRef}>
+          <CharacterSheet character={draft} errors={errors} onChange={edit} />
+        </div>
+      ) : (
+        <SheetView character={character} />
+      )}
+      {editing && unsaved && <SaveBar busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
     </>
   );
+}
+
+type ControlsProps = {
+  editing: boolean;
+  unsaved: boolean;
+  outcome: Outcome | undefined;
+  editButtonRef: RefObject<HTMLButtonElement | null>;
+  onEdit: () => void;
+  onDone: () => void;
+};
+
+// The status keeps its place in both modes, so a screen reader announces the text that arrives with the switch back.
+// With changes there is no Done: the save bar decides between keeping and dropping them.
+function EditControls({ editing, unsaved, outcome, editButtonRef, onEdit, onDone }: ControlsProps) {
+  const t = useTexts().editor;
+  return (
+    <div style={controlsStyle}>
+      {!editing && (
+        <Button ref={editButtonRef} variant="outline" onClick={onEdit}>
+          <PencilIcon />
+          {t.editSheet}
+        </Button>
+      )}
+      {editing && !unsaved && (
+        <Button variant="outline" onClick={onDone}>
+          {t.done}
+        </Button>
+      )}
+      <p role="status" style={statusStyle}>
+        {outcome && t[outcome]}
+      </p>
+    </div>
+  );
+}
+
+const PencilIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10.5 2.5l3 3-8 8h-3v-3z" />
+    <path d="M9 4l3 3" />
+  </svg>
+);
+
+/** Reading or editing, and what became of the last edit, said beside "Edit sheet" until the next one. */
+function useEditMode() {
+  const [editing, setEditing] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const [switches, setSwitches] = useState(0);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const switchTo = (nextEditing: boolean, result?: Outcome) => {
+    setEditing(nextEditing);
+    setOutcome(result);
+    setSwitches((count) => count + 1);
+  };
+
+  // The control that had the focus is gone after a switch, and the one that takes it over exists only
+  // once React has drawn it. A normal focus scrolls it into view: the form often ended far below.
+  useEffect(() => {
+    if (switches === 0) return;
+    // in the form, the first field is the name
+    if (editing) sheetRef.current?.querySelector("input")?.focus();
+    else editButtonRef.current?.focus();
+  }, [editing, switches]);
+  return { editing, outcome, switchTo, sheetRef, editButtonRef };
 }
 
 // The invalid field can be far off; centred, it is not under the bar either.
@@ -134,22 +202,6 @@ function SaveBar({ busy, error, onDiscard, onSave }: SaveBarProps) {
           </p>
         )}
       </div>
-    </div>
-  );
-}
-
-// The bar and its buttons are gone after Save or Discard; the focus moves to
-// what replaced them, which leaves once the focus does.
-function Outcome({ text, onGone }: { text: string; onGone: () => void }) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    ref.current?.focus({ preventScroll: true });
-  }, [text]);
-  return (
-    <div style={floatingStyle}>
-      <p ref={ref} role="status" tabIndex={-1} className={OUTCOME_CLASS} style={{ pointerEvents: "auto" }} onBlur={onGone}>
-        {text}
-      </p>
     </div>
   );
 }
