@@ -172,6 +172,9 @@ saved that way. If you install an older build again:
 
 Nothing is deleted: install the newer build again and every character is back.
 A character not saved since the update still works in the older build.
+Players reload the page afterwards, as after an update: a tab that still runs
+the newer client code expects abilities on every character and does not work
+with what the older build sends.
 
 ### Renamed commands
 
