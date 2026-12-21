@@ -61,7 +61,7 @@ function skillRows(section: Element | undefined, group: string) {
   const list = underSubheading(section, group);
   if (list?.tagName === "P") return list.textContent;
   return Array.from(list?.children ?? [], (row) => {
-    const [dot, name, attribute, value, mark] = Array.from(row.children);
+    const [dot, name, attribute, value, mark] = Array.from(row.firstElementChild!.children);
     return {
       index: row.getAttribute("data-skill-index"),
       dot: [dot!.querySelectorAll('[aria-hidden="true"].bg-primary').length, dot!.textContent],
@@ -75,10 +75,10 @@ function skillRows(section: Element | undefined, group: string) {
 
 test("the view has no field, five named sections in reading order and the two-column flow", () => {
   const view = render(sampleCharacter());
-  const flow = view.firstElementChild as HTMLElement;
+  const flow = view.querySelector("section")!.parentElement!;
   const sections = Array.from(flow.children) as HTMLElement[];
 
-  expect(view.querySelectorAll("input, select, textarea, button").length).toBe(0);
+  expect(view.querySelectorAll("input, select, textarea").length).toBe(0);
   expect(sections.map((section) => [section.tagName, section.querySelector("h2")?.textContent])).toEqual([
     ["SECTION", "Stats"],
     ["SECTION", "Skills"],
@@ -90,7 +90,7 @@ test("the view has no field, five named sections in reading order and the two-co
   expect([flow.style.columns, flow.style.columnGap]).toEqual(["30rem 2", "24px"]);
   expect(sections.map((section) => [section.style.breakInside, section.style.marginBottom])).toEqual(Array(5).fill(["avoid", "24px"]));
   const all = Array.from(view.querySelectorAll<HTMLElement>("*"));
-  expect([all.filter((element) => element.style.order !== "").length, all.filter((element) => element.hasAttribute("tabindex")).length]).toEqual([0, 0]);
+  expect([all.filter((element) => element.style.order !== "").length, all.filter((element) => element.hasAttribute("tabindex") && element.tagName !== "H2").length]).toEqual([0, 0]);
 });
 
 test("stats show six tiles with value and bound condition, the pools with meters, and movement with damage bonuses", () => {
@@ -174,14 +174,14 @@ test("grouping is a pure function of the names, so a German name lands where its
 test("a skill row lays out dot, name, attribute, value and mark in fixed columns, in columns of rows", () => {
   const skills = sectionNamed(render(sampleCharacter({ skills: mixedSkills })), "Skills")!;
   const list = underSubheading(skills, "Core skills") as HTMLElement;
-  const row = list.firstElementChild as HTMLElement;
+  const row = list.firstElementChild!.firstElementChild as HTMLElement;
   const name = row.children[1] as HTMLElement;
   const value = row.children[3] as HTMLElement;
   const markers = Array.from(skills.querySelectorAll('[aria-hidden="true"]'), (element) => element.className);
 
   expect([list.style.gridTemplateColumns, list.style.columnGap]).toEqual(["repeat(auto-fill, minmax(min(100%, 15rem), 1fr))", "24px"]);
   // happy-dom cannot parse a border shorthand with a variable, so the line under the row goes unchecked here
-  expect([row.style.gridTemplateColumns, row.style.padding, row.style.fontSize]).toEqual(["10px minmax(0, 1fr) 2.4rem 1.6rem 0.9rem", "5px 0px", "14px"]);
+  expect([row.style.gridTemplateColumns, row.style.padding, row.style.fontSize]).toEqual(["10px minmax(0, 1fr) 2.4rem 1.6rem 0.9rem", "5px 6px", "14px"]);
   expect([name.style.textOverflow, name.style.whiteSpace, value.style.textAlign, value.style.fontVariantNumeric]).toEqual(["ellipsis", "nowrap", "right", "tabular-nums"]);
   expect(markers.sort()).toEqual(["bg-primary", "bg-primary", "text-amber-500", "text-amber-500"]);
 });
@@ -203,7 +203,7 @@ test.each([
 
 test("abilities sit under their kind with name, kind and cost, and an empty kind says None", () => {
   const abilities = sectionNamed(render(sampleCharacter()), "Abilities")!;
-  const rows = (title: string) => Array.from(underSubheading(abilities, title)?.children ?? [], (row) => Array.from(row.querySelectorAll("span span, :scope > span:last-child"), (part) => part.textContent));
+  const rows = (title: string) => Array.from(underSubheading(abilities, title)?.children ?? [], (row) => Array.from(row.querySelectorAll("span span, button > span:last-child"), (part) => part.textContent));
 
   expect(textsOf(abilities, "h3")).toEqual(["Innate abilities", "Heroic abilities"]);
   expect([rows("Innate abilities"), rows("Heroic abilities")]).toEqual([[["Night eyes", "Innate", "passive"]], [["Steady hand", "Heroic", "3 WP"]]]);
@@ -351,7 +351,7 @@ function layoutRect(element: HTMLElement, scroller: HTMLElement, layout: Layout)
   if (element === scroller) return rect(SCROLLER_TOP, layout.clientHeight);
   if (element.tagName === "NAV" && element.parentElement === scroller) return rect(SCROLLER_TOP, BAR_HEIGHT);
   const flow = element.parentElement;
-  if (element.tagName !== "SECTION" || flow?.previousElementSibling?.tagName !== "NAV") return undefined;
+  if (element.tagName !== "SECTION" || flow?.parentElement?.previousElementSibling?.tagName !== "NAV") return undefined;
   const [top, bottom] = layout.sections[Array.from(flow.children).indexOf(element)]!;
   return rect(SCROLLER_TOP + top - scroller.scrollTop, bottom - top);
 }
@@ -373,7 +373,7 @@ async function pressSection(nav: Element, title: string) {
 test("the section bar sits before the flow, not in it, sticks to the top edge to edge and names the five sections in order", async () => {
   const { scroller, nav } = renderInScroller(ONE_COLUMN);
   await scrollTo(scroller, 0);
-  const flow = nav.nextElementSibling as HTMLElement;
+  const flow = nav.nextElementSibling!.firstElementChild as HTMLElement;
   const buttons = Array.from(nav.querySelectorAll("button"));
   const style = (nav as HTMLElement).style;
 
@@ -641,12 +641,12 @@ describe("the section bar on slow frames, short jumps and its own upkeep", () =>
   });
 });
 
-/** A ResizeObserver that reports when the test says so. */
-function manualResizeObserver() {
+/** A ResizeObserver that reports when the test says so, every element at this width. */
+function manualResizeObserver(width = 0) {
   const reports: (() => void)[] = [];
   globalThis.ResizeObserver = class {
     constructor(report: ResizeObserverCallback) {
-      reports.push(() => report([], this as unknown as ResizeObserver));
+      reports.push(() => report([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver));
     }
     observe() {}
     unobserve() {}
@@ -723,7 +723,7 @@ test("a cost in WP reads plain in the row, passive and a typed text read muted",
     { name: "Wild surge", kind: "heroic", wpCost: "variabel" },
   ];
   const section = sectionNamed(render(sampleCharacter({ abilities })), "Abilities")!;
-  const costs = Array.from(section.querySelectorAll("h3 + div > div"), (row) => row.lastElementChild!).map((cost) => [cost.textContent, cost.classList.contains("text-muted-foreground")]);
+  const costs = Array.from(section.querySelectorAll("h3 + div > div > button"), (row) => row.lastElementChild!).map((cost) => [cost.textContent, cost.classList.contains("text-muted-foreground")]);
 
   expect(costs).toEqual([
     ["passive", true],

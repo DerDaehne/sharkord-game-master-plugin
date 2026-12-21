@@ -1,12 +1,14 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
-import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { findSkill } from "../../content";
-import { ATTRIBUTE_KEYS, type Ability, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
+import { ATTRIBUTE_KEYS, type Ability, type AbilityKind, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
 import type { Texts } from "../../texts";
 import { useTexts } from "../language";
 import { CONDITION_OF } from "./blocks";
+import { Card, cardButton, CardLayer, cardSection, orDash, useEscapeOf, useOpenCard, type CardKind, type EscapeRef, type OpenCard } from "./card";
 import { Meter, wpCostOf } from "./controls";
+import { useFitsWidth } from "./fields";
 
 // Classes from the host's ui sources only; sizes and tabular numbers the host's CSS may lack are inline.
 const MUTED_XS = "text-xs text-muted-foreground";
@@ -33,24 +35,31 @@ const poolsStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repea
 const poolNumberStyle: CSSProperties = { ...tabular, fontSize: 20, fontWeight: 600 };
 
 const skillsStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 15rem), 1fr))", columnGap: 24 };
+// The host's button centres one line of medium text; a row fills its list, and its padding stands out on both sides so the texts line up with the headings.
+const entryStyle: CSSProperties = { height: "auto", whiteSpace: "normal", textAlign: "left", fontWeight: 400 };
+const entryRowStyle: CSSProperties = { ...entryStyle, width: "calc(100% + 12px)", margin: "0 -6px" };
 const skillRowStyle: CSSProperties = {
-  ...rowLine,
+  ...entryRowStyle,
   display: "grid",
   gridTemplateColumns: "10px minmax(0, 1fr) 2.4rem 1.6rem 0.9rem",
   gap: 6,
   alignItems: "baseline",
-  padding: "5px 0",
+  padding: "5px 6px",
   fontSize: 14,
 };
 const dotCellStyle: CSSProperties = { display: "flex", alignSelf: "center" };
 const dotStyle: CSSProperties = { width: 6, height: 6, borderRadius: "50%" };
 const skillValueStyle: CSSProperties = { ...tabular, textAlign: "right", fontWeight: 500 };
 
-const abilityRowStyle: CSSProperties = { ...spreadStyle, ...rowLine, padding: "6px 0" };
+const abilityRowStyle: CSSProperties = { ...entryRowStyle, ...spreadStyle, padding: "6px" };
 const tableStyle: CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: 14 };
 const headerCellStyle: CSSProperties = { textAlign: "left", fontWeight: 500, padding: "4px 8px 4px 0" };
 const cellStyle: CSSProperties = { padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)" };
-const itemRowStyle: CSSProperties = { ...spreadStyle, ...rowLine, padding: "5px 0" };
+const itemRowStyle: CSSProperties = { ...entryRowStyle, ...spreadStyle, padding: "5px 6px" };
+// A name inside a line of text or a table cell.
+const entryNameStyle: CSSProperties = { ...entryStyle, display: "inline", padding: "2px 6px", margin: "0 -6px", overflowWrap: "anywhere" };
+// The room at the sides keeps the names' own padding from being cut off.
+const tableFrameStyle: CSSProperties = { overflowX: "auto", margin: "0 -6px", padding: "0 6px" };
 const notesListStyle: CSSProperties = { display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 12px", margin: 0 };
 const wrapStyle: CSSProperties = { margin: 0, overflowWrap: "anywhere" };
 
@@ -81,15 +90,36 @@ const SETTLE_MS = 100;
 /** Where the browser sends scrollend, a jump counts as finished this long after its last scroll event, should scrollend not come. */
 const SCROLLEND_SAFETY_MS = 1500;
 
-const orDash = (text: string) => (text.trim() === "" ? "—" : text);
+/** The least width that leaves the list room beside the card's column. */
+const COLUMN_MIN_WIDTH = 640;
+const CARD_GAP = 16;
+const withColumnStyle: CSSProperties = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 18rem", columnGap: CARD_GAP };
+const columnStyle: CSSProperties = { display: "flex", paddingLeft: CARD_GAP, borderLeft: "1px solid var(--border)", minWidth: 0 };
 
-// A section heading takes the focus only from a jump in the section bar.
-const JumpTargets = createContext(false);
+type Cards = Pick<OpenCard, "open" | "toggle"> & { characterId: string; /** the open card's element */ cardId: string };
+const CardsContext = createContext<Cards | undefined>(undefined);
 
-/** The whole sheet as text and numbers, in reading order; given the page's scroll container, a bar before the flow jumps to each section. */
-export function SheetView({ character, sectionBar }: { character: Character; sectionBar?: RefObject<HTMLElement | null> }) {
+type SheetViewProps = {
+  character: Character;
+  /** the page's scroll container: a bar before the flow jumps to each section */
+  sectionBar?: RefObject<HTMLElement | null>;
+  /** given where a dialog around the view closes on Escape */
+  escape?: EscapeRef;
+};
+
+/** The whole sheet as text and numbers, in reading order, with an entry's card in a column beside it, or in its place where there is no room for both. */
+export function SheetView({ character, sectionBar, escape }: SheetViewProps) {
   const t = useTexts();
   const flowRef = useRef<HTMLDivElement>(null);
+  const [surfaceRef, hasColumn] = useFitsWidth(COLUMN_MIN_WIDTH);
+  const [barHeight, setBarHeight] = useState(0);
+  const cardId = useId();
+  const cards = useOpenCard(character, surfaceRef, !hasColumn);
+  useEscapeOf(escape, cards.onEscape);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") cards.onEscape(event);
+  };
+  const titles = [t.view.stats, t.sheet.skills, t.sheet.abilities, t.view.gear, t.sheet.notes];
   const flow = (
     <div ref={flowRef} style={flowStyle}>
       <StatsSection character={character} />
@@ -99,13 +129,54 @@ export function SheetView({ character, sectionBar }: { character: Character; sec
       <NotesSection character={character} />
     </div>
   );
-  if (!sectionBar) return flow;
-  const titles = [t.view.stats, t.sheet.skills, t.sheet.abilities, t.view.gear, t.sheet.notes];
   return (
-    <JumpTargets.Provider value={true}>
-      <SectionBar scroller={sectionBar} flow={flowRef} titles={titles} />
-      {flow}
-    </JumpTargets.Provider>
+    <CardsContext value={{ open: cards.open, toggle: cards.toggle, characterId: character.id, cardId }}>
+      {sectionBar && !cards.layer && <SectionBar scroller={sectionBar} flow={flowRef} titles={titles} onHeight={setBarHeight} />}
+      <div ref={surfaceRef} style={hasColumn ? withColumnStyle : undefined} onKeyDown={onKeyDown}>
+        {cards.layer ? <CardLayer cards={cards} character={character} /> : flow}
+        {hasColumn && <CardColumn character={character} top={barHeight + CARD_GAP} />}
+      </div>
+    </CardsContext>
+  );
+}
+
+/** Always there beside the list, so opening a card moves nothing; a screen reader hears the card that arrives. */
+function CardColumn({ character, top }: { character: Character; top: number }) {
+  const { open, cardId } = useContext(CardsContext)!;
+  const t = useTexts().card;
+  return (
+    <div style={columnStyle}>
+      <div role="region" aria-label={t.title} aria-live="polite" style={{ position: "sticky", top, alignSelf: "start", flex: 1, minWidth: 0 }}>
+        {open ? (
+          <Card id={cardId} character={character} card={open} />
+        ) : (
+          <p className={MUTED_SM} style={lineStyle}>
+            {t.empty}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type EntryButtonProps = { kind: CardKind; index: number; name: string; style: CSSProperties; children: ReactNode };
+
+/** An entry's row, or its name, as the button that opens its card and closes it again. */
+function EntryButton({ kind, index, name, style, children }: EntryButtonProps) {
+  const { open, toggle, characterId, cardId } = useContext(CardsContext)!;
+  const isOpen = open?.kind === kind && open.index === index;
+  return (
+    <Button
+      variant={isOpen ? "secondary" : "ghost"}
+      size="sm"
+      aria-expanded={isOpen}
+      aria-controls={isOpen ? cardId : undefined}
+      style={style}
+      onClick={() => toggle({ characterId, kind, index, name })}
+      {...cardButton({ kind, index })}
+    >
+      {children}
+    </Button>
   );
 }
 
@@ -120,12 +191,12 @@ export function IdentityLine({ character }: { character: Character }) {
   );
 }
 
-function ViewSection({ title, children }: { title: string; children: ReactNode }) {
+// The heading takes the focus from a jump in the section bar, and from a card whose entry went away.
+function ViewSection({ title, cards = [], children }: { title: string; /** the kinds of card opened from here */ cards?: CardKind[]; children: ReactNode }) {
   const headingId = useId();
-  const jumpTarget = useContext(JumpTargets);
   return (
-    <section aria-labelledby={headingId} style={sectionStyle}>
-      <h2 id={headingId} tabIndex={jumpTarget ? -1 : undefined} style={headingStyle}>
+    <section aria-labelledby={headingId} style={sectionStyle} {...(cards.length > 0 && cardSection(...cards))}>
+      <h2 id={headingId} tabIndex={-1} style={headingStyle}>
         {title}
       </h2>
       {children}
@@ -133,13 +204,13 @@ function ViewSection({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-type SectionBarProps = { scroller: RefObject<HTMLElement | null>; flow: RefObject<HTMLElement | null>; titles: string[] };
+type SectionBarProps = { scroller: RefObject<HTMLElement | null>; flow: RefObject<HTMLElement | null>; titles: string[]; onHeight: (height: number) => void };
 
-function SectionBar({ scroller, flow, titles }: SectionBarProps) {
+function SectionBar({ scroller, flow, titles, onHeight }: SectionBarProps) {
   const t = useTexts().view;
   const barRef = useRef<HTMLElement>(null);
   const { current, jumpTo } = useSectionSpy(scroller, barRef, flow);
-  useScrollPaddingBelow(scroller, barRef);
+  useScrollPaddingBelow(scroller, barRef, onHeight);
   return (
     <nav ref={barRef} aria-label={t.sections} style={barStyle}>
       {titles.map((title, index) => (
@@ -265,21 +336,23 @@ function useScrollListener(scroller: RefObject<HTMLElement | null>, handlers: Sc
   }, [scroller]);
 }
 
-// Keyboard focus that the browser scrolls into view stops below the bar, not under it.
-function useScrollPaddingBelow(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>) {
+// Keyboard focus that the browser scrolls into view stops below the bar, not under it; `onHeight` gets the same measure.
+function useScrollPaddingBelow(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, onHeight: (height: number) => void) {
   useEffect(() => {
     const container = scroller.current;
     const element = bar.current;
     if (!container || !element) return;
     const observer = new ResizeObserver(() => {
-      container.style.scrollPaddingTop = `${heightOf(element) + BELOW_BAR}px`;
+      const height = heightOf(element);
+      container.style.scrollPaddingTop = `${height + BELOW_BAR}px`;
+      onHeight(height);
     });
     observer.observe(element);
     return () => {
       observer.disconnect();
       container.style.scrollPaddingTop = "";
     };
-  }, [scroller, bar]);
+  }, [scroller, bar, onHeight]);
 }
 
 const Subheading = ({ children }: { children: ReactNode }) => (
@@ -387,7 +460,7 @@ function SkillsSection({ skills }: { skills: readonly Skill[] }) {
   const groups = groupSkills(skills);
   const titles: Record<SkillGroup, string> = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
   return (
-    <ViewSection title={texts.sheet.skills}>
+    <ViewSection title={texts.sheet.skills} cards={["skill"]}>
       <p className={MUTED_XS} style={lineStyle}>
         {t.legend}
       </p>
@@ -418,24 +491,26 @@ function SkillGroupList({ title, rows }: { title: string; rows: IndexedSkill[] }
 function SkillLine({ skill, index }: IndexedSkill) {
   const t = useTexts();
   return (
-    <div data-skill-index={index} style={skillRowStyle}>
-      <span style={dotCellStyle}>
-        {skill.trained && <span aria-hidden="true" className="bg-primary" style={dotStyle} />}
-        {skill.trained && <span className="sr-only">{t.view.trained}</span>}
-      </span>
-      <span title={skill.name} style={ellipsisStyle}>
-        {skill.name}
-      </span>
-      <span className={MUTED_XS}>{t.attributes[skill.attribute]}</span>
-      <span style={skillValueStyle}>{skill.value}</span>
-      <span>
-        {skill.advancement && (
-          <span aria-hidden="true" className="text-amber-500">
-            ◆
-          </span>
-        )}
-        {skill.advancement && <span className="sr-only">{t.view.marked}</span>}
-      </span>
+    <div data-skill-index={index} style={rowLine}>
+      <EntryButton kind="skill" index={index} name={skill.name} style={skillRowStyle}>
+        <span style={dotCellStyle}>
+          {skill.trained && <span aria-hidden="true" className="bg-primary" style={dotStyle} />}
+          {skill.trained && <span className="sr-only">{t.view.trained}</span>}
+        </span>
+        <span title={skill.name} style={ellipsisStyle}>
+          {skill.name}
+        </span>
+        <span className={MUTED_XS}>{t.attributes[skill.attribute]}</span>
+        <span style={skillValueStyle}>{skill.value}</span>
+        <span>
+          {skill.advancement && (
+            <span aria-hidden="true" className="text-amber-500">
+              ◆
+            </span>
+          )}
+          {skill.advancement && <span className="sr-only">{t.view.marked}</span>}
+        </span>
+      </EntryButton>
     </div>
   );
 }
@@ -447,51 +522,71 @@ export function abilityCost(t: Texts, wpCost: string): { text: string; muted: bo
   return { text: cost === "passive" ? t.view.passive : cost, muted: true };
 }
 
+/** An ability with its index in the character's list, which a card names it by. */
+type IndexedAbility = { ability: Ability; index: number };
+
+/** The abilities of one kind in the stored order. */
+export const abilitiesOf = (kind: AbilityKind, abilities: readonly Ability[]): IndexedAbility[] =>
+  abilities.map((ability, index) => ({ ability, index })).filter(({ ability }) => ability.kind === kind);
+
 function AbilitiesSection({ abilities }: { abilities: readonly Ability[] }) {
   const t = useTexts();
   return (
-    <ViewSection title={t.sheet.abilities}>
+    <ViewSection title={t.sheet.abilities} cards={["ability"]}>
       <Subheading>{t.view.innateAbilities}</Subheading>
-      <AbilityList abilities={abilities.filter((ability) => ability.kind === "innate")} />
+      <AbilityList rows={abilitiesOf("innate", abilities)} />
       <Subheading>{t.view.heroicAbilities}</Subheading>
-      <AbilityList abilities={abilities.filter((ability) => ability.kind === "heroic")} />
+      <AbilityList rows={abilitiesOf("heroic", abilities)} />
     </ViewSection>
   );
 }
 
-function AbilityList({ abilities }: { abilities: Ability[] }) {
-  const t = useTexts();
-  if (abilities.length === 0) return <NoEntries />;
+function AbilityList({ rows }: { rows: IndexedAbility[] }) {
+  if (rows.length === 0) return <NoEntries />;
   return (
     <div>
-      {abilities.map((ability, index) => {
-        const cost = abilityCost(t, ability.wpCost);
-        return (
-          <div key={index} style={abilityRowStyle}>
-            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              <span className="text-sm font-medium">{ability.name}</span> <span className={MUTED_XS}>{t.abilityKinds[ability.kind]}</span>
-            </span>
-            <span className={cost.muted ? MUTED_SM : "text-sm font-medium"} style={{ ...tabular, whiteSpace: "nowrap" }}>
-              {cost.text}
-            </span>
-          </div>
-        );
-      })}
+      {rows.map((row) => (
+        <AbilityLine key={row.index} {...row} />
+      ))}
     </div>
   );
 }
 
-const protectionText = (protection: Protection | null) => (protection ? `${protection.name} (${protection.rating})` : "—");
+function AbilityLine({ ability, index }: IndexedAbility) {
+  const t = useTexts();
+  const cost = abilityCost(t, ability.wpCost);
+  return (
+    <div style={rowLine}>
+      <EntryButton kind="ability" index={index} name={ability.name} style={abilityRowStyle}>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+          <span className="text-sm font-medium">{ability.name}</span> <span className={MUTED_XS}>{t.abilityKinds[ability.kind]}</span>
+        </span>
+        <span className={cost.muted ? MUTED_SM : "text-sm font-medium"} style={{ ...tabular, whiteSpace: "nowrap" }}>
+          {cost.text}
+        </span>
+      </EntryButton>
+    </div>
+  );
+}
+
+function ProtectionName({ slot, protection }: { slot: "armor" | "helmet"; protection: Protection | null }) {
+  if (!protection) return "—";
+  return (
+    <EntryButton kind={slot} index={0} name={protection.name} style={entryNameStyle}>
+      {protection.name} ({protection.rating})
+    </EntryButton>
+  );
+}
 
 function GearSection({ character }: { character: Character }) {
   const t = useTexts();
   const { gold, silver, copper } = character.coins;
   return (
-    <ViewSection title={t.view.gear}>
+    <ViewSection title={t.view.gear} cards={["weapon", "armor", "helmet", "item"]}>
       <Subheading>{t.sheet.weapons}</Subheading>
       <WeaponTable weapons={character.weapons} />
       <p className="text-sm" style={wrapStyle}>
-        {t.sheet.armor}: {protectionText(character.armor)} · {t.sheet.helmet}: {protectionText(character.helmet)}
+        {t.sheet.armor}: <ProtectionName slot="armor" protection={character.armor} /> · {t.sheet.helmet}: <ProtectionName slot="helmet" protection={character.helmet} />
       </p>
       <Subheading>{t.view.inventory}</Subheading>
       <Inventory gear={character.gear} />
@@ -508,7 +603,7 @@ function WeaponTable({ weapons }: { weapons: readonly Weapon[] }) {
   if (weapons.length === 0) return <NoEntries />;
   const headers = [t.weapon, t.grip, t.range, t.damage, t.durability, t.features];
   return (
-    <div style={{ overflowX: "auto" }}>
+    <div style={tableFrameStyle}>
       <table aria-label={t.weapons} style={tableStyle}>
         <thead>
           <tr>
@@ -522,8 +617,10 @@ function WeaponTable({ weapons }: { weapons: readonly Weapon[] }) {
         <tbody>
           {weapons.map((weapon, index) => (
             <tr key={index}>
-              <td className="font-medium" style={cellStyle}>
-                {orDash(weapon.name)}
+              <td style={cellStyle}>
+                <EntryButton kind="weapon" index={index} name={weapon.name} style={{ ...entryNameStyle, fontWeight: 500 }}>
+                  {orDash(weapon.name)}
+                </EntryButton>
               </td>
               <td style={cellStyle}>{weapon.grip}</td>
               <td style={{ ...cellStyle, ...tabular }}>{orDash(weapon.range)}</td>
@@ -545,11 +642,13 @@ function Inventory({ gear }: { gear: readonly GearItem[] }) {
   return (
     <div>
       {gear.map((item, index) => (
-        <div key={index} className="text-sm" style={itemRowStyle}>
-          <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.name}</span>{" "}
-          <span className="text-muted-foreground" style={tabular}>
-            ×{item.quantity}
-          </span>
+        <div key={index} style={rowLine}>
+          <EntryButton kind="item" index={index} name={item.name} style={itemRowStyle}>
+            <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.name}</span>{" "}
+            <span className="text-muted-foreground" style={tabular}>
+              ×{item.quantity}
+            </span>
+          </EntryButton>
         </div>
       ))}
     </div>

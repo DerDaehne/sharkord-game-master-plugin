@@ -3,12 +3,13 @@ import { useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type DamageBonusKey, type Pool } from "../contract";
 import type { Texts } from "../texts";
 import { useLanguage, useTexts } from "./language";
 import { partyActions, useParty, type PartyState } from "./party-store";
 import { PatchEditor } from "./patch-editor";
+import type { EscapeRef, OpenCard } from "./sheet/card";
 import { IdentityLine } from "./sheet/view";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
@@ -44,6 +45,7 @@ export function GmPage() {
   const listed = party.characters.find((character) => character.id === opened?.id);
   if (listed && listed !== opened) setOpened(listed);
   const headingId = useId();
+  const cardEscape = useRef<OpenCard["onEscape"]>(undefined);
   if (party.status === "noAccess") return <NoAccess lang={language} />;
   const openId = (id: string) => setOpened(party.characters.find((character) => character.id === id));
   const close = () => setOpened(undefined);
@@ -71,7 +73,7 @@ export function GmPage() {
       )}
       {/* The host draws the panel outside the page, so it carries the language itself. */}
       <Sheet open={opened !== undefined} onOpenChange={(isOpen) => isOpen || close()}>
-        <SheetContent lang={language} close={close} style={sheetStyle}>
+        <SheetContent lang={language} close={close} style={sheetStyle} onEscapeKeyDown={(event) => cardEscape.current?.(event)}>
           {opened && party.deletedIds.includes(opened.id) && <Deleted />}
           {opened && !party.deletedIds.includes(opened.id) && (
             <PartyEditor
@@ -79,6 +81,7 @@ export function GmPage() {
               character={opened}
               player={playerName(t, users, opened.ownerUserId)}
               listed={listed !== undefined}
+              cardEscape={cardEscape}
               onSaved={setOpened}
             />
           )}
@@ -199,10 +202,10 @@ function Deleted() {
   );
 }
 
-type EditorProps = { character: CharacterView; player: string; listed: boolean; onSaved: (view: CharacterView) => void };
+type EditorProps = { character: CharacterView; player: string; listed: boolean; cardEscape: EscapeRef; onSaved: (view: CharacterView) => void };
 
 // An unlisted character gets no pushes here, so the sheet says its values may be out of date.
-function PartyEditor({ character, player, listed, onSaved }: EditorProps) {
+function PartyEditor({ character, player, listed, cardEscape, onSaved }: EditorProps) {
   const t = useTexts().gm;
   const save = async (patch: CharacterPatch) => onSaved(await partyActions.update(character.id, patch));
   const header = (controls: ReactNode) => (
@@ -220,5 +223,5 @@ function PartyEditor({ character, player, listed, onSaved }: EditorProps) {
       )}
     </>
   );
-  return <PatchEditor character={character} save={save} header={header} />;
+  return <PatchEditor character={character} save={save} header={header} escape={cardEscape} />;
 }

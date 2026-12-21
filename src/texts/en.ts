@@ -80,6 +80,18 @@ export const en = {
     none: "None",
     sections: "Sections",
   },
+  card: {
+    title: "Card",
+    named: (name: string) => `Card: ${name}`,
+    back: "Back",
+    empty: "Open an entry to see its card.",
+    noText: "No short text for this entry.",
+    rulebook: (page: number) => `Rulebook p. ${page} (German edition)`,
+    unnamedEntry: "Unnamed entry",
+    innate: "Innate ability",
+    heroic: "Heroic ability",
+    rating: "Rating",
+  },
   sheet: {
     character: "Character",
     name: "Name",

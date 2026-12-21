@@ -5,7 +5,8 @@ import type { Root } from "react-dom/client";
 import { PARTY_GM_ONLY, type CharacterView } from "../contract";
 import { sampleCharacter } from "./sample-character";
 import { saveBarInsetIn, stageSaveBar } from "./save-bar-stage";
-import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
+import { installSdkMock, installUiMock, sdk, ui } from "./sdk-mock";
+import { stageWidth } from "./width-stage";
 
 // The page runs on the real party store with a stand-in SDK and plain-element ui components.
 installSdkMock();
@@ -495,4 +496,57 @@ test("Discard after a rejected save clears the field's error and restores its va
   await editSheet();
   expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
   expect(field("HP max").value).toBe("14");
+});
+
+/** the open panel's card region */
+const cardRegion = () => container.querySelector<HTMLElement>('[data-sheet] [role="region"]') ?? undefined;
+const skillRow = () => Array.from(container.querySelectorAll<HTMLButtonElement>("[data-sheet] section button")).find((row) => row.textContent!.includes("Sneaking"))!;
+/** Escape as Radix hands it to the panel before closing it; says whether the panel stays open */
+async function escapeKeepsPanelOpen() {
+  const event = new Event("keydown", { cancelable: true });
+  await act(async () => ui.sheetEscape?.(event));
+  return event.defaultPrevented;
+}
+
+test("in the panel Escape first closes the open card with the focus left on its row, and only then the panel", async () => {
+  const restoreWidth = stageWidth(727);
+  try {
+    await mount([asta, brann]);
+    await click(button("Brann"));
+    skillRow().focus();
+    await click(skillRow());
+    const open = [cardRegion()?.querySelector("h3")?.textContent, cardRegion()?.style.top];
+    const first = await escapeKeepsPanelOpen();
+    const closed = [cardRegion()?.textContent, document.activeElement === skillRow()];
+    expect([open, first, closed, await escapeKeepsPanelOpen()]).toEqual([["Sneaking", "16px"], true, ["Open an entry to see its card.", true], false]);
+  } finally {
+    restoreWidth();
+  }
+});
+
+test("in a narrow panel Escape leads from the card back to its row, and a removed entry's card hands the focus to the heading Skills", async () => {
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  await click(skillRow());
+  const title = document.activeElement?.textContent;
+  const kept = await escapeKeepsPanelOpen();
+  expect([title, kept, cardRegion() === undefined, document.activeElement === skillRow()]).toEqual(["Sneaking", true, true, true]);
+  await click(skillRow());
+  act(() => sdk.push({ type: "character", character: { ...brann, skills: [] }, active: true }));
+  expect([cardRegion() === undefined, document.activeElement?.tagName, document.activeElement?.textContent]).toEqual([true, "H2", "Skills"]);
+});
+
+test("Edit sheet closes the card: the form has no card button and no card column, and Escape closes the panel", async () => {
+  const restoreWidth = stageWidth(727);
+  try {
+    await mount([asta, brann]);
+    await click(button("Brann"));
+    await click(skillRow());
+    await editSheet();
+    const editing = [cardRegion() === undefined, container.querySelectorAll("[data-sheet] [data-card]").length, await escapeKeepsPanelOpen()];
+    await click(button("Done"));
+    expect([editing, cardRegion()?.textContent]).toEqual([[true, 0, false], "Open an entry to see its card."]);
+  } finally {
+    restoreWidth();
+  }
 });

@@ -6,6 +6,7 @@ import { errorMessage, splitError, withoutSent, withPatch } from "./character-li
 import { useTexts } from "./language";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
+import type { EscapeRef } from "./sheet/card";
 import { SheetView } from "./sheet/view";
 import { useVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 
@@ -61,6 +62,8 @@ type PatchEditorProps = {
   header: (controls: ReactNode) => ReactNode;
   /** the page's scroll container, where the read view's section bar sticks; without it the read view has no bar */
   sectionBar?: RefObject<HTMLElement | null>;
+  /** given where a dialog around the editor closes on Escape: an open card takes the key first */
+  escape?: EscapeRef;
   /** keeps the save bar out from under the open voice sheet; off where the editor itself lies over that sheet */
   avoidVoiceSheet?: boolean;
 };
@@ -69,7 +72,7 @@ type Outcome = "saved" | "discarded";
 
 // The sheet reads until "Edit sheet". Edits collect in a patch over the live character, so another
 // user's change to a different field shows at once and only the edited fields are sent.
-export function PatchEditor({ character, save, header, sectionBar, avoidVoiceSheet = false }: PatchEditorProps) {
+export function PatchEditor({ character, save, header, sectionBar, escape, avoidVoiceSheet = false }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
   // A save that answers later reads here what was typed since its click.
   const latestPending = useRef(pending);
@@ -111,7 +114,7 @@ export function PatchEditor({ character, save, header, sectionBar, avoidVoiceShe
           <CharacterSheet character={draft} errors={errors} onChange={edit} />
         </div>
       ) : (
-        <SheetView character={character} sectionBar={sectionBar} />
+        <SheetView character={character} sectionBar={sectionBar} escape={escape} />
       )}
       {editing && unsaved && <SaveBar avoidVoiceSheet={avoidVoiceSheet} busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
     </>

@@ -355,7 +355,7 @@ function gridOf(columns: readonly TableColumn[]) {
 }
 
 /** Whether the element is at least minWidth wide, kept current as its container resizes. */
-function useFitsWidth(minWidth: number) {
+export function useFitsWidth(minWidth: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
   useLayoutEffect(() => {

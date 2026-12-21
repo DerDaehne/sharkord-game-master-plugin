@@ -84,6 +84,18 @@ export const de = {
     none: "Keine",
     sections: "Abschnitte",
   },
+  card: {
+    title: "Karte",
+    named: (name: string) => `Karte: ${name}`,
+    back: "Zurück",
+    empty: "Öffne einen Eintrag, um seine Karte zu sehen.",
+    noText: "Kein Kurztext zu diesem Eintrag.",
+    rulebook: (page: number) => `Grundregelwerk S. ${page} (deutsche Ausgabe)`,
+    unnamedEntry: "Unbenannter Eintrag",
+    innate: "Angeborene Fähigkeit",
+    heroic: "Heroisches Talent",
+    rating: "Rüstungswert",
+  },
   sheet: {
     character: "Charakter",
     name: "Name",
