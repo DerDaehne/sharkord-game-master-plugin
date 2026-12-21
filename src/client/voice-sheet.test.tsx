@@ -169,9 +169,11 @@ test("with an active character the sheet shows its name, the quick changes, the 
   expect([pointer?.closest("button") === null, fields]).toEqual([true, ["HP", "WP"]]);
 });
 
+/** the choice of the next roll, which a visible line names; the language switch has its name in aria-label */
+const NEXT_ROLL = '[role="radiogroup"][aria-labelledby]';
 const order = () =>
   Array.from(sheet()!.children, (child) => {
-    if (child.querySelector('[role="radiogroup"]')) return "choice of the next roll";
+    if (child.querySelector(NEXT_ROLL)) return "choice of the next roll";
     return child.querySelector("h2, label")?.textContent ?? child.textContent;
   });
 
@@ -187,7 +189,7 @@ test("below the value field come the choice of the next roll with the channel li
     "Edit the whole sheet on the Dragonbane page.",
     "Turn on hotkeys in your settings to bind a key to this sheet.",
   ]);
-  const setup = Array.from(sheet()!.children).find((child) => child.querySelector('[role="radiogroup"]'))!;
+  const setup = Array.from(sheet()!.children).find((child) => child.querySelector(NEXT_ROLL))!;
   expect(setup.lastElementChild?.textContent).toBe("Rolls go to: #General");
 });
 
@@ -283,7 +285,7 @@ test("each pool has a bar named in full with its limits and value, and a pushed 
   ]);
 });
 
-test("only the choice, the value field, the choice of the next roll, the skill rows, the Use buttons and the key picker can be used, none of them locked", async () => {
+test("only the language switch, the choice, the value field, the choice of the next roll, the skill rows, the Use buttons and the key picker can be used, none of them locked", async () => {
   sdk.hotkeysEnabled = true;
   await mount([asta, brann]);
   const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
@@ -292,6 +294,8 @@ test("only the choice, the value field, the choice of the next roll, the skill r
   const nameOf = (control: HTMLElement) =>
     control.getAttribute("aria-label") ?? sheet()!.querySelector(`label[for="${control.id}"]`)?.textContent ?? control.textContent;
   expect(usable.map(nameOf)).toEqual([
+    "Deutsch",
+    "English",
     "Active character",
     "HP −1",
     "HP",
@@ -837,6 +841,11 @@ test.each([
   ]);
 });
 
+test("the sheet opens with the focus on itself and no outline, not on the language switch, so an arrow key scrolls instead of changing the language", async () => {
+  await mount([asta]);
+  expect([hasFocus(sheet()), sheet()!.style.outlineStyle]).toEqual([true, "none"]);
+});
+
 test("closing with the focus in the sheet hands it back to the button", async () => {
   await mount([asta]);
   named("WP −1")!.focus();
@@ -900,7 +909,7 @@ const rolls = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "roll
 const alerts = () => Array.from(valueField()?.querySelectorAll('[role="alert"]') ?? [], (alert) => alert.textContent!);
 const rollAlert = () => alerts().find((text) => text.startsWith("Not rolled"));
 const rollStatus = () => valueField()?.querySelector('[role="status"]')?.textContent;
-const modes = () => Array.from(sheet()?.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]') ?? []);
+const modes = () => Array.from(sheet()?.querySelectorAll<HTMLButtonElement>(`${NEXT_ROLL} [role="radio"]`) ?? []);
 const modeOption = (text: string) => modes().find((radio) => radio.textContent === text);
 const checkedMode = () => modes().filter((radio) => radio.getAttribute("aria-checked") === "true").map((radio) => radio.textContent);
 /** the die a roll with this outcome keeps against a value of 14 */
@@ -943,7 +952,7 @@ test("Boon taken back to No boon or bane rolls without a mode", async () => {
 
 test("the choice of the next roll is a radio group named by its visible line, with three options and none chosen", async () => {
   await mount([asta]);
-  const group = sheet()!.querySelector('[role="radiogroup"]')!;
+  const group = sheet()!.querySelector(NEXT_ROLL)!;
   const name = document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent;
   const options = modes().map((radio) => [radio.textContent, radio.getAttribute("aria-checked"), radio.dataset.state, radio.tabIndex]);
   expect([name, options]).toEqual([
@@ -1493,6 +1502,8 @@ test("with the offer shown, its condition buttons stand in the value field, afte
   const nameOf = (control: HTMLElement) =>
     control.getAttribute("aria-label") ?? sheet()!.querySelector(`label[for="${control.id}"]`)?.textContent ?? control.textContent;
   expect(usable.map(nameOf)).toEqual([
+    "Deutsch",
+    "English",
     "Active character",
     "HP −1",
     "HP",

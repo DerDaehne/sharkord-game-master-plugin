@@ -20,7 +20,7 @@ import type { Texts } from "../texts";
 import { characterActions, useCharacters } from "./characters-store";
 import { HelpPanel } from "./help-area";
 import { useLanguage, useTexts } from "./language";
-import { LanguageChoice } from "./language-choice";
+import { LanguageSwitch } from "./language-choice";
 import { PatchEditor, useActionErrors } from "./patch-editor";
 import { INPUT_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { IdentityLine } from "./sheet/view";
@@ -37,6 +37,7 @@ const pageStyle: CSSProperties = {
   color: "var(--foreground)",
 };
 // No padding on top: a sticky bar stops at the scroll container's padding edge, so it would leave a gap above itself.
+// What stands first in it brings that padding.
 const workspaceStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -48,10 +49,12 @@ const workspaceStyle: CSSProperties = {
 };
 // The empty page: the first-character panel with the introduction below it.
 const firstColumnStyle: CSSProperties = { width: "100%", maxWidth: 420, margin: "32px auto 0", display: "flex", flexDirection: "column", gap: 16 };
+const languageRowStyle: CSSProperties = { flexBasis: "100%", display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, textAlign: "right" };
 // Name on the left, actions on the right; on a narrow page the actions wrap below the name.
-const headerStyle: CSSProperties = { display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 };
+const headerStyle: CSSProperties = { paddingTop: 16, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 };
 const identityStyle: CSSProperties = { flex: "1 1 16rem", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 };
 const actionsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
+const chooseOrCreateStyle: CSSProperties = { paddingTop: 16, display: "flex", flexDirection: "column", gap: 12 };
 const rowStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
@@ -101,7 +104,7 @@ export function DragonbanePage() {
   if (characters.length === 0) {
     return (
       <div lang={language} style={pageStyle}>
-        <LanguageChoice />
+        <LanguageRow />
         <div style={firstColumnStyle}>
           <FirstCharacter notice={noticeText && noticeLine} onCreated={created} />
           <HelpPanel heading={t.page.gettingStarted} />
@@ -141,9 +144,6 @@ function Workspace({ lang, characters, selected, noticeLine, handlers }: Workspa
   const hint = !characters.some((character) => character.active) && <p style={mutedStyle}>{t.page.noActive}</p>;
   return (
     <div ref={pageRef} lang={lang} style={workspaceStyle}>
-      <div style={{ paddingTop: 16 }}>
-        <LanguageChoice />
-      </div>
       {selected ? (
         <CharacterEditor
           key={selected.id}
@@ -163,21 +163,22 @@ function Workspace({ lang, characters, selected, noticeLine, handlers }: Workspa
 
 type ChooseOrCreateProps = { choice: ReactNode; notice: ReactNode; hint: ReactNode; onCreated: (character: CharacterView) => void };
 
-/** After the shown character was deleted elsewhere: that message, then the choice, New character and Help as in the header, so Tab leads on to them. */
+/** After the shown character was deleted elsewhere: that message, then the choice, New character, Help and the language as in the header, so Tab leads on to them. */
 function ChooseOrCreate({ choice, notice, hint, onCreated }: ChooseOrCreateProps) {
   const newCharacter = useDisclosure();
   const help = useDisclosure();
   return (
-    <>
+    <div style={chooseOrCreateStyle}>
       {notice}
       <div style={actionsStyle}>
         {choice}
         <NewCharacterButton disclosure={newCharacter} />
         <HelpButton disclosure={help} />
+        <LanguageSwitch />
       </div>
       <OpenedParts newCharacter={newCharacter} help={help} onCreated={onCreated} />
       {hint}
-    </>
+    </div>
   );
 }
 
@@ -306,11 +307,17 @@ function useNotice(deletedElsewhere: boolean, anyCharacters: boolean) {
   return { noticeText, noticeLine, announce: (text: Notice) => setNotice({ text }), clearNotice: () => setNotice(undefined) };
 }
 
-// The language choice sits on every state of the page, so it is reachable before the characters load.
+/** The language switch at the top right of a state without a header, so it is reachable before the characters load. */
+const LanguageRow = () => (
+  <div style={languageRowStyle}>
+    <LanguageSwitch />
+  </div>
+);
+
 function Page({ lang, children }: { lang: string; children: ReactNode }) {
   return (
     <div lang={lang} style={pageStyle}>
-      <LanguageChoice />
+      <LanguageRow />
       <p style={{ margin: 0 }}>{children}</p>
     </div>
   );
@@ -419,11 +426,12 @@ function CharacterEditor({ character, choice, notice, hint, page, handlers }: Ed
     <>
       <div style={headerStyle}>
         <Identity character={character} headingRef={headingRef} busy={busy} onActivate={activate} />
-        <div style={actionsStyle}>
+        <div style={{ ...actionsStyle, textAlign: "right" }}>
           {choice}
           <NewCharacterButton disclosure={newCharacter} />
           {controls}
           <HelpButton disclosure={help} />
+          <LanguageSwitch />
           <DeleteMenu character={character} onConfirm={remove} />
         </div>
       </div>

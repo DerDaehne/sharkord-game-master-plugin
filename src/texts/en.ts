@@ -17,7 +17,6 @@ export const en = {
   damageBonuses: { none: "none", d4: "d4", d6: "d6" },
   abilityKinds: { innate: "Innate", heroic: "Heroic" },
   coins: { gold: "Gold", silver: "Silver", copper: "Copper" },
-  language: { label: "Language" },
   common: {
     active: "Active",
     loadingCharacters: "Loading your characters…",

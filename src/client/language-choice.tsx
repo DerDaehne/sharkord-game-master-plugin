@@ -1,57 +1,47 @@
-import { useId, useState, type CSSProperties } from "react";
-import { LANGUAGE_NAMES, LANGUAGES, type Language } from "../texts";
+import { useEffect, useState, type CSSProperties } from "react";
+import { LANGUAGE_LABEL, LANGUAGE_NAMES, LANGUAGES, type Language } from "../texts";
 import { errorMessage } from "./character-list";
 import { useLanguage } from "./language";
-import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
+import { SegmentedChoice, type SegmentOption } from "./sheet/controls";
 
-const lineStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
-const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, margin: 0 };
+// Last in the wrapping row and as wide as it, on a line of its own; the zero width keeps a long message from widening the row.
+const errorStyle: CSSProperties = { order: 1, width: 0, minWidth: "100%", color: "var(--destructive)", fontSize: 14, margin: 0 };
 
-/** The user's language for every surface of the plugin; each option is named in its own language. */
-export function LanguageChoice() {
+const OPTIONS: SegmentOption<Language>[] = [...LANGUAGES]
+  .sort()
+  .map((code) => ({ value: code, label: code.toUpperCase(), ariaLabel: LANGUAGE_NAMES[code], lang: code }));
+
+/** The user's language for every surface of the plugin; sits in a wrapping flex row, where the reason of a failed save takes the line below. */
+export function LanguageSwitch() {
   const { language, texts: t, loading, choose } = useLanguage();
   const [pending, setPending] = useState<Language>();
   const [error, setError] = useState<string>();
-  const id = useId();
-  // A failed save leaves the language as it was, so the select shows it again.
+  const shown = pending ?? language;
+  // A save made elsewhere went through, so the failed one here is settled too.
+  useEffect(() => setError(undefined), [language]);
+  // A failed save leaves the language as it was, so the switch shows it again.
   const pick = async (next: Language) => {
-    setPending(next);
     setError(undefined);
+    if (next === shown) return;
+    setPending(next);
     try {
       await choose(next);
+      setError(undefined);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
-      setPending(undefined);
+      setPending((current) => (current === next ? undefined : current));
     }
   };
   return (
-    <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={lineStyle}>
-        <label htmlFor={id} className={LABEL_CLASS}>
-          {t.language.label}
-        </label>
-        {/* Disabled while the user's data loads: a save then would drop what is not loaded yet. */}
-        <select
-          id={id}
-          value={pending ?? language}
-          disabled={loading}
-          className={INPUT_CLASS}
-          style={{ ...nativeDarkStyle, width: "auto" }}
-          onChange={(event) => void pick(event.currentTarget.value as Language)}
-        >
-          {LANGUAGES.map((code) => (
-            <option key={code} value={code} lang={code}>
-              {LANGUAGE_NAMES[code]}
-            </option>
-          ))}
-        </select>
-      </div>
+    <>
+      {/* Disabled while the user's data loads: a save then would drop what is not loaded yet. */}
+      <SegmentedChoice label={LANGUAGE_LABEL} options={OPTIONS} value={shown} disabled={loading} onChange={(next) => void pick(next)} />
       {error && (
         <p role="alert" style={errorStyle}>
           {t.common.notSaved(error)}
         </p>
       )}
-    </div>
+    </>
   );
 }

@@ -78,17 +78,33 @@ function LanguageProbe() {
 const probe = () => render(<LanguageProbe />);
 
 const click = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
-function choose(select: HTMLSelectElement, value: string) {
-  select.value = value;
-  return act(async () => select.dispatchEvent(new Event("change", { bubbles: true })));
-}
 /** The control the label with exactly this text names. */
 function labelled(scope: ParentNode, text: string) {
   const label = Array.from(scope.querySelectorAll("label")).find((candidate) => candidate.textContent === text);
-  return label ? (document.getElementById(label.htmlFor) as HTMLSelectElement) : undefined;
+  return label ? (document.getElementById(label.htmlFor) as HTMLInputElement) : undefined;
 }
-const optionsOf = (select: HTMLSelectElement | undefined) =>
-  Array.from(select?.options ?? []).map((option) => [option.value, option.textContent, option.getAttribute("lang")]);
+const switchIn = (scope: ParentNode) => scope.querySelector('[role="radiogroup"][aria-label="Language · Sprache"]') ?? undefined;
+const optionIn = (scope: ParentNode, name: "Deutsch" | "English") => switchIn(scope)?.querySelector<HTMLButtonElement>(`[role="radio"][aria-label="${name}"]`) ?? undefined;
+const checkedIn = (scope: ParentNode) => Array.from(switchIn(scope)?.querySelectorAll('[aria-checked="true"]') ?? [], (option) => option.textContent).join();
+const alertIn = (scope: ParentNode) => scope.querySelector('[role="alert"]')?.textContent;
+// a boolean: a failed match on an element prints the whole document
+const hasFocus = (element: Element | undefined) => element !== undefined && document.activeElement === element;
+const pressKey = (target: HTMLElement | undefined, key: string) =>
+  act(async () => target!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+
+async function mountPage(characters: CharacterView[] = [asta]) {
+  const page = render(<DragonbanePage />);
+  await act(async () => sdk.resolveList(characters));
+  return page;
+}
+/** The page and the open voice sheet, side by side. */
+async function mountPageAndSheet() {
+  const page = render(<DragonbanePage />);
+  const voice = render(<VoiceSheet />);
+  await act(async () => sdk.resolveList([asta]));
+  await click(voice.querySelector("button"));
+  return { page, voice };
+}
 
 test("happy-dom reports an English browser, which the English tests rely on", () => {
   expect([...navigator.languages]).toEqual(HAPPY_DOM_LANGUAGES);
@@ -136,71 +152,186 @@ test("while the user's data loads the browser's language holds, then the stored 
   expect(shown.textContent).toBe("en");
 });
 
-// The choice sits on the Dragonbane page only until the sheet redesign gives it its place.
-const pageStates: [string, () => Promise<void>][] = [
+const listStates: [string, () => Promise<void>][] = [
   ["loading", async () => {}],
   ["failed", () => act(async () => sdk.rejectList(new Error("The server did not answer.")))],
   ["without a character", () => act(async () => sdk.resolveList([]))],
   ["with characters", () => act(async () => sdk.resolveList([asta]))],
 ];
 
-test.each(pageStates)("the language choice tops the Dragonbane page while %s, provisional until the sheet redesign", async (_, settle) => {
+test("the switch is a radio group named in both languages, its options named in their own, and only the one in effect is reached by Tab", async () => {
+  const page = await mountPage();
+  const options = () =>
+    Array.from(switchIn(page)!.querySelectorAll<HTMLButtonElement>('[role="radio"]'), (option) => [
+      option.textContent,
+      option.getAttribute("aria-label"),
+      option.lang,
+      option.getAttribute("aria-checked"),
+      option.tabIndex,
+    ]);
+  expect(options()).toEqual([
+    ["DE", "Deutsch", "de", "false", -1],
+    ["EN", "English", "en", "true", 0],
+  ]);
+
+  act(() => setUserData({ language: "de" }));
+  expect(options()).toEqual([
+    ["DE", "Deutsch", "de", "true", 0],
+    ["EN", "English", "en", "false", -1],
+  ]);
+});
+
+test.each(listStates.slice(0, 3))("the Dragonbane page while %s has the switch at the right of a row of its own before the content", async (_, settle) => {
   const page = render(<DragonbanePage />);
   await settle();
-  const first = page.firstElementChild!.firstElementChild!;
-  const choice = labelled(first, "Language");
-  expect({ found: choice !== undefined, value: choice?.value, options: optionsOf(choice) }).toEqual({
-    found: true,
-    value: "en",
-    options: [
-      ["en", "English", "en"],
-      ["de", "Deutsch", "de"],
-    ],
-  });
+  const row = page.firstElementChild!.firstElementChild as HTMLElement;
+  expect([row.firstElementChild === switchIn(page), row.children.length, row.style.flexBasis, row.style.justifyContent, checkedIn(page)]).toEqual([
+    true,
+    1,
+    "100%",
+    "flex-end",
+    "EN",
+  ]);
 });
 
-test("one choice sends one save that keeps the rest of the user's data, and the page, the voice sheet and the GM page switch at once, provisional until the sheet redesign", async () => {
+test("the Dragonbane page with characters has its one switch in the header right after Help", async () => {
+  const page = await mountPage();
+  expect([switchIn(page)?.previousElementSibling?.textContent, page.querySelectorAll('[role="radiogroup"]').length]).toEqual(["Help", 1]);
+});
+
+test("after the shown character was deleted elsewhere the switch follows Help, so Tab from the message reaches the choice of character first", async () => {
+  const page = await mountPage([asta, sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false })]);
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  const first = page.querySelector("select, button, [role=radio]");
+  expect([first?.tagName, switchIn(page)?.previousElementSibling?.textContent, checkedIn(page)]).toEqual(["SELECT", "Help", "EN"]);
+});
+
+test.each(listStates)("the voice sheet while %s has the switch in its header after the title and the description", async (_, settle) => {
+  const voice = render(<VoiceSheet />);
+  await settle();
+  await click(voice.querySelector("button"));
+  const header = voice.querySelector("[data-sheet]")!.firstElementChild!;
+  const parts = Array.from(header.children, (part) => (part.firstElementChild === switchIn(voice) ? "switch" : part.tagName));
+  expect([parts, checkedIn(voice)]).toEqual([["H2", "P", "switch"], "EN"]);
+});
+
+test.each(["en", "de"] as const)("no language select is left, and the GM page and its character panel have no switch in %s", async (language) => {
+  setUserData({ language });
+  sdk.answers["char.listParty"] = async () => [asta];
+  const { page, voice } = await mountPageAndSheet();
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  await click(gm.querySelector("tbody button"));
+
+  const selects = [page, voice, gm].map((surface) => labelled(surface, "Language") ?? labelled(surface, "Sprache"));
+  expect([selects.every((select) => select === undefined), gm.querySelector("[data-sheet]") !== null, gm.querySelector('[role="radio"]') === null]).toEqual([true, true, true]);
+});
+
+test("one click sends one save that keeps the rest of the user's data, and the page, the voice sheet and the GM page switch at once, both ways", async () => {
   setUserData({ lastRoll: 12 });
   sdk.answers["char.listParty"] = async () => [asta];
-  const page = render(<DragonbanePage />);
-  const voice = render(<VoiceSheet />);
+  const { page, voice } = await mountPageAndSheet();
   const gm = render(<GmPage />);
-  await act(async () => sdk.resolveList([asta]));
-  await click(voice.querySelector("button"));
-  // the page's first label, the voice sheet's first section and the GM page's heading
+  await act(async () => {});
   const shown = () => [
-    page.querySelector("label")?.textContent,
+    page.querySelector("nav")?.getAttribute("aria-label"),
     voice.querySelector("[data-sheet] section h2")?.textContent,
     gm.querySelector("h1")?.textContent,
+    checkedIn(page),
+    checkedIn(voice),
   ];
-  expect(shown()).toEqual(["Language", "Quick changes", "Party"]);
+  expect(shown()).toEqual(["Sections", "Quick changes", "Party", "EN", "EN"]);
 
-  await choose(labelled(page, "Language")!, "de");
-
+  await click(optionIn(page, "Deutsch"));
   expect(sdk.saves).toEqual([{ lastRoll: 12, language: "de" }]);
-  expect(shown()).toEqual(["Sprache", "Schnelle Änderungen", "Gruppe"]);
-  expect(labelled(page, "Sprache")?.value).toBe("de");
+  expect(shown()).toEqual(["Abschnitte", "Schnelle Änderungen", "Gruppe", "DE", "DE"]);
+
+  await click(optionIn(voice, "English"));
+  expect(sdk.saves.slice(1)).toEqual([{ lastRoll: 12, language: "en" }]);
+  expect(shown()).toEqual(["Sections", "Quick changes", "Party", "EN", "EN"]);
 });
 
-test("a failed save shows the language in effect again and says why, provisional until the sheet redesign", async () => {
+test("a click on the language in effect sends nothing", async () => {
+  const page = await mountPage();
+  await click(optionIn(page, "English"));
+  expect([sdk.saves, checkedIn(page)]).toEqual([[], "EN"]);
+});
+
+test.each(["page", "voice"] as const)("an arrow key on the switch of the %s chooses the other language and keeps the focus on it once every text has changed", async (place) => {
+  const surface = (await mountPageAndSheet())[place];
+  optionIn(surface, "English")!.focus();
+  await pressKey(optionIn(surface, "English"), "ArrowRight");
+  expect([sdk.saves, checkedIn(surface), hasFocus(optionIn(surface, "Deutsch"))]).toEqual([[{ language: "de" }], "DE", true]);
+});
+
+test.each([
+  ["page", "voice"],
+  ["voice", "page"],
+] as const)("a failed save shows the language in effect again, keeps the focus and says why below the switch used: %s, not %s", async (used, other) => {
   sdk.answerSave = () => Promise.reject(new Error("Insufficient permissions"));
-  const page = render(<DragonbanePage />);
-  await act(async () => sdk.resolveList([asta]));
+  const surfaces = await mountPageAndSheet();
+  optionIn(surfaces[used], "English")!.focus();
+  await pressKey(optionIn(surfaces[used], "English"), "ArrowLeft");
 
-  await choose(labelled(page, "Language")!, "de");
-
-  const choice = labelled(page, "Language");
-  expect([sdk.saves.length, choice?.value, page.querySelector('[role="alert"]')?.textContent]).toEqual([1, "en", "Not saved: Insufficient permissions"]);
+  const below = switchIn(surfaces[used])?.nextElementSibling;
+  expect([below?.getAttribute("role"), below?.textContent]).toEqual(["alert", "Not saved: Insufficient permissions"]);
+  expect([sdk.saves.length, checkedIn(surfaces[used]), hasFocus(optionIn(surfaces[used], "Deutsch"))]).toEqual([1, "EN", true]);
+  expect([checkedIn(surfaces[other]), alertIn(surfaces[other])]).toEqual(["EN", undefined]);
 });
 
-test("while the user's data loads the choice is disabled, so no save can drop what is not loaded yet", async () => {
-  setUserData({}, true);
-  const page = render(<DragonbanePage />);
-  await act(async () => sdk.resolveList([asta]));
-  expect(labelled(page, "Language")?.disabled).toBe(true);
+const FAILED = "Not saved: Insufficient permissions";
 
+/** The page with the message of a failed save, and the voice sheet beside it; the next save succeeds. */
+async function mountWithFailedSave() {
+  const surfaces = await mountPageAndSheet();
+  sdk.answerSave = () => Promise.reject(new Error("Insufficient permissions"));
+  await click(optionIn(surfaces.page, "Deutsch"));
+  sdk.answerSave = () => Promise.resolve();
+  return { ...surfaces, before: alertIn(surfaces.page) };
+}
+
+test("the message of a failed save goes as soon as the next choice is made", async () => {
+  const { page, before } = await mountWithFailedSave();
+  sdk.answerSave = () => new Promise(() => {});
+  await click(optionIn(page, "Deutsch"));
+  expect([before, sdk.saves.length, alertIn(page)]).toEqual([FAILED, 2, undefined]);
+});
+
+test("the message of a failed save goes with a choice of the language in effect, which sends nothing", async () => {
+  const { page, before } = await mountWithFailedSave();
+  await click(optionIn(page, "English"));
+  expect([before, sdk.saves.length, alertIn(page)]).toEqual([FAILED, 1, undefined]);
+});
+
+test("the message of a failed save goes once a save at the other switch succeeds", async () => {
+  const { page, voice, before } = await mountWithFailedSave();
+  await click(optionIn(voice, "Deutsch"));
+  expect([before, checkedIn(page), alertIn(page)]).toEqual([FAILED, "DE", undefined]);
+});
+
+test("of two choices under way the second stays shown when the first fails, and its success takes the message away", async () => {
+  const answers: { resolve: () => void; reject: (error: Error) => void }[] = [];
+  sdk.answerSave = () => new Promise<void>((resolve, reject) => answers.push({ resolve, reject }));
+  const page = await mountPage();
+  await click(optionIn(page, "Deutsch"));
+  await click(optionIn(page, "English"));
+  await click(optionIn(page, "Deutsch"));
+  await act(async () => answers[1]!.reject(new Error("Insufficient permissions")));
+  const afterFailure = [checkedIn(page), alertIn(page)];
+  await act(async () => answers[2]!.resolve());
+  expect([afterFailure, checkedIn(page), alertIn(page)]).toEqual([["DE", FAILED], "DE", undefined]);
+});
+
+test("while the user's data loads the switch is disabled, so no save can drop what is not loaded yet", async () => {
+  setUserData({}, true);
+  const page = await mountPage();
+  const disabled = () => [optionIn(page, "Deutsch")?.disabled, optionIn(page, "English")?.disabled];
+  const loading = disabled();
   act(() => setUserData({}));
-  expect(labelled(page, "Language")?.disabled).toBe(false);
+  expect([loading, disabled()]).toEqual([
+    [true, true],
+    [false, false],
+  ]);
 });
 
 /** The language the text-bearing element is read in, and what carries it. */
@@ -304,45 +435,24 @@ test.each(languages)("each chat card is read in %s", (language) => {
   ]);
 });
 
-test("a new choice replaces the stored one and keeps the rest of the user's data, provisional until the sheet redesign", async () => {
+test("a new choice replaces the stored one and keeps the rest of the user's data", async () => {
   setUserData({ language: "de", lastRoll: 12 });
-  const page = render(<DragonbanePage />);
-  await act(async () => sdk.resolveList([asta]));
-
-  await choose(labelled(page, "Sprache")!, "en");
-
-  expect(sdk.saves).toEqual([{ lastRoll: 12, language: "en" }]);
-  expect(labelled(page, "Language")?.value).toBe("en");
+  const page = await mountPage();
+  await click(optionIn(page, "English"));
+  expect([sdk.saves, checkedIn(page)]).toEqual([[{ lastRoll: 12, language: "en" }], "EN"]);
 });
 
-test("while a choice is being saved the select shows it, provisional until the sheet redesign", async () => {
+test("while a choice is being saved the switch shows it and the texts wait for the answer", async () => {
   let answer = () => {};
   sdk.answerSave = () => new Promise<void>((resolve) => (answer = resolve));
-  const page = render(<DragonbanePage />);
-  await act(async () => sdk.resolveList([asta]));
-
-  await choose(labelled(page, "Language")!, "de");
-  const during = labelled(page, "Language")?.value;
+  const page = await mountPage();
+  const shown = () => [checkedIn(page), page.querySelector("nav")?.getAttribute("aria-label")];
+  await click(optionIn(page, "Deutsch"));
+  const during = shown();
   await act(async () => answer());
-
-  expect([during, labelled(page, "Sprache")?.value]).toEqual(["de", "de"]);
-});
-
-test("a choice after a failed save clears the error, provisional until the sheet redesign", async () => {
-  sdk.answerSave = () => Promise.reject(new Error("Insufficient permissions"));
-  const page = render(<DragonbanePage />);
-  await act(async () => sdk.resolveList([asta]));
-  await choose(labelled(page, "Language")!, "de");
-  const failed = page.querySelector('[role="alert"]')?.textContent;
-
-  sdk.answerSave = () => Promise.resolve();
-  await choose(labelled(page, "Language")!, "de");
-
-  expect([failed, sdk.saves.length, labelled(page, "Sprache")?.value, page.querySelector('[role="alert"]') === null]).toEqual([
-    "Not saved: Insufficient permissions",
-    2,
-    "de",
-    true,
+  expect([during, shown()]).toEqual([
+    ["DE", "Sections"],
+    ["DE", "Abschnitte"],
   ]);
 });
 
@@ -377,7 +487,7 @@ test("a notice on the Dragonbane page follows a change of language", async () =>
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta]));
   await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "New character"));
-  const name = labelled(page, "New character's name") as unknown as HTMLInputElement;
+  const name = labelled(page, "New character's name")!;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Ylva");
   act(() => name.dispatchEvent(new Event("input", { bubbles: true })));
   await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "Create character"));

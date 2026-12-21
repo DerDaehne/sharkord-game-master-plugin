@@ -23,6 +23,7 @@ import { marksAdvancement, type CheckOutcome } from "../dice/check";
 import type { Texts } from "../texts";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
 import { useLanguage, useTexts } from "./language";
+import { LanguageSwitch } from "./language-choice";
 import { useActionErrors } from "./patch-editor";
 import { commitPool, Meter, SegmentedChoice, ToggleButton, wpCostOf, type SegmentOption } from "./sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
@@ -34,7 +35,7 @@ export const HOTKEY_ID = "toggle-character-sheet";
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const SHEET_PADDING = 16;
 // Wide enough for the sheet's left column; the voice and user bars in the sidebar stay free at 1280 px.
-const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`, maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING };
+const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`, maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING, outlineStyle: "none" };
 // The close button sits in the top right corner.
 const headerStyle: CSSProperties = { padding: 0, paddingRight: 24 };
 const lineStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
@@ -111,6 +112,11 @@ export function VoiceSheet() {
     setOpen(next);
   };
   useHotkey({ id: HOTKEY_ID, label: t.voice.hotkeyLabel }, () => toggle(!open));
+  // Radix would focus the first control, the language switch, where an arrow key meant to scroll changes the language.
+  const focusSheet = (event: Event) => {
+    event.preventDefault();
+    contentRef.current?.focus();
+  };
   // Without a SheetTrigger Radix hands the focus back to nothing. It goes to the button only from
   // inside the sheet, so a hotkey pressed while typing in the chat leaves the focus there.
   const returnFocus = (event: Event) => {
@@ -144,6 +150,7 @@ export function VoiceSheet() {
           style={sheetStyle}
           onInteractOutside={(event) => event.preventDefault()}
           onEscapeKeyDown={keepOpenOverDraft}
+          onOpenAutoFocus={focusSheet}
           onCloseAutoFocus={returnFocus}
         >
           <SheetBody {...characters} />
@@ -176,6 +183,9 @@ function SheetBody({ status, characters, error: loadError }: CharactersState) {
       <SheetHeader style={headerStyle}>
         <SheetTitle>{active?.name ?? t.common.characterSheet}</SheetTitle>
         <SheetDescription>{active ? t.voice.activeIntro : t.voice.noActiveIntro}</SheetDescription>
+        <div style={lineStyle}>
+          <LanguageSwitch />
+        </div>
       </SheetHeader>
       {status === "loading" && <p style={mutedStyle}>{t.common.loadingCharacters}</p>}
       {status === "failed" && <p style={errorStyle}>{t.common.loadFailed(loadError ?? "")}</p>}

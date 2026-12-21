@@ -21,7 +21,6 @@ export const de = {
   damageBonuses: { none: "keiner", d4: "d4", d6: "d6" },
   abilityKinds: { innate: "Angeborene Fähigkeit", heroic: "Heroisches Talent" },
   coins: { gold: "Gold", silver: "Silber", copper: "Kupfer" },
-  language: { label: "Sprache" },
   common: {
     active: "Aktiv",
     loadingCharacters: "Deine Charaktere werden geladen…",

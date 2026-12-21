@@ -55,11 +55,11 @@ const textsOf = (scope: ParentNode, selector: string) => Array.from(scope.queryS
 const statuses = () => Array.from(container.querySelectorAll<HTMLElement>('[role="status"]'));
 const status = (text: string) => statuses().find((element) => element.textContent === text);
 const alertText = () => container.querySelector('[role="alert"]')?.textContent;
-/** The page's text without the language choice, which tops every state of the page for now. */
-function textBesideLanguageChoice() {
+/** The text and the number of controls of a page without a header, its first row with the language switch left out. */
+function besideLanguageRow() {
   const page = container.firstElementChild!.cloneNode(true) as HTMLElement;
   page.firstElementChild!.remove();
-  return page.textContent;
+  return { text: page.textContent, controls: page.querySelectorAll("input, button").length };
 }
 const hasBar = () => container.textContent!.includes("You have unsaved changes");
 // a boolean: a failed match on an element prints the whole document
@@ -155,9 +155,8 @@ test("a failed load shows only its error line, in the error colour", async () =>
   root = createRoot(container);
   act(() => root!.render(<DragonbanePage />));
   await act(async () => sdk.rejectList(new Error("The server did not answer.")));
-  expect(textBesideLanguageChoice()).toBe("Could not load your characters: The server did not answer.");
+  expect(besideLanguageRow()).toEqual({ text: "Could not load your characters: The server did not answer.", controls: 0 });
   expect(container.querySelector("span")?.style.color).toBe("var(--destructive)");
-  expect(container.querySelectorAll("input, button").length).toBe(0);
 });
 
 test("the bar with Discard and Save shows only while there are unsaved changes, and Discard returns to the read view with the focus on Edit sheet", async () => {
@@ -809,9 +808,9 @@ test("the header shows name, Active, kin, profession and age and what active mea
     "Active",
   ]);
   expect(textsOf(identity, "p")).toEqual(["Human · Hunter · adult", "Your active character's name is used in combat."]);
-  expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "More actions for Asta"]);
-  expect([controlNames(container.firstElementChild!).slice(0, 6), container.querySelectorAll("[tabindex]:not([tabindex='-1'])").length]).toEqual([
-    ["Language", "Character", "New character", "Edit sheet", "Help", "More actions for Asta"],
+  expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "Deutsch", "English", "More actions for Asta"]);
+  expect([controlNames(container.firstElementChild!).slice(0, 7), container.querySelectorAll("[tabindex]:not([tabindex='-1'], [role=radio])").length]).toEqual([
+    ["Character", "New character", "Edit sheet", "Help", "Deutsch", "English", "More actions for Asta"],
     0,
   ]);
 });
@@ -820,7 +819,7 @@ test("a character not active has Set as active beside its name, and a header wit
   await mount([{ ...brann, kin: "", profession: "Hunter", age: " " }, kira]);
   const { identity, actions } = headerParts();
   expect([controlNames(identity), textsOf(identity, "p")]).toEqual([["Set as active"], ["Hunter", "Your active character's name is used in combat."]]);
-  expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "More actions for Brann"]);
+  expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "Deutsch", "English", "More actions for Brann"]);
   unmountPage();
   await mount([{ ...asta, kin: "", profession: "", age: "" }]);
   expect(textsOf(headerParts().identity, "p")).toEqual(["Your active character's name is used in combat."]);
@@ -980,10 +979,10 @@ describe("after the shown character was deleted elsewhere", () => {
     act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
   }
 
-  test("the page offers the choice, New character and Help in that order, and nothing that needs a character", async () => {
+  test("the page offers the choice, New character, Help and the language switch in that order, and nothing that needs a character", async () => {
     await mountAndDeleteAsta();
 
-    expect(controlNames(container.firstElementChild!)).toEqual(["Language", "Character", "New character", "Help"]);
+    expect(controlNames(container.firstElementChild!)).toEqual(["Character", "New character", "Help", "Deutsch", "English"]);
     expect([characterChoice()?.value, button("New character")?.getAttribute("aria-expanded"), container.querySelector("h2") === null]).toEqual(["", "false", true]);
   });
 

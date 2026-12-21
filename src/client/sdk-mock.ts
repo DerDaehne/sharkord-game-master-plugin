@@ -150,6 +150,13 @@ function useCloseAutoFocus(onCloseAutoFocus: unknown) {
   );
 }
 
+// Radix calls onOpenAutoFocus once the content is there. Its fallback, the first control in the content, is left out.
+function useOpenAutoFocus(onOpenAutoFocus: unknown) {
+  useEffect(() => {
+    (onOpenAutoFocus as ((event: Event) => void) | undefined)?.(new Event("open-auto-focus", { cancelable: true }));
+  }, []);
+}
+
 // The content's own props, `lang` among them, stay readable on a div.
 function DialogContent({ onCloseAutoFocus, ...props }: Props) {
   useCloseAutoFocus(onCloseAutoFocus);
@@ -157,12 +164,13 @@ function DialogContent({ onCloseAutoFocus, ...props }: Props) {
 }
 
 // Radix's own props stay off the div; a click outside and Escape are not simulated, their handlers are kept in `ui`.
-function SheetContent({ onCloseAutoFocus, onInteractOutside, onEscapeKeyDown, side: _side, close, ...props }: Props) {
+function SheetContent({ onOpenAutoFocus, onCloseAutoFocus, onInteractOutside, onEscapeKeyDown, side: _side, close, ...props }: Props) {
   ui.sheetClose = close as (() => void) | undefined;
   ui.sheetInteractOutside = onInteractOutside as ((event: Event) => void) | undefined;
   ui.sheetEscape = onEscapeKeyDown as ((event: Event) => void) | undefined;
+  useOpenAutoFocus(onOpenAutoFocus);
   useCloseAutoFocus(onCloseAutoFocus);
-  return createElement("div", { ...props, "data-sheet": true });
+  return createElement("div", { tabIndex: -1, ...props, "data-sheet": true });
 }
 
 // The ui components need the host (they bring their own React copy), so pages

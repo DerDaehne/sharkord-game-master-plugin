@@ -230,7 +230,7 @@ test("the Dragonbane page with characters shows its choices, header, section bar
   const done = buttonNamed(page, "Fertig") !== undefined;
   typeInto(labelled(page, "TP aktuell")!, "4");
 
-  expect(labelled(page, "Sprache")?.value).toBe("de");
+  expect(page.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("DE");
   expect(textsOf(page, "section[id] p")).toEqual(HELP_LINES.de);
   expect(optionTexts(labelled(page, "Charakter"))).toEqual(["Asta · Aktiv", "Brann"]);
   expect(header).toEqual({ bar: ["Abschnitte", ["Werte", "Fertigkeiten", "Fähigkeiten", "Ausrüstung", "Notizen"]], badge: "Aktiv" });
@@ -333,7 +333,7 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   expect(textsOf(sheet.querySelector("section")!, "label")).toEqual(["TP", "WP"]);
   expect(attributesOf(sheet.querySelector("section")!, '[role="meter"]', "aria-label")).toEqual(["Trefferpunkte", "Willenskraft"]);
   expect(textsOf(sheet.querySelector("section")!, "button[aria-pressed]")).toEqual(["Erschöpft", "Kränkelnd", "Benommen", "Wütend", "Verängstigt", "Verzagt"]);
-  const choice = sheet.querySelector('[role="radiogroup"]')!;
+  const choice = sheet.querySelector('[role="radiogroup"][aria-labelledby]')!;
   expect([document.getElementById(choice.getAttribute("aria-labelledby")!)?.textContent, ...textsOf(choice, '[role="radio"]')]).toEqual([
     "Nächster Wurf",
     "Ohne Vorteil oder Nachteil",

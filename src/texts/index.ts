@@ -10,6 +10,8 @@ export type Language = (typeof LANGUAGES)[number];
 
 /** Each language's name in that language, so a user finds their own without reading the current one. */
 export const LANGUAGE_NAMES: Record<Language, string> = { en: "English", de: "Deutsch" };
+/** The language switch's name, the same whatever language is chosen, so a user finds it in each. */
+export const LANGUAGE_LABEL = "Language · Sprache";
 
 export const TEXTS: Record<Language, Texts> = { en, de };
 
