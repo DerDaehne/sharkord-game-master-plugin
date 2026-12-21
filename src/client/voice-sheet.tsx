@@ -266,13 +266,7 @@ function ValueField({ character, busy, saveError, rolls, onChange, onSet }: Valu
         onStep={(current) => onChange({ wp: { current } })}
         onSet={(current) => onSet({ wp: { current } })}
       />
-      <div style={conditionGridStyle}>
-        {CONDITIONS.map((key) => (
-          <ToggleButton key={key} pressed={character.conditions[key]} busy={busy} onClick={() => onChange({ conditions: { [key]: !character.conditions[key] } })}>
-            {t.conditions[key]}
-          </ToggleButton>
-        ))}
-      </div>
+      <ConditionToggles conditions={character.conditions} busy={busy} onChange={onChange} />
       <RollResult conditions={character.conditions} rolls={rolls} />
       <SaveError error={saveError} />
       {/* the server's message as it came, behind the client's own prefix */}
@@ -282,6 +276,21 @@ function ValueField({ character, busy, saveError, rolls, onChange, onSet }: Valu
         </p>
       )}
     </section>
+  );
+}
+
+type ConditionTogglesProps = { conditions: CharacterView["conditions"]; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+function ConditionToggles({ conditions, busy, onChange }: ConditionTogglesProps) {
+  const t = useTexts();
+  return (
+    <div style={conditionGridStyle}>
+      {CONDITIONS.map((key) => (
+        <ToggleButton key={key} pressed={conditions[key]} busy={busy} onClick={() => onChange({ conditions: { [key]: !conditions[key] } })}>
+          {t.conditions[key]}
+        </ToggleButton>
+      ))}
+    </div>
   );
 }
 
