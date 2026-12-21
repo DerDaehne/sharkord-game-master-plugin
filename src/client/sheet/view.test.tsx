@@ -14,7 +14,7 @@ import { englishIn, shownTexts } from "../text-sweep";
 // the section bar's buttons are the host's, drawn as plain elements.
 installSdkMock();
 installUiMock();
-const { SheetView, abilityCost, currentSection, groupSkills } = await import("./view");
+const { SheetView, IdentityLine, abilityCost, currentSection, groupSkills } = await import("./view");
 const { meterWidth } = await import("./controls");
 const { createRoot } = await import("react-dom/client");
 let roots: Root[] = [];
@@ -275,6 +275,20 @@ test("in German every empty list says Keine, and no English text", () => {
 
   expect(nones).toEqual(Array(7).fill("Keine"));
   expect(englishIn(shownTexts(view))).toEqual([]);
+});
+
+test.each([
+  [{ kin: "Human", profession: "Hunter", age: "adult" }, ["Human · Hunter · adult"]],
+  [{ kin: "", profession: "Hunter", age: "" }, ["Hunter"]],
+  [{ kin: "Elf", profession: " ", age: "old" }, ["Elf · old"]],
+  [{ kin: "", profession: "", age: "" }, []],
+])("kin, profession and age %p read as %p, the empty ones left out", (parts, lines) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.push(root);
+  act(() => root.render(<IdentityLine character={sampleCharacter(parts)} />));
+  expect(textsOf(container, "p")).toEqual(lines);
 });
 
 const BAR_HEIGHT = 46;

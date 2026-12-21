@@ -105,6 +105,17 @@ export function SheetView({ character, sectionBar }: { character: Character; sec
   );
 }
 
+/** Kin, profession and age as one line, the empty ones left out; nothing when all are empty. */
+export function IdentityLine({ character }: { character: Character }) {
+  const parts = [character.kin, character.profession, character.age].map((part) => part.trim()).filter((part) => part !== "");
+  if (parts.length === 0) return null;
+  return (
+    <p className={MUTED_SM} style={lineStyle}>
+      {parts.join(" · ")}
+    </p>
+  );
+}
+
 function ViewSection({ title, children }: { title: string; children: ReactNode }) {
   const headingId = useId();
   const jumpTarget = useContext(JumpTargets);

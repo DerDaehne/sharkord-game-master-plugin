@@ -295,18 +295,31 @@ test("the open sheet's read view shows a player's change to its character at onc
   expect(sheetText()).not.toContain("No longer in the party list.");
 });
 
-test("the panel shows title, player, then Edit sheet beside its status, then the read view, and Done leads back", async () => {
+test("the panel shows title, kin line, player, then Edit sheet beside its status, then the read view without a section bar, and Done leads back", async () => {
   await mount([asta, brann]);
   await click(button("Brann"));
   const panel = container.querySelector("[data-sheet]")!;
   const order = Array.from(panel.querySelectorAll("h2, p, button, section"), (element) => element.getAttribute("role") ?? element.tagName);
-  expect(order.slice(0, 6)).toEqual(["H2", "P", "BUTTON", "status", "SECTION", "H2"]);
+  expect(order.slice(0, 7)).toEqual(["H2", "P", "P", "BUTTON", "status", "SECTION", "H2"]);
+  expect([panel.querySelector("p")?.textContent, panel.querySelector("nav") === null]).toEqual(["Human · Hunter · adult", true]);
   expect([panel.querySelector("button")?.textContent, panelFieldCount()]).toEqual(["Edit sheet", 0]);
 
   await editSheet();
   expect([panelFieldCount() > 20, button("Done") !== undefined]).toEqual([true, true]);
   await click(button("Done"));
   expect([panelFieldCount(), document.activeElement === button("Edit sheet")]).toEqual([0, true]);
+});
+
+test("the panel names kin, profession and age under the title with the missing ones left out, and no line without any", async () => {
+  await mount([asta, { ...brann, kin: "Dwarf", profession: "", age: "old" }]);
+  await click(button("Brann"));
+  const lines = () => Array.from(container.querySelector("[data-sheet] h2")!.parentElement!.querySelectorAll("p"), (line) => line.textContent);
+  const someMissing = lines();
+  act(() => sdk.push({ type: "character", character: { ...brann, kin: "", profession: " ", age: "" }, active: true }));
+  expect([someMissing, lines()]).toEqual([
+    ["Dwarf · old", "Played by Unknown user (#8)"],
+    ["Played by Unknown user (#8)"],
+  ]);
 });
 
 test("a character that only left the voice party stays open with a note, not called deleted", async () => {

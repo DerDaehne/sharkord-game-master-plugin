@@ -398,7 +398,8 @@ test("the GM page shows its table and character panel in German, and no English 
   expect(Array.from(cells("Asta") ?? [], (cell) => cell.textContent)).toEqual(["Mira", "9 / 14", "11 / 11", "Benommen", "10", "GEW d4"]);
   expect(Array.from(cells("Brann") ?? [], (cell) => cell.textContent)).toEqual(["Unbekannter Nutzer (#8)", "9 / 14", "11 / 11", "Benommen", "10", "Keiner"]);
   expect(textsOf(gm, "tbody [data-badge]")).toEqual(["Aktiv", "Aktiv"]);
-  expect(gm.querySelector("[data-sheet] p")?.textContent).toBe("Gespielt von Mira");
+  // kin, profession and age stand as the player typed them
+  expect(textsOf(gm.querySelector("[data-sheet] h2")!.parentElement!, "p")).toEqual(["Human · Hunter · adult", "Gespielt von Mira"]);
   expect([gm.querySelector("[data-sheet] button")?.textContent, textsOf(gm, "[data-sheet] section > h2")]).toEqual([
     "Bogen bearbeiten",
     ["Werte", "Fertigkeiten", "Fähigkeiten", "Ausrüstung", "Notizen"],

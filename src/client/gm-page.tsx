@@ -9,6 +9,7 @@ import type { Texts } from "../texts";
 import { useLanguage, useTexts } from "./language";
 import { partyActions, useParty, type PartyState } from "./party-store";
 import { PatchEditor } from "./patch-editor";
+import { IdentityLine } from "./sheet/view";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const pageStyle: CSSProperties = {
@@ -208,6 +209,7 @@ function PartyEditor({ character, player, listed, onSaved }: EditorProps) {
     <>
       <SheetHeader style={{ padding: 0 }}>
         <SheetTitle>{character.name}</SheetTitle>
+        <IdentityLine character={character} />
         <SheetDescription>{t.playedBy(player)}</SheetDescription>
       </SheetHeader>
       {controls}
