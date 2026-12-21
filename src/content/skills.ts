@@ -28,6 +28,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "axes",
     group: "weapon",
+    melee: true,
     attribute: "STR",
     name: { en: "Axes", de: "Äxte" },
     text: {
@@ -76,6 +77,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "bows",
     group: "weapon",
+    melee: false,
     attribute: "AGL",
     name: { en: "Bows", de: "Bögen" },
     text: {
@@ -88,6 +90,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "brawling",
     group: "weapon",
+    melee: true,
     attribute: "STR",
     name: { en: "Brawling", de: "Prügelei" },
     text: {
@@ -122,6 +125,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "crossbows",
     group: "weapon",
+    melee: false,
     attribute: "AGL",
     name: { en: "Crossbows", de: "Armbrüste" },
     text: {
@@ -145,6 +149,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "hammers",
     group: "weapon",
+    melee: true,
     attribute: "STR",
     name: { en: "Hammers", de: "Hämmer" },
     text: {
@@ -179,6 +184,7 @@ export const SKILLS: readonly SkillEntry[] = [
   {
     key: "knives",
     group: "weapon",
+    melee: true,
     attribute: "AGL",
     name: { en: "Knives", de: "Messer" },
     text: {
@@ -273,6 +279,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "slings",
     group: "weapon",
+    melee: false,
     attribute: "AGL",
     name: { en: "Slings", de: "Schleudern" },
     text: {
@@ -295,6 +302,7 @@ export const SKILLS: readonly SkillEntry[] = [
   {
     key: "spears",
     group: "weapon",
+    melee: true,
     attribute: "STR",
     name: { en: "Spears", de: "Speere" },
     text: {
@@ -318,6 +326,7 @@ export const SKILLS: readonly SkillEntry[] = [
   {
     key: "staves",
     group: "weapon",
+    melee: true,
     attribute: "AGL",
     name: { en: "Staves", de: "Stäbe" },
     text: {
@@ -341,6 +350,7 @@ export const SKILLS: readonly SkillEntry[] = [
     // unconfirmed English name
     key: "swords",
     group: "weapon",
+    melee: true,
     attribute: "STR",
     name: { en: "Swords", de: "Schwerter" },
     text: {

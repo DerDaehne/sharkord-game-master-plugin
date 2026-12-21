@@ -43,6 +43,23 @@ test("the catalog holds the 30 skills with the German chapter's names, attribute
   expect(SKILLS.filter((skill) => skill.group === "weapon").length).toBe(10);
 });
 
+test("every weapon skill says whether it is for melee: seven are, bows, crossbows and slings are not", () => {
+  const weapons = SKILLS.filter((skill) => skill.group === "weapon");
+
+  expect(weapons.map((skill) => [skill.key, skill.melee])).toEqual([
+    ["axes", true],
+    ["bows", false],
+    ["brawling", true],
+    ["crossbows", false],
+    ["hammers", true],
+    ["knives", true],
+    ["slings", false],
+    ["spears", true],
+    ["staves", true],
+    ["swords", true],
+  ]);
+});
+
 test("keys are unique kebab-case and in ascending order", () => {
   const keys = SKILLS.map((skill) => skill.key);
 
