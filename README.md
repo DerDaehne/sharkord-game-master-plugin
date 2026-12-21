@@ -395,6 +395,22 @@ nix develop -c bun run dev              # dev server on port 4991, client on htt
 
 `bun run dev` keeps running; one Ctrl-C stops the server and the client.
 
+To run several checkouts side by side, give each one its own `DEV_SLOT` from 0
+to 9. It moves all three ports by that number:
+
+| `DEV_SLOT` | Server | Client | Voice (TCP and UDP) |
+|---|---|---|---|
+| unset or 0 | 4991 | 5173 | 40000 |
+| 1 | 4992 | 5174 | 40001 |
+| 2 | 4993 | 5175 | 40002 |
+
+```bash
+DEV_SLOT=1 nix develop -c bun run dev   # client on http://localhost:5174
+```
+
+Each checkout keeps its own data and plugin folder, so `bun run install-plugin`
+needs no slot. Two slots in one checkout would share that data; do not do that.
+
 Then, in the client at http://localhost:5173:
 
 1. Enter any identity and password on the login page; this creates your
