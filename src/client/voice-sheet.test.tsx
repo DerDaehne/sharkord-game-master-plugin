@@ -202,7 +202,6 @@ test("below the value field come the choice of the next roll with the channel li
 
 /** what a direct child of the value field is */
 function partOf(child: Element): string {
-  if (child.getAttribute("role") === "meter") return `bar ${child.getAttribute("aria-label")}`;
   if (child.querySelector('[role="status"]')) return "status";
   if (child.querySelector("label")) return `row ${child.querySelector("label")!.textContent}`;
   const toggles = Array.from(child.querySelectorAll("button[aria-pressed]"), (button) => button.textContent);
@@ -215,16 +214,14 @@ test("the value field is a region named by its heading, \"Quick changes\"", asyn
   expect([name?.tagName, name?.textContent]).toEqual(["H2", "Quick changes"]);
 });
 
-test("the value field follows the header and the choice and holds the HP row and bar, the WP row and bar, the six conditions and the status in this order", async () => {
+test("the value field follows the header and the choice and holds the HP row, the WP row, the six conditions and the status in this order", async () => {
   await mount([asta, brann]);
   const first = (child: Element) => child.querySelector("h2, label")?.textContent;
   expect(Array.from(sheet()!.children).slice(0, 3).map(first)).toEqual(["Asta", "Active character", "Quick changes"]);
   expect(Array.from(valueField()!.children).map(partOf)).toEqual([
     "H2",
     "row HP",
-    "bar Hit points",
     "row WP",
-    "bar Willpower points",
     "Exhausted Sickly Dazed Angry Scared Disheartened",
     "status",
   ]);
@@ -268,6 +265,27 @@ test("the sheet's scroll padding follows the value field's height, so a row focu
   } finally {
     globalThis.ResizeObserver = original;
   }
+});
+
+test("a pool's name, −1, value, maximum, +1, live region and bar stand in this order in one wrapping row, the bar in the room left and on a line of its own below 4rem", async () => {
+  await mount([asta]);
+  const rows = Array.from(valueField()!.children).filter((child) => child.querySelector("label"));
+  const partIn = (part: Element) =>
+    part.querySelector('[role="meter"]')?.getAttribute("aria-label") ?? part.getAttribute("aria-label") ?? (part.textContent || part.tagName);
+  expect(rows.map((row) => Array.from(row.children, partIn))).toEqual([
+    ["HP", "HP −1", "INPUT", "/ 14", "HP +1", "HP 9 / 14", "Hit points"],
+    ["WP", "WP −1", "INPUT", "/ 11", "WP +1", "WP 11 / 11", "Willpower points"],
+  ]);
+  const styles = rows.map((row) => [(row as HTMLElement).style.display, (row as HTMLElement).style.flexWrap, (row.lastElementChild as HTMLElement).style.flex]);
+  expect(styles).toEqual([
+    ["flex", "wrap", "1 1 4rem"],
+    ["flex", "wrap", "1 1 4rem"],
+  ]);
+});
+
+test("the parts of the value field stand 6 px apart", async () => {
+  await mount([asta]);
+  expect(valueField()!.style.gap).toBe("6px");
 });
 
 test("each pool has a bar named in full with its limits and value, and a pushed value is said in the pool's live region", async () => {
@@ -1719,9 +1737,7 @@ test.each(ROLL_CASES)("with $name the value field ends in one place of the same 
   expect(Array.from(valueField()!.children).map(partOf)).toEqual([
     "H2",
     "row HP",
-    "bar Hit points",
     "row WP",
-    "bar Willpower points",
     CONDITION_NAMES.join(" "),
     "status",
   ]);

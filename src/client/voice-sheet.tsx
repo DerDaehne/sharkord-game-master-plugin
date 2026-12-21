@@ -55,13 +55,15 @@ const valueFieldStyle: CSSProperties = {
   borderBottom: "1px solid var(--border)",
   display: "flex",
   flexDirection: "column",
-  gap: 10,
+  gap: 6,
   maxHeight: "60vh",
   overflowY: "auto",
   // The sheet is a flex column: a part that scrolls in itself would otherwise shrink to nothing once the sheet is full.
   flexShrink: 0,
 };
 const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
+// The rest of the pool's row; with less room than this the bar takes a line of its own.
+const barPlaceStyle: CSSProperties = { flex: "1 1 4rem" };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
 const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6 };
@@ -413,21 +415,21 @@ type PoolRowProps = {
 function PoolRow({ label, meterLabel, pool, busy, onStep, onSet }: PoolRowProps) {
   const id = useId();
   return (
-    <>
-      <div style={lineStyle}>
-        <label htmlFor={id} className={LABEL_CLASS} style={{ minWidth: 28 }}>
-          {label}
-        </label>
-        <StepButton name={`${label} −1`} text="−1" blocked={pool.current <= 0} busy={busy} onClick={() => onStep(pool.current - 1)} />
-        <PoolInput id={id} pool={pool} onSet={onSet} />
-        <span style={mutedStyle}>/ {pool.max}</span>
-        <StepButton name={`${label} +1`} text="+1" blocked={pool.current >= pool.max} busy={busy} onClick={() => onStep(pool.current + 1)} />
-        <span aria-live="polite" className="sr-only">
-          {label} {pool.current} / {pool.max}
-        </span>
+    <div style={lineStyle}>
+      <label htmlFor={id} className={LABEL_CLASS} style={{ minWidth: 28 }}>
+        {label}
+      </label>
+      <StepButton name={`${label} −1`} text="−1" blocked={pool.current <= 0} busy={busy} onClick={() => onStep(pool.current - 1)} />
+      <PoolInput id={id} pool={pool} onSet={onSet} />
+      <span style={mutedStyle}>/ {pool.max}</span>
+      <StepButton name={`${label} +1`} text="+1" blocked={pool.current >= pool.max} busy={busy} onClick={() => onStep(pool.current + 1)} />
+      <span aria-live="polite" className="sr-only">
+        {label} {pool.current} / {pool.max}
+      </span>
+      <div style={barPlaceStyle}>
+        <Meter label={meterLabel} pool={pool} />
       </div>
-      <Meter label={meterLabel} pool={pool} />
-    </>
+    </div>
   );
 }
 
