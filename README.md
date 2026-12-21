@@ -42,9 +42,11 @@ What works:
 ## Language
 
 The plugin's pages, sheets, badges, notifications and chat cards come in
-English and German. Each user picks one under "Language" ("Sprache") at the top
-of the "Dragonbane" page. The choice is stored with the user on the server, so
-it holds after a reload and on every device, and it switches every open part of
+English and German. Each user picks one with the switch DE | EN, which sits in
+two places: in the header of the "Dragonbane" page after "Help" (at the top
+right while there is no character), and in the voice sheet under its title and
+description. The choice is stored with the user on the server, so it holds after
+a reload and on every device, and it switches every open part of
 the plugin at once; a session that was already open elsewhere follows after a
 reload. Without a choice the plugin follows the browser: the first of its
 languages that is German or English, else English. The first time the plugin
