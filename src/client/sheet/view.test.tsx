@@ -7,21 +7,27 @@ import type { Root } from "react-dom/client";
 import type { Character, Skill } from "../../contract";
 import { en } from "../../texts/en";
 import { sampleCharacter } from "../sample-character";
-import { installSdkMock, resetUserData, setUserData } from "../sdk-mock";
+import { installSdkMock, installUiMock, resetUserData, setUserData } from "../sdk-mock";
 import { englishIn, shownTexts } from "../text-sweep";
 
-// The view reads the user's language through the SDK, which only exists in the running client.
+// The view reads the user's language through the SDK, which only exists in the running client;
+// the section bar's buttons are the host's, drawn as plain elements.
 installSdkMock();
-const { SheetView, abilityCost, groupSkills } = await import("./view");
+installUiMock();
+const { SheetView, abilityCost, currentSection, groupSkills } = await import("./view");
 const { meterWidth } = await import("./controls");
 const { createRoot } = await import("react-dom/client");
 let roots: Root[] = [];
+const realMatchMedia = window.matchMedia;
+const realResizeObserver = globalThis.ResizeObserver;
 
 afterEach(() => {
   act(() => roots.forEach((root) => root.unmount()));
   roots = [];
   document.body.innerHTML = "";
   resetUserData();
+  window.matchMedia = realMatchMedia;
+  globalThis.ResizeObserver = realResizeObserver;
 });
 
 function render(character: Character): HTMLElement {
@@ -269,6 +275,188 @@ test("in German every empty list says Keine, and no English text", () => {
 
   expect(nones).toEqual(Array(7).fill("Keine"));
   expect(englishIn(shownTexts(view))).toEqual([]);
+});
+
+const BAR_HEIGHT = 46;
+/** Where the scroll container sits in the window, so content and window coordinates differ. */
+const SCROLLER_TOP = 50;
+type Layout = { sections: [number, number][]; clientHeight: number; scrollHeight: number };
+// Sections as [top, bottom] in the container's content; in two columns Abilities, Gear and Notes start at the top again.
+const ONE_COLUMN: Layout = { sections: [[0, 600], [600, 1400], [1400, 1800], [1800, 2400], [2400, 2700]], clientHeight: 700, scrollHeight: 2700 };
+const TWO_COLUMNS: Layout = { sections: [[0, 600], [600, 1400], [0, 300], [300, 700], [700, 900]], clientHeight: 700, scrollHeight: 1400 };
+
+const rect = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/** The view with its section bar in a scroll container of its own; happy-dom lays nothing out, so the layout is given. */
+function renderInScroller(layout: Layout) {
+  const scroller = document.createElement("div");
+  document.body.append(scroller);
+  const scrolls: ScrollToOptions[] = [];
+  scroller.scrollTo = ((options: ScrollToOptions) => void scrolls.push(options)) as typeof scroller.scrollTo;
+  const root = createRoot(scroller);
+  roots.push(root);
+  act(() => root.render(<SheetView character={sampleCharacter()} sectionBar={{ current: scroller }} />));
+  const nav = scroller.querySelector("nav")!;
+  Object.defineProperty(scroller, "clientHeight", { value: layout.clientHeight });
+  Object.defineProperty(scroller, "scrollHeight", { value: layout.scrollHeight });
+  scroller.getBoundingClientRect = () => rect(SCROLLER_TOP, layout.clientHeight);
+  nav.getBoundingClientRect = () => rect(SCROLLER_TOP, BAR_HEIGHT);
+  Array.from(nav.nextElementSibling!.children).forEach((section, index) => {
+    const [top, bottom] = layout.sections[index]!;
+    section.getBoundingClientRect = () => rect(SCROLLER_TOP + top - scroller.scrollTop, bottom - top);
+  });
+  return { scroller, nav, scrolls };
+}
+
+async function scrollTo(scroller: HTMLElement, top: number, event = "scroll") {
+  scroller.scrollTop = top;
+  await act(async () => {
+    scroller.dispatchEvent(new Event(event));
+    await nextFrame();
+  });
+}
+const currentNames = (nav: Element) => textsOf(nav, '[aria-current="location"]');
+async function pressSection(nav: Element, title: string) {
+  const target = Array.from(nav.querySelectorAll("button")).find((button) => button.textContent === title)!;
+  target.focus();
+  await act(async () => target.click());
+}
+
+test("the section bar sits before the flow, not in it, sticks to the top edge to edge and names the five sections in order", async () => {
+  const { scroller, nav } = renderInScroller(ONE_COLUMN);
+  await scrollTo(scroller, 0);
+  const flow = nav.nextElementSibling as HTMLElement;
+  const buttons = Array.from(nav.querySelectorAll("button"));
+  const style = (nav as HTMLElement).style;
+
+  expect([nav.getAttribute("aria-label"), nav.parentElement === scroller, flow.style.columns, flow.contains(nav)]).toEqual(["Sections", true, "30rem 2", false]);
+  expect([style.position, style.top, style.zIndex, style.background, style.overflowX]).toEqual(["sticky", "0px", "1", "var(--background)", "auto"]);
+  expect([style.borderStyle, style.borderWidth, style.borderColor, style.padding, style.margin]).toEqual(["solid none", "1px", "var(--border)", "6px 16px", "0px -16px"]);
+  expect(buttons.map((button) => [button.textContent, button.dataset.variant, button.getAttribute("aria-current")])).toEqual([
+    ["Stats", "secondary", "location"],
+    ["Skills", "ghost", null],
+    ["Abilities", "ghost", null],
+    ["Gear", "ghost", null],
+    ["Notes", "ghost", null],
+  ]);
+  expect(textsOf(flow, "section > h2")).toEqual(textsOf(nav, "button"));
+  expect(Array.from(flow.querySelectorAll("section > h2"), (heading) => heading.getAttribute("tabindex"))).toEqual(Array(5).fill("-1"));
+});
+
+test("a jump scrolls its section smoothly to 8 px below the bar, focuses its heading and makes it current", async () => {
+  const { scroller, nav, scrolls } = renderInScroller(ONE_COLUMN);
+  await scrollTo(scroller, 700);
+  const heading = Array.from(scroller.querySelectorAll("h2")).find((candidate) => candidate.textContent === "Abilities")!;
+  const focusOptions: unknown[] = [];
+  heading.focus = (options) => {
+    focusOptions.push(options);
+    HTMLElement.prototype.focus.call(heading, options);
+  };
+  await pressSection(nav, "Abilities");
+
+  expect(scrolls).toEqual([{ top: 1400 - BAR_HEIGHT - 8, behavior: "smooth" }]);
+  expect([document.activeElement === heading, focusOptions]).toEqual([true, [{ preventScroll: true }]]);
+  expect(currentNames(nav)).toEqual(["Abilities"]);
+});
+
+test("with reduced motion a jump moves at once instead of smoothly", async () => {
+  window.matchMedia = ((query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" })) as typeof window.matchMedia;
+  const { nav, scrolls } = renderInScroller(ONE_COLUMN);
+  await pressSection(nav, "Gear");
+  expect(scrolls).toEqual([{ top: 1800 - BAR_HEIGHT - 8, behavior: "auto" }]);
+});
+
+test("while scrolling, the current section is the first one not scrolled past, and at the end the last, in one column and in two", async () => {
+  const oneColumn = renderInScroller(ONE_COLUMN);
+  const seen: string[][] = [];
+  for (const top of [0, 529, 530, 700, 2000]) {
+    await scrollTo(oneColumn.scroller, top);
+    seen.push(currentNames(oneColumn.nav));
+  }
+  const twoColumns = renderInScroller(TWO_COLUMNS);
+  await scrollTo(twoColumns.scroller, 0);
+
+  expect(seen).toEqual([["Stats"], ["Stats"], ["Skills"], ["Skills"], ["Notes"]]);
+  expect(currentNames(twoColumns.nav)).toEqual(["Stats"]);
+});
+
+test("during a jump and where it comes to rest the jumped-to section stays current, until the user scrolls on", async () => {
+  const { scroller, nav } = renderInScroller(TWO_COLUMNS);
+  await scrollTo(scroller, 0);
+  await pressSection(nav, "Gear");
+  const seen: string[][] = [];
+  for (const top of [80, 160, 246]) {
+    await scrollTo(scroller, top);
+    seen.push(currentNames(nav));
+  }
+  await scrollTo(scroller, 246, "scrollend");
+  seen.push(currentNames(nav));
+  await scrollTo(scroller, 246);
+  seen.push(currentNames(nav));
+  await scrollTo(scroller, 650);
+
+  // the rule alone names Stats at 246: its end is 354 px below the top
+  expect(seen).toEqual(Array(5).fill(["Gear"]));
+  expect(currentNames(nav)).toEqual(["Skills"]);
+});
+
+test("without a scrollend event a jump comes to rest only 100 ms after its last scroll event", async () => {
+  const { scroller, nav } = renderInScroller(TWO_COLUMNS);
+  await pressSection(nav, "Notes");
+  const seen: string[][] = [];
+  // the jump's own events, 30 ms apart, the last one more than 100 ms after the click
+  for (const top of [100, 200, 300, 500]) {
+    await act(() => Bun.sleep(30));
+    await scrollTo(scroller, top);
+    seen.push(currentNames(nav));
+  }
+  await act(() => Bun.sleep(150));
+  await scrollTo(scroller, 500);
+  seen.push(currentNames(nav));
+  await scrollTo(scroller, 650);
+
+  // the rule alone names Stats at each of those positions
+  expect(seen).toEqual(Array(5).fill(["Notes"]));
+  expect(currentNames(nav)).toEqual(["Skills"]);
+});
+
+/** A ResizeObserver that reports when the test says so. */
+function manualResizeObserver() {
+  const reports: (() => void)[] = [];
+  globalThis.ResizeObserver = class {
+    constructor(report: ResizeObserverCallback) {
+      reports.push(() => report([], this as unknown as ResizeObserver));
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  return () => act(() => reports.forEach((report) => report()));
+}
+
+test("the bar keeps keyboard focus below itself by the container's scroll padding, and takes it back when it goes", () => {
+  const resize = manualResizeObserver();
+  const { scroller } = renderInScroller(ONE_COLUMN);
+  resize();
+  const withBar = scroller.style.scrollPaddingTop;
+  act(() => roots.at(-1)!.unmount());
+  expect([withBar, scroller.style.scrollPaddingTop]).toEqual([`${BAR_HEIGHT + 8}px`, ""]);
+});
+
+test.each([
+  ["in one column at the top", 0, 0, ONE_COLUMN],
+  ["in one column with Stats ending 71 px down, past bar and margin", 529, 0, ONE_COLUMN],
+  ["in one column with Stats ending 70 px down", 530, 1, ONE_COLUMN],
+  ["in one column with Stats scrolled past", 700, 1, ONE_COLUMN],
+  ["in one column 2 px before the end", 1998, 3, ONE_COLUMN],
+  ["in one column 1 px before the end", 1999, 4, ONE_COLUMN],
+  ["in two columns at the top", 0, 0, TWO_COLUMNS],
+  ["in two columns at the end", 700, 4, TWO_COLUMNS],
+  ["on a page without a scroll range", 0, 0, { ...ONE_COLUMN, clientHeight: 2700 }],
+] as const)("the current section %s, at scrollTop %p, is index %p", (_, scrollTop, index, layout) => {
+  const sections = layout.sections.map(([top, bottom]) => ({ top, bottom }));
+  expect(currentSection(sections, { scrollTop, clientHeight: layout.clientHeight, scrollHeight: layout.scrollHeight }, BAR_HEIGHT)).toBe(index);
 });
 
 function sourceFiles(dir: string): string[] {

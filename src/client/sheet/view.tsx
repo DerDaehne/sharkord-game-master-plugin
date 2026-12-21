@@ -1,4 +1,6 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+// Deep import, as on the pages: the ui barrel breaks the type check.
+import { Button } from "@sharkord/ui/src/components/button";
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { findSkill } from "../../content";
 import { ATTRIBUTE_KEYS, type Ability, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
 import type { Texts } from "../../texts";
@@ -52,12 +54,40 @@ const itemRowStyle: CSSProperties = { ...spreadStyle, ...rowLine, padding: "5px 
 const notesListStyle: CSSProperties = { display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 12px", margin: 0 };
 const wrapStyle: CSSProperties = { margin: 0, overflowWrap: "anywhere" };
 
+// Edge to edge across the page's 16 px padding; a sticky element inside a multi-column flow sticks unreliably, so it sits before it.
+const barStyle: CSSProperties = {
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  display: "flex",
+  gap: 4,
+  overflowX: "auto",
+  margin: "0 -16px",
+  padding: "6px 16px",
+  background: "var(--background)",
+  // a line above and below
+  borderStyle: "solid none",
+  borderWidth: 1,
+  borderColor: "var(--border)",
+};
+/** Space between the bar and a section that a jump brings up, or a field the keyboard focuses. */
+const BELOW_BAR = 8;
+/** How far below the bar a section must still reach to stay the current one. */
+const SPY_MARGIN = 24;
+/** A jump counts as finished this long after its last scroll event, where the browser sends no scrollend. */
+const SETTLE_MS = 100;
+
 const orDash = (text: string) => (text.trim() === "" ? "—" : text);
 
-/** The whole sheet as text and numbers, in reading order; the flow is its own element, so a bar can sit before it. */
-export function SheetView({ character }: { character: Character }) {
-  return (
-    <div style={flowStyle}>
+// A section heading takes the focus only from a jump in the section bar.
+const JumpTargets = createContext(false);
+
+/** The whole sheet as text and numbers, in reading order; given the page's scroll container, a bar before the flow jumps to each section. */
+export function SheetView({ character, sectionBar }: { character: Character; sectionBar?: RefObject<HTMLElement | null> }) {
+  const t = useTexts();
+  const flowRef = useRef<HTMLDivElement>(null);
+  const flow = (
+    <div ref={flowRef} style={flowStyle}>
       <StatsSection character={character} />
       <SkillsSection skills={character.skills} />
       <AbilitiesSection abilities={character.abilities} />
@@ -65,18 +95,173 @@ export function SheetView({ character }: { character: Character }) {
       <NotesSection character={character} />
     </div>
   );
+  if (!sectionBar) return flow;
+  const titles = [t.view.stats, t.sheet.skills, t.sheet.abilities, t.view.gear, t.sheet.notes];
+  return (
+    <JumpTargets.Provider value={true}>
+      <SectionBar scroller={sectionBar} flow={flowRef} titles={titles} />
+      {flow}
+    </JumpTargets.Provider>
+  );
 }
 
 function ViewSection({ title, children }: { title: string; children: ReactNode }) {
   const headingId = useId();
+  const jumpTarget = useContext(JumpTargets);
   return (
     <section aria-labelledby={headingId} style={sectionStyle}>
-      <h2 id={headingId} style={headingStyle}>
+      <h2 id={headingId} tabIndex={jumpTarget ? -1 : undefined} style={headingStyle}>
         {title}
       </h2>
       {children}
     </section>
   );
+}
+
+type SectionBarProps = { scroller: RefObject<HTMLElement | null>; flow: RefObject<HTMLElement | null>; titles: string[] };
+
+function SectionBar({ scroller, flow, titles }: SectionBarProps) {
+  const t = useTexts().view;
+  const barRef = useRef<HTMLElement>(null);
+  const { current, jumpTo } = useSectionSpy(scroller, barRef, flow);
+  useScrollPaddingBelow(scroller, barRef);
+  return (
+    <nav ref={barRef} aria-label={t.sections} style={barStyle}>
+      {titles.map((title, index) => (
+        <Button
+          key={title}
+          size="sm"
+          variant={index === current ? "secondary" : "ghost"}
+          aria-current={index === current ? "location" : undefined}
+          onClick={() => jumpTo(index)}
+        >
+          {title}
+        </Button>
+      ))}
+    </nav>
+  );
+}
+
+type ScrollView = { scrollTop: number; clientHeight: number; scrollHeight: number };
+/** Where a section starts and ends, in its scroll container's content coordinates. */
+export type SectionBounds = { top: number; bottom: number };
+
+/**
+ * The current section: the first, in reading order, whose end lies more than the bar's height and a margin below
+ * the container's top, so a second column starting at the top does not win; at the end of a scroll range the last.
+ */
+export function currentSection(sections: readonly SectionBounds[], view: ScrollView, barHeight: number): number {
+  const last = sections.length - 1;
+  // without a scroll range the container is at its start as much as at its end
+  const atEnd = view.scrollTop > 0 && view.scrollTop + view.clientHeight >= view.scrollHeight - 1;
+  if (atEnd) return last;
+  const index = sections.findIndex((section) => section.bottom - view.scrollTop > barHeight + SPY_MARGIN);
+  return index === -1 ? last : index;
+}
+
+const heightOf = (element: Element | null) => element?.getBoundingClientRect().height ?? 0;
+
+function sectionBounds(container: HTMLElement, flow: HTMLElement): SectionBounds[] {
+  const origin = container.getBoundingClientRect().top - container.scrollTop;
+  return Array.from(flow.children, (section) => {
+    const rect = section.getBoundingClientRect();
+    return { top: rect.top - origin, bottom: rect.bottom - origin };
+  });
+}
+
+/** A jump in flight has no resting place yet; once settled, it remembers where it came to rest. */
+type Jump = { restingTop?: number };
+
+// During a jump's smooth scroll the events pass every section in between, and in two columns a jumped-to section
+// can rest where the rule names another one: the jumped-to one stays current until the user scrolls on.
+function useSectionSpy(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, flow: RefObject<HTMLElement | null>) {
+  const [current, setCurrent] = useState(0);
+  const jump = useRef<Jump>(undefined);
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const inFlight = () => jump.current !== undefined && jump.current.restingTop === undefined;
+
+  const settle = () => {
+    clearTimeout(settleTimer.current);
+    if (inFlight()) jump.current = { restingTop: scroller.current?.scrollTop };
+  };
+  // every scroll event of a jump moves its end on
+  const holdUntilSettled = () => {
+    clearTimeout(settleTimer.current);
+    jump.current = {};
+    settleTimer.current = setTimeout(settle, SETTLE_MS);
+  };
+  const update = () => {
+    const container = scroller.current;
+    if (!container || !flow.current) return;
+    if (inFlight() || jump.current?.restingTop === container.scrollTop) return;
+    jump.current = undefined;
+    setCurrent(currentSection(sectionBounds(container, flow.current), container, heightOf(bar.current)));
+  };
+  const onScroll = () => {
+    if (inFlight()) holdUntilSettled();
+  };
+  useScrollListener(scroller, { onScroll, onFrame: update, onEnd: settle });
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  const jumpTo = (index: number) => {
+    const container = scroller.current;
+    const section = flow.current?.children[index];
+    if (!container || !flow.current || !section) return;
+    const top = sectionBounds(container, flow.current)[index]!.top - heightOf(bar.current) - BELOW_BAR;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+    section.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    setCurrent(index);
+    holdUntilSettled();
+  };
+  return { current, jumpTo };
+}
+
+type ScrollHandlers = { onScroll: () => void; onFrame: () => void; onEnd: () => void };
+
+/** `onScroll` on every scroll event, `onFrame` once at the start and at most once a frame after events, `onEnd` on scrollend. */
+function useScrollListener(scroller: RefObject<HTMLElement | null>, handlers: ScrollHandlers) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  useEffect(() => {
+    const container = scroller.current;
+    if (!container) return;
+    let frame = 0;
+    const onFrame = () => {
+      frame = 0;
+      latest.current.onFrame();
+    };
+    const onScroll = () => {
+      latest.current.onScroll();
+      if (frame === 0) frame = requestAnimationFrame(onFrame);
+    };
+    const onEnd = () => latest.current.onEnd();
+    container.addEventListener("scroll", onScroll, { passive: true });
+    container.addEventListener("scrollend", onEnd);
+    onFrame();
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      container.removeEventListener("scrollend", onEnd);
+      cancelAnimationFrame(frame);
+    };
+  }, [scroller]);
+}
+
+// Keyboard focus that the browser scrolls into view stops below the bar, not under it.
+function useScrollPaddingBelow(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const container = scroller.current;
+    const element = bar.current;
+    if (!container || !element) return;
+    const observer = new ResizeObserver(() => {
+      container.style.scrollPaddingTop = `${heightOf(element) + BELOW_BAR}px`;
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      container.style.scrollPaddingTop = "";
+    };
+  }, [scroller, bar]);
 }
 
 const Subheading = ({ children }: { children: ReactNode }) => (

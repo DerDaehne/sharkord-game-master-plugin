@@ -78,6 +78,7 @@ export const en = {
     inventory: "Inventory",
     coins: (gold: number, silver: number, copper: number) => `${gold} gold · ${silver} silver · ${copper} copper`,
     none: "None",
+    sections: "Sections",
   },
   sheet: {
     character: "Character",

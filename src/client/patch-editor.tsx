@@ -56,13 +56,15 @@ type PatchEditorProps = {
   save: (patch: CharacterPatch) => Promise<unknown>;
   /** shown above the sheet, with the controls that switch between reading and editing placed in it */
   header: (controls: ReactNode) => ReactNode;
+  /** the page's scroll container, where the read view's section bar sticks; without it the read view has no bar */
+  sectionBar?: RefObject<HTMLElement | null>;
 };
 
 type Outcome = "saved" | "discarded";
 
 // The sheet reads until "Edit sheet". Edits collect in a patch over the live character, so another
 // user's change to a different field shows at once and only the edited fields are sent.
-export function PatchEditor({ character, save, header }: PatchEditorProps) {
+export function PatchEditor({ character, save, header, sectionBar }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
   const [failedSaves, setFailedSaves] = useState(0);
   const { editing, outcome, switchTo, sheetRef, editButtonRef } = useEditMode();
@@ -98,7 +100,7 @@ export function PatchEditor({ character, save, header }: PatchEditorProps) {
           <CharacterSheet character={draft} errors={errors} onChange={edit} />
         </div>
       ) : (
-        <SheetView character={character} />
+        <SheetView character={character} sectionBar={sectionBar} />
       )}
       {editing && unsaved && <SaveBar busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
     </>

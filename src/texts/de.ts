@@ -82,6 +82,7 @@ export const de = {
     inventory: "Gepäck",
     coins: (gold: number, silver: number, copper: number) => `${gold} Gold · ${silver} Silber · ${copper} Kupfer`,
     none: "Keine",
+    sections: "Abschnitte",
   },
   sheet: {
     character: "Charakter",
