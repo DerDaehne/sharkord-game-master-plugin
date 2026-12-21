@@ -20,7 +20,8 @@ export function languagesOf(ctx: Context, setting: () => unknown): Languages {
   };
   const ofCaller = async (userId: number): Promise<Language> => {
     // Any client may write any value here, so only a language counts as a choice.
-    const { language } = await ctx.userData.get(userId);
+    // A failed read must not replace the refusal or the answer the caller waits for.
+    const { language } = await ctx.userData.get(userId).catch(() => ({ language: undefined }));
     return isLanguage(language) ? language : server();
   };
   return { server, ofCaller };
