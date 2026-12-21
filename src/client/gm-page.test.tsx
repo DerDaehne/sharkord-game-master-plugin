@@ -400,6 +400,28 @@ test("a rejected save in the sheet shows the message at its field", async () => 
   expect(document.getElementById(max.getAttribute("aria-describedby")!)?.textContent).toBe("Must be a whole number from 1 to 30.");
 });
 
+test("a name the game master types while a save runs stays in the open sheet, and the next Save sends only the name", async () => {
+  let answer = () => {};
+  sdk.answers["char.update"] = () => new Promise((resolve) => (answer = () => resolve({ ...brann, hp: { current: 4, max: 14 } })));
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  await editSheet();
+  typeInto(field("HP current"), "4");
+  await click(button("Save"));
+  typeInto(field("Name"), "Brann the Grey");
+  await act(async () => answer());
+  expect([panelFieldCount() > 0, field("Name").value, sheetText().includes("You have unsaved changes")]).toEqual([true, "Brann the Grey", true]);
+  expect([button("Save").textContent, button("Save").getAttribute("aria-disabled")]).toEqual(["Save", null]);
+  sdk.answers["char.update"] = async () => ({ ...brann, name: "Brann the Grey", hp: { current: 4, max: 14 } });
+  await click(button("Save"));
+  const patches = sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update");
+  expect(patches).toEqual([
+    { characterId: brann.id, patch: { hp: { current: 4 } } },
+    { characterId: brann.id, patch: { name: "Brann the Grey" } },
+  ]);
+  expect(panelFieldCount()).toBe(0);
+});
+
 test("a successful save in the sheet leaves nothing unsaved", async () => {
   sdk.answers["char.update"] = async () => ({ ...brann, hp: { current: 4, max: 14 } });
   await mount([brann]);

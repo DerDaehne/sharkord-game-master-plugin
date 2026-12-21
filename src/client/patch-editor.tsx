@@ -2,7 +2,7 @@
 import { Button } from "@sharkord/ui/src/components/button";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
-import { errorMessage, splitError, withPatch } from "./character-list";
+import { errorMessage, splitError, withoutSent, withPatch } from "./character-list";
 import { useTexts } from "./language";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
@@ -66,6 +66,9 @@ type Outcome = "saved" | "discarded";
 // user's change to a different field shows at once and only the edited fields are sent.
 export function PatchEditor({ character, save, header, sectionBar }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
+  // A save that answers later reads here what was typed since its click.
+  const latestPending = useRef(pending);
+  latestPending.current = pending;
   const [failedSaves, setFailedSaves] = useState(0);
   const { editing, outcome, switchTo, sheetRef, editButtonRef } = useEditMode();
   const draft = withPatch(character, pending);
@@ -80,12 +83,15 @@ export function PatchEditor({ character, save, header, sectionBar }: PatchEditor
   };
   const savePending = async () => {
     if (busy) return;
-    if (await run(() => save(pending).then(() => true))) {
-      setPending({});
-      switchTo(false, "saved");
-    } else {
+    const sent = pending;
+    if (!(await run(() => save(sent).then(() => true)))) {
       setFailedSaves((count) => count + 1);
+      return;
     }
+    // What was typed while the save ran stays a draft, and the form with the focus stays as the user has it.
+    setPending((current) => withoutSent(current, sent));
+    const nothingLeft = Object.keys(withoutSent(latestPending.current, sent)).length === 0;
+    if (nothingLeft) switchTo(false, "saved");
   };
   const unsaved = Object.keys(pending).length > 0;
   const controls = (

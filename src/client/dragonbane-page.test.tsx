@@ -345,6 +345,105 @@ test("a second save after further changes is announced again and hands the focus
   expect([hasFocus(button("Edit sheet")), statusTexts()[0]]).toEqual([true, "Saved"]);
 });
 
+/** The patch of every char.update sent so far, oldest first. */
+const sentPatches = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update").map((payload) => (payload as { patch: unknown }).patch);
+/** Opens the form, lets `change` edit it and clicks Save, whose answer stays out until the returned function gives it. */
+async function saveAndHold(change: () => unknown, saved: CharacterView = asta) {
+  const answer = holdAnswer("char.update", saved);
+  await mount([asta]);
+  await editSheet();
+  await change();
+  await press(button("Save"));
+  return answer;
+}
+/** Saves what the form still holds; the server takes it. */
+async function saveTheRest() {
+  answerSaves(asta);
+  await press(button("Save"));
+}
+
+test("a name typed while a save runs stays in the open form with the bar, and the next Save sends only the name", async () => {
+  const answer = await saveAndHold(() => typeInto(field("HP current"), "4"), { ...asta, hp: { current: 4, max: 14 } });
+  typeInto(field("Name"), "Asta the Bold");
+  await answer();
+  expect([fieldCount() > 0, field("Name").value, field("HP current").value, hasBar()]).toEqual([true, "Asta the Bold", "4", true]);
+  expect([button("Save")!.textContent, button("Save")!.getAttribute("aria-disabled")]).toEqual(["Save", null]);
+  await saveTheRest();
+  expect(sentPatches()).toEqual([{ hp: { current: 4 } }, { name: "Asta the Bold" }]);
+  expect([fieldCount(), statusTexts()]).toEqual([0, ["Saved", ""]]);
+});
+
+test("a field changed again while its save runs keeps the newer value, and the next Save sends it", async () => {
+  const answer = await saveAndHold(() => typeInto(field("HP current"), "4"), { ...asta, hp: { current: 4, max: 14 } });
+  typeInto(field("HP current"), "5");
+  await answer();
+  expect(field("HP current").value).toBe("5");
+  await saveTheRest();
+  expect(sentPatches()).toEqual([{ hp: { current: 4 } }, { hp: { current: 5 } }]);
+});
+
+test("HP max typed while HP current is saved is all the next Save sends", async () => {
+  const answer = await saveAndHold(() => typeInto(field("HP current"), "4"), { ...asta, hp: { current: 4, max: 14 } });
+  typeInto(field("HP max"), "15");
+  await answer();
+  expect([field("HP current").value, field("HP max").value]).toEqual(["4", "15"]);
+  await saveTheRest();
+  expect(sentPatches()).toEqual([{ hp: { current: 4 } }, { hp: { max: 15 } }]);
+});
+
+test("a weapon added while the ability list is saved is all the next Save sends", async () => {
+  const answer = await saveAndHold(async () => {
+    await click(button("Add ability"));
+    typeInto(fieldsLabelled("Ability")[2]!, "Fast learner");
+  });
+  await click(button("Add weapon"));
+  await answer();
+  await saveTheRest();
+  const patches = sentPatches() as Record<string, unknown[]>[];
+  expect(patches.map((patch) => Object.keys(patch))).toEqual([["abilities"], ["weapons"]]);
+  expect(patches[1]!.weapons).toHaveLength(asta.weapons.length + 1);
+});
+
+test("an ability list changed again while it is saved goes whole into the next Save", async () => {
+  const fastLearner = { name: "Fast learner", kind: "heroic", wpCost: "" };
+  const answer = await saveAndHold(async () => {
+    await click(button("Add ability"));
+    typeInto(fieldsLabelled("Ability")[2]!, "Fast learner");
+  });
+  typeInto(fieldsLabelled("Ability")[2]!, "Faster learner");
+  await answer();
+  await saveTheRest();
+  expect(sentPatches()).toEqual([
+    { abilities: [...asta.abilities, fastLearner] },
+    { abilities: [...asta.abilities, { ...fastLearner, name: "Faster learner" }] },
+  ]);
+});
+
+test("with input left after a save the status does not say Saved and the focus stays in the field typed into", async () => {
+  const answer = await saveAndHold(() => typeInto(field("Name"), "Asta the Bold"), { ...asta, name: "Asta the Bold" });
+  const max = field("HP max");
+  max.focus();
+  typeInto(max, "15");
+  await answer();
+  expect([hasFocus(field("HP max")), field("HP max").value]).toEqual([true, "15"]);
+  expect(statusTexts()).toEqual(["", ""]);
+});
+
+test("a rejected save keeps what was sent and what was typed meanwhile, shows the error, and the next Save sends both", async () => {
+  let refuse = () => {};
+  sdk.answers["char.update"] = () => new Promise((_, rejectSave) => (refuse = () => rejectSave(new Error("The server is busy."))));
+  await mount([asta]);
+  await editSheet();
+  typeInto(field("HP current"), "4");
+  await press(button("Save"));
+  typeInto(field("Name"), "Asta the Bold");
+  await act(async () => refuse());
+  expect([field("HP current").value, field("Name").value, hasBar()]).toEqual(["4", "Asta the Bold", true]);
+  expect(alertText()).toBe("Not saved: The server is busy.");
+  await saveTheRest();
+  expect(sentPatches()).toEqual([{ hp: { current: 4 } }, { hp: { current: 4 }, name: "Asta the Bold" }]);
+});
+
 test("once a rejected value is corrected and saved, the form opens again without an error", async () => {
   reject("char.update", "hp.max: Must be a whole number from 1 to 30.");
   await mount([asta]);
