@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { LANGUAGE_LABEL, LANGUAGE_NAMES, LANGUAGES, type Language } from "../texts";
 import { errorMessage } from "./character-list";
 import { useLanguage } from "./language";
@@ -16,6 +16,7 @@ export function LanguageSwitch() {
   const { language, texts: t, loading, choose } = useLanguage();
   const [pending, setPending] = useState<Language>();
   const [error, setError] = useState<string>();
+  const choices = useRef(0);
   const shown = pending ?? language;
   // A save made elsewhere went through, so the failed one here is settled too.
   useEffect(() => setError(undefined), [language]);
@@ -24,13 +25,15 @@ export function LanguageSwitch() {
     setError(undefined);
     if (next === shown) return;
     setPending(next);
+    const choice = ++choices.current;
     try {
       await choose(next);
       setError(undefined);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
-      setPending((current) => (current === next ? undefined : current));
+      // An earlier choice's answer leaves the latest one shown, also where both are the same language.
+      if (choice === choices.current) setPending(undefined);
     }
   };
   return (

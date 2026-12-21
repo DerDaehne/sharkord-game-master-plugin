@@ -316,14 +316,29 @@ function holdSaves() {
   return held;
 }
 
-test("with several choices under way the last one stays shown when an earlier one fails", async () => {
+test.each([0, 1])("with three choices under way the last one stays shown when choice %p, counted from 0, fails", async (failing) => {
   const held = holdSaves();
   const page = await mountPage();
   await click(optionIn(page, "Deutsch"));
   await click(optionIn(page, "English"));
   await click(optionIn(page, "Deutsch"));
-  await act(async () => held[1]!.reject(new Error("Insufficient permissions")));
+  await act(async () => held[failing]!.reject(new Error("Insufficient permissions")));
   expect([held.length, checkedIn(page), alertIn(page)]).toEqual([3, "DE", FAILED]);
+});
+
+test("a choice made while earlier ones are answered is still sent and holds in the end", async () => {
+  const held = holdSaves();
+  const page = await mountPage();
+  await click(optionIn(page, "Deutsch"));
+  await click(optionIn(page, "English"));
+  await click(optionIn(page, "Deutsch"));
+  await act(async () => held[0]!.resolve());
+  await click(optionIn(page, "English"));
+  await act(async () => held[1]!.resolve());
+  await act(async () => held[2]!.resolve());
+  await click(optionIn(page, "Deutsch"));
+  await act(async () => held.slice(3).forEach((save) => save.resolve()));
+  expect([held.length, checkedIn(page)]).toEqual([5, "DE"]);
 });
 
 test("the message of a failed save goes once a later choice made before it succeeds, even back to the language in effect", async () => {
