@@ -551,6 +551,7 @@ describe("the section bar on slow frames, short jumps and its own upkeep", () =>
   test.each([
     ["to the place the container is at", 1346, "Abilities"],
     ["to the last section from the end of the scroll range, which holds the target back", 2000, "Notes"],
+    ["to the first section from the start, which holds the target back", 0, "Stats"],
   ])("a jump %s is at rest at once: a scroll 50 ms later follows the rule", async (_, startTop, title) => {
     jest.useFakeTimers();
     const frames = manualFrames();
@@ -561,6 +562,36 @@ describe("the section bar on slow frames, short jumps and its own upkeep", () =>
     scrollThenFrame(scroller, frames, 700);
 
     expect([scrolls.length, currentNames(nav)]).toEqual([1, ["Skills"]]);
+  });
+
+  test("a jump that moves at once keeps its section at its own scroll event, and the next scroll follows the rule", async () => {
+    jest.useFakeTimers();
+    const frames = manualFrames();
+    const { scroller, nav } = renderInScroller(TWO_COLUMNS);
+    scroller.scrollTo = ((options: ScrollToOptions) => void (scroller.scrollTop = options.top!)) as typeof scroller.scrollTo;
+    await pressSection(nav, "Gear");
+    scrollThenFrame(scroller, frames, 246);
+    const landed = currentNames(nav);
+    scrollThenFrame(scroller, frames, 650);
+
+    // the rule alone names Stats at 246
+    expect([landed, currentNames(nav)]).toEqual([["Gear"], ["Skills"]]);
+  });
+
+  test.each([
+    ["1 px is a flight, which keeps its section on the way", 245, 245.5, "Gear"],
+    ["0.75 px is none: the next scroll follows the rule", 245.25, 650, "Skills"],
+  ])("a jump of %s", async (_, startTop, nextTop, section) => {
+    jest.useFakeTimers();
+    const frames = manualFrames();
+    const { scroller, nav } = renderInScroller(TWO_COLUMNS);
+    scrollThenFrame(scroller, frames, startTop);
+    expect([scroller.scrollTop, currentNames(nav)]).toEqual([startTop, ["Stats"]]);
+    // its target is 246
+    await pressSection(nav, "Gear");
+    scrollThenFrame(scroller, frames, nextTop);
+
+    expect(currentNames(nav)).toEqual([section]);
   });
 
   test("a bar mounted in a container already scrolled shows the section there without a scroll event", () => {
