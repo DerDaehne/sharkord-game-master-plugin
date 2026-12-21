@@ -22,12 +22,12 @@ What works:
   with its kind and WP cost as the book gives it (a number, nothing, or a word
   such as "variable"); using one takes no WP off by itself, so press "−1" beside
   WP in the character sheet beside the voice controls
-- `/db-roll` for dice, shown as a card in the channel
-- `/db-check` for a Dragonbane skill or attribute check with an optional boon or
+- `/roll` for dice, shown as a card in the channel
+- `/check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
-- secret rolls: `secret` = Yes on `/db-roll` or `/db-check` shows the result only
+- secret rolls: `secret` = Yes on `/roll` or `/check` shows the result only
   to you and the game master, who finds it under "Secret rolls" in the top bar
-- `/db-combat` for the game master: an initiative order as a card in the channel,
+- `/combat` for the game master: an initiative order as a card in the channel,
   and a "your turn" notification
 - a "GM" page with the live party
 - hit points, willpower and conditions on the voice cards
@@ -54,7 +54,7 @@ on it holds like a choice. A choice already stored is never replaced this way,
 not even from an older session that was open elsewhere.
 
 The user's language also holds for what only they read: the answers and errors
-of the commands (the short message after `/db-roll`, `/db-check`, `/db-combat`
+of the commands (the short message after `/roll`, `/check`, `/combat`
 and `/help-gamemaster`) and the errors in the sheets. The code in front of an
 error (`CHECK_BAD_VALUE: …`) and the field it names (`hp.max: …`) stay the same
 in every language, so an error can be reported either way.
@@ -100,20 +100,20 @@ with different languages see the same character.
   permission to install the plugin (the server owner has it).
 - **Players need the "Use plugins" permission.** The server owner always has it,
   but the default "Member" role does not. Without it a player sees neither the
-  "Dragonbane" nor the "GM" page in the sidebar, `/db-roll` and `/db-check` are not
+  "Dragonbane" nor the "GM" page in the sidebar, `/roll` and `/check` are not
   offered, typing one posts the text as an ordinary message, dice, check and
   initiative cards show only as plain text, and there are no voice badges. On a new server, open Server
   Settings, Roles, pick "Member" (or the role your players have), switch on "Use
   plugins" and press "Save Changes". The pages appear for the players without a
   reload.
 - **Who may roll and run a combat** is set under Server Settings, Game Master,
-  Permissions: "Roll dice" covers `/db-roll`, `/db-check` and rolling from the
-  character sheet, "Run combat" covers `/db-combat` (the game master role is
+  Permissions: "Roll dice" covers `/roll`, `/check` and rolling from the
+  character sheet, "Run combat" covers `/combat` (the game master role is
   needed as well). Both are open to everyone with "Use plugins" until you pick
   "Specific roles"; the server owner always has both. A player without "Roll
   dice" gets "This command is not available."
-- **Rolls and combat need a channel.** In a direct message `/db-roll` and
-  `/db-check` answer with `ROLL_IN_DM` and `/db-combat` with `COMBAT_IN_DM`, and
+- **Rolls and combat need a channel.** In a direct message `/roll` and
+  `/check` answer with `ROLL_IN_DM` and `/combat` with `COMBAT_IN_DM`, and
   nothing is posted; a roll with `secret` and `/help-gamemaster` work there too.
 - **Game master:** the server owner is always game master. To make others game
   master, pick a role under Server Settings, Game Master (shown below Plugins once
@@ -121,7 +121,7 @@ with different languages see the same character.
   only the server owner is game master. Players see and edit only their own
   characters; a game master sees and edits all of them. The server checks this on
   every action, so hiding a page from a player is only cosmetic.
-- **A voice channel** for starting a combat (`/db-combat`, `sub` = `start`): the
+- **A voice channel** for starting a combat (`/combat`, `sub` = `start`): the
   game master and the players join the same one. The game master does not take
   part in the initiative order.
 - **The "your turn" notification** is optional; without it the turn still shows
@@ -212,7 +212,7 @@ saved that way. If you install an older build again:
 - if it is a player's active character, the older build quietly treats the
   player as having none: no hit points on the voice card, the character sheet
   beside the voice controls does not show it, a skill roll answers "You have no
-  active character", and `/db-combat` names the player by their user name.
+  active character", and `/combat` names the player by their user name.
 
 Nothing is deleted: install the newer build again and every character is back.
 A character not saved since the update still works in the older build.
@@ -222,12 +222,21 @@ with what the older build sends.
 
 ### Renamed commands
 
-The commands were called `roll` and `combat` before; they are now `/db-roll` and
-`/db-combat`, because the host runs any chat line whose first word is a command name, even
-without a slash, and the line then never shows in the channel. Typing "roll" or "combat"
-after the slash in the composer still finds them. If you restricted the old commands by role, set the
-restriction again for the new names; the activity log keeps the old entries under the old
-names.
+From this version on the commands have their short names again: `/roll`, `/check` and
+`/combat`. For a few versions they were called `/db-roll`, `/db-check` and `/db-combat`,
+because older hosts ran any chat line whose first word was a command name, even without a
+slash. Sharkord v0.0.35, which this version needs, posts a line without a slash as an
+ordinary message.
+
+- The old names are gone. A line like "/db-roll 2d6" now shows in the channel as an
+  ordinary message that everyone can read; nothing is rolled.
+- The permissions "Roll dice" and "Run combat" stay as the admin set them; nothing has to
+  be set again.
+- The activity log keeps the old entries under the old names.
+- If the plugin's log shows a line ending in "is already registered by plugin '...' and
+  will not be reachable from chat.", another plugin holds a command of the same name, and
+  in chat the command reaches only one of the two: the plugin that was loaded first. The
+  line stands in the log of the plugin that was loaded later, so look at both.
 
 ## Try it
 
@@ -263,12 +272,12 @@ up as described under Requirements, and the plugin switched on.
 6. Press "Help" in the header to show the introduction again.
    `/help-gamemaster` in a text channel answers with a short version in a
    pop-up that only you see.
-7. In a text channel type `/db-roll` and press Enter. A small form opens; type the
+7. In a text channel type `/roll` and press Enter. A small form opens; type the
    dice in the `term` field, for example `2d6+1` (also `d20` or `3d6-2+1d4`), and
    press the send button. A card with the dice and the total appears in the
    channel for everyone. A longer roll can be split over the optional
    `part2` to `part4` fields.
-8. For a check, type `/db-check` and press Enter. In the form, type the skill or
+8. For a check, type `/check` and press Enter. In the form, type the skill or
    attribute value (0 to 20) in the `value` field, for example `12`, and `boon` or
    `bane` in the `mode` field if you have one (leave it empty otherwise, also when
    you have both), then send. A card appears in the channel for everyone: the d20
@@ -317,7 +326,7 @@ up as described under Requirements, and the plugin switched on.
 ### As the game master
 
 1. Join the same voice channel as the players, who have an active character each.
-2. In a text channel type `/db-combat` and press Enter. A form with the fields `sub`,
+2. In a text channel type `/combat` and press Enter. A form with the fields `sub`,
    `who`, `with` opens: type `start` in `sub` and send. Everyone in your voice
    channel except you takes part, named after their active character (or their
    user name). An initiative card appears in the channel: a round number, and
@@ -334,7 +343,7 @@ up as described under Requirements, and the plugin switched on.
    After each `next`, the player whose turn it is gets a "your turn" notification
    (see Requirements); the first turn after `start` and turns of non-player
    characters show only on the card, where your own row reads "Your turn".
-   Anyone but the game master gets an error when using `/db-combat`.
+   Anyone but the game master gets an error when using `/combat`.
 4. Open the "GM" page: the party table lists every character with its player, hit
    points, willpower, conditions, movement and damage bonus, live as players
    change their sheets. Click a
