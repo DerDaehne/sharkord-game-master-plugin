@@ -426,6 +426,35 @@ test("leaving a pool field sets the typed value as Enter does", async () => {
   expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { wp: { current: 5 } } }]);
 });
 
+test("a set pool value stays in the field while the saved one is still the old, until the answer arrives", async () => {
+  const finish = holdAnswer("char.update", { ...asta, hp: { current: 6, max: 14 } });
+  await mount([asta]);
+  await typeInto(labelled("HP"), "7");
+  await keyDown(labelled("HP"), "Enter");
+  expect([labelled("HP")!.value, reading("HP")]).toEqual(["7", "HP 9 / 14"]);
+  await finish();
+  expect([labelled("HP")!.value, reading("HP")]).toEqual(["6", "HP 6 / 14"]);
+});
+
+test("a refused pool value gives way to the saved value again", async () => {
+  sdk.answers["char.update"] = async () => {
+    throw new Error(NO_WRITE);
+  };
+  await mount([asta]);
+  await typeInto(labelled("HP"), "7");
+  await keyDown(labelled("HP"), "Enter");
+  expect([updates().length, labelled("HP")!.value]).toEqual([1, "9"]);
+});
+
+test("a change from elsewhere replaces a set pool value that is still on its way", async () => {
+  holdAnswer("char.update", asta);
+  await mount([asta]);
+  await typeInto(labelled("HP"), "7");
+  await keyDown(labelled("HP"), "Enter");
+  act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 3, max: 14 } }, active: true }));
+  expect(labelled("HP")!.value).toBe("3");
+});
+
 const wheel = (target: HTMLElement | undefined) => act(async () => target!.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true })));
 
 test("the wheel over a focused pool field takes the focus from it, so it scrolls the sheet, and sends nothing", async () => {

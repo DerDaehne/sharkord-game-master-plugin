@@ -159,7 +159,7 @@ function SheetBody({ status, characters, error: loadError }: CharactersState) {
           busy={busy}
           saveError={error}
           onChange={(patch) => send(() => characterActions.update(active.id, patch))}
-          onSet={(patch) => void run(() => characterActions.update(active.id, patch))}
+          onSet={(patch) => run(() => characterActions.update(active.id, patch))}
         />
       )}
       {!active && <SaveError error={error} />}
@@ -186,7 +186,7 @@ type ActiveProps = {
   /** one step from the saved value; sends nothing while another change is on its way */
   onChange: (patch: CharacterPatch) => void;
   /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order */
-  onSet: (patch: CharacterPatch) => void;
+  onSet: (patch: CharacterPatch) => Promise<unknown>;
 };
 
 function ActiveCharacter({ character, ...changes }: ActiveProps) {
@@ -310,7 +310,7 @@ type PoolRowProps = {
   pool: Pool;
   busy: boolean;
   onStep: (current: number) => void;
-  onSet: (current: number) => void;
+  onSet: (current: number) => Promise<unknown>;
 };
 
 // The server refuses a value below 0 or above max, so those buttons send nothing.
@@ -339,15 +339,20 @@ function PoolRow({ label, meterLabel, pool, busy, onStep, onSet }: PoolRowProps)
  * The pool's current value to type over. A typed text is a draft that Enter or leaving the field sets and
  * Escape takes back; without one the field shows the saved value, so a change from elsewhere shows at once.
  */
-function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (current: number) => void }) {
+function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (current: number) => Promise<unknown> }) {
   const [draft, setDraft] = useState<string>();
+  /** a value on its way, shown until its answer or a change of the saved value it was sent over */
+  const [sent, setSent] = useState<{ value: number; over: number }>();
   // The draft ends here, so the blur that follows Enter finds none and sends nothing.
   const commit = () => {
     if (draft === undefined) return;
     setDraft(undefined);
     const value = commitPool(draft, pool.current, pool.max);
-    if (value !== undefined) onSet(value);
+    if (value === undefined) return;
+    setSent({ value, over: pool.current });
+    void onSet(value).finally(() => setSent(undefined));
   };
+  const shown = sent?.over === pool.current ? sent.value : pool.current;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter") commit();
     if (event.key === "Escape") setDraft(undefined);
@@ -359,7 +364,7 @@ function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (curren
       type="number"
       min={0}
       max={pool.max}
-      value={draft ?? pool.current}
+      value={draft ?? shown}
       className={INPUT_CLASS}
       style={poolInputStyle}
       {...(differs && { [DRAFT_ATTRIBUTE]: "" })}
