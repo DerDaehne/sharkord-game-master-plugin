@@ -36,6 +36,7 @@ const ROLL_NO_SKILL = refusal("ROLL_NO_SKILL", (t) => t.server.roll.noSkill);
 const ROLL_NO_PUSH = refusal("ROLL_NO_PUSH", (t) => t.server.roll.noPush);
 const ROLL_PUSH_TAKEN = refusal("ROLL_PUSH_TAKEN", (t) => t.server.roll.pushTaken);
 const ROLL_NO_CHANNEL = refusal("ROLL_NO_CHANNEL", (t) => t.server.roll.noChannel);
+const ROLL_IN_DM = refusal("ROLL_IN_DM", (t) => t.server.roll.inDm);
 const ROLL_NO_WRITE = refusal("ROLL_NO_WRITE", (t) => t.server.roll.noWrite);
 // By its code, never its text: the wrapper rewords the text for the caller.
 const isPushTaken = (error: unknown) => error instanceof TextError && error.prefix === "ROLL_PUSH_TAKEN";
@@ -281,9 +282,7 @@ async function postCheck({ ctx, rollDie, languages }: Roller, invoker: TInvokerC
  */
 async function openChannel(ctx: Context, invoker: TInvokerContext): Promise<number> {
   const channelId = invoker.channelId ?? fail(ROLL_NO_CHANNEL);
-  if (!(await ctx.channels.get(channelId))) {
-    throw new Error("ROLL_IN_DM: Dice cannot be rolled into a direct message. Open a text channel and roll again.");
-  }
+  if (!(await ctx.channels.get(channelId))) fail(ROLL_IN_DM);
   return channelId;
 }
 

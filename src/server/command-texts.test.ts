@@ -23,6 +23,7 @@ const GM_ROLE = 5;
 const VOICE = 10;
 /** a voice channel the host has no runtime for, so nobody is in it */
 const EMPTY_VOICE = 99;
+const DM = 8;
 const gmInvoker: TInvokerContext = { userId: GM_ID, source: "chat", locale: "en", channelId: 3, currentVoiceChannelId: VOICE };
 
 /** The four commands as a server set to `language` registers them when the plugin loads. */
@@ -31,7 +32,7 @@ async function setup(language: Language = "en") {
     { id: GM_ID, roleIds: [GM_ROLE], name: "Gamemaster" },
     { id: PLAYER_ID, roleIds: [2], name: "Player" },
   ];
-  const fake = fakeContext({ users, gmRole: GM_ROLE, voice: new Map([[VOICE, [GM_ID, PLAYER_ID]]]), language });
+  const fake = fakeContext({ users, gmRole: GM_ROLE, voice: new Map([[VOICE, [GM_ID, PLAYER_ID]]]), language, dms: [DM] });
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const characters = await registerCharacters(fake.ctx, createWriteQueue());
   registerCombat(fake.ctx, createWriteQueue(), characters, () => 0);
@@ -71,6 +72,7 @@ async function commandErrors(language: Language): Promise<Record<string, string>
     await run("db-combat", { sub: "next" }),
     await run("db-combat", { sub: "start" }, { userId: PLAYER_ID }),
     await run("db-combat", { sub: "start" }, { channelId: undefined }),
+    await run("db-combat", { sub: "start" }, { channelId: DM }),
     await run("db-combat", { sub: "start" }, { parentMessageId: 4 }),
     await run("db-combat", { sub: "start" }, { currentVoiceChannelId: undefined }),
     await run("db-combat", { sub: "start" }, { currentVoiceChannelId: EMPTY_VOICE }),
@@ -86,7 +88,7 @@ async function commandErrors(language: Language): Promise<Record<string, string>
   for (let added = 1; added < MAX_PARTICIPANTS; added++) await command("db-combat").executes(gmInvoker, { sub: "add", who: `Orc_${added}` });
   coded.push(await run("db-combat", { sub: "add", who: "Orc_10" }));
   coded.push(await run("db-check", { value: "abc" }), await run("db-check", { value: "12", mode: "boonx" }));
-  coded.push(await run("db-roll", { term: "d6" }, { channelId: undefined }));
+  coded.push(await run("db-roll", { term: "d6" }, { channelId: undefined }), await run("db-roll", { term: "d6" }, { channelId: DM }));
   return {
     ...Object.fromEntries(coded.map((message) => [message.slice(0, message.indexOf(":")), message])),
     "dice error": await run("db-roll", { term: "0d6" }),
@@ -259,6 +261,7 @@ test("a German caller gets every command refusal with the English code in front,
     "COMBAT_BAD_NAME",
     "COMBAT_BAD_NUMBER",
     "COMBAT_BAD_SUBCOMMAND",
+    "COMBAT_IN_DM",
     "COMBAT_IN_THREAD",
     "COMBAT_NOT_GM",
     "COMBAT_NOT_IN_VOICE",
@@ -270,6 +273,7 @@ test("a German caller gets every command refusal with the English code in front,
     "COMBAT_START_TAKES_NO_NAMES",
     "COMBAT_TOO_MANY",
     "COMBAT_TOO_MANY_WORDS",
+    "ROLL_IN_DM",
     "ROLL_NO_CHANNEL",
     "dice error",
     "no dice notation",
@@ -288,6 +292,10 @@ test("a German caller gets every command refusal with the English code in front,
     });
   }
   expect(german.CHECK_BAD_VALUE).toBe("CHECK_BAD_VALUE: Der Wert muss eine ganze Zahl von 0 bis 20 sein. Fülle value aus, z. B. 12.");
+  expect([german.ROLL_IN_DM, german.COMBAT_IN_DM]).toEqual([
+    "ROLL_IN_DM: In eine Direktnachricht lässt sich nicht würfeln. Öffne einen Textkanal und würfle noch einmal.",
+    "COMBAT_IN_DM: In einer Direktnachricht kann kein Kampf laufen. Öffne einen Textkanal und versuch es noch einmal.",
+  ]);
   expect(german["dice error"]).toBe(
     "Kann 0d6 nicht würfeln: ein Term braucht mindestens 1 Würfel. Beispiel für das Feld term: 2d6+1 (höchstens 100 Würfel, d2 bis d1000, Modifikatoren bis 1000)",
   );

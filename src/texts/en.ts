@@ -313,6 +313,7 @@ export const en = {
       noPush: "There is no failed roll to push. Roll a skill first.",
       pushTaken: "That condition is already active. Choose another one.",
       noChannel: "No channel is open. Open a text channel and roll again.",
+      inDm: "Dice cannot be rolled into a direct message. Open a text channel and roll again.",
       noWrite: "You cannot write in this channel. Open a channel you can write in and roll again.",
     },
     dice: {
@@ -334,6 +335,7 @@ export const en = {
       help: "Fill in sub: start, add (with who = name), next, swap (who and with = positions) or end.",
       notGm: "Only the game master controls the combat.",
       noChannel: "No channel is open. Open a text channel and try again.",
+      inDm: "A combat cannot run in a direct message. Open a text channel and try again.",
       badSubcommand: (help: string) => `Unknown subcommand. ${help}`,
       startTakesNoNames:
         "Start takes no names: it adds everyone in your voice channel (the game master does not count). Add opponents and NPCs afterwards with /db-combat, sub = add, who = <name>.",

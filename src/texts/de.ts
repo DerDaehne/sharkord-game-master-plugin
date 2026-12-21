@@ -307,6 +307,7 @@ export const de = {
       noPush: "Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.",
       pushTaken: "Dieser Zustand ist schon aktiv. Wähle einen anderen.",
       noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und würfle noch einmal.",
+      inDm: "In eine Direktnachricht lässt sich nicht würfeln. Öffne einen Textkanal und würfle noch einmal.",
       noWrite: "Du kannst in diesem Kanal nicht schreiben. Öffne einen Kanal, in dem du schreiben kannst, und würfle noch einmal.",
     },
     dice: {
@@ -328,6 +329,7 @@ export const de = {
       help: "Fülle sub aus: start, add (mit who = Name), next, swap (who und with = Positionen) oder end.",
       notGm: "Nur die Spielleitung steuert den Kampf.",
       noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und versuch es noch einmal.",
+      inDm: "In einer Direktnachricht kann kein Kampf laufen. Öffne einen Textkanal und versuch es noch einmal.",
       badSubcommand: (help: string) => `Unbekannter Unterbefehl. ${help}`,
       startTakesNoNames:
         "Start nimmt keine Namen: Es fügt alle in deinem Voice-Kanal hinzu (die Spielleitung zählt nicht). Gegner und NSC fügst du danach mit /db-combat, sub = add, who = <Name> hinzu.",
