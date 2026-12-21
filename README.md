@@ -20,8 +20,8 @@ What works:
 - a "Dragonbane" page with your characters and their sheets, and a Help area
 - abilities on the sheet, apart from the skills: innate and heroic ones, each
   with its kind and WP cost as the book gives it (a number, nothing, or a word
-  such as "variable"); using one takes no WP off by itself, so press "−1" beside
-  WP in the character sheet beside the voice controls
+  such as "variable"); "Use" beside one in the character sheet beside the voice
+  controls takes its WP off
 - `/roll` for dice, shown as a card in the channel
 - `/check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
@@ -32,10 +32,10 @@ What works:
 - a "GM" page with the live party
 - hit points, willpower and conditions on the voice cards
 - a character sheet beside the voice controls: hit points, willpower and
-  conditions change with one click, a skill check rolls with one click into the
+  conditions change with one click, a click on a skill rolls a check into the
   open channel and says its result, a Dragon or Demon marks the skill for
-  advancement, a failed check can be pushed once for a condition you choose,
-  the whole sheet is there to read
+  advancement, a failed check can be pushed once for a condition you choose, and
+  "Use" beside an ability spends its WP; the whole sheet is edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
@@ -299,27 +299,32 @@ up as described under Requirements, and the plugin switched on.
    or "WP" and press Enter or leave the field to set it (it is held to 0 and the
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each
    condition is a button that is on or off. Every change is saved at once and
-   shown on your voice card and the "GM" page. Under "Roll a skill", "Roll"
-   beside a skill rolls a check against its value; choose "Boon" or "Bane" under "Next roll" first if one
-   applies (the choice goes back to "No boon or bane" after each roll). The card
+   shown on your voice card and the "GM" page. Below it, "Next roll" offers "No
+   boon or bane", "Boon" and "Bane" (the arrow keys move between them); choose one
+   first if it applies, it goes back to "No boon or bane" after each roll. Under
+   "Skills", grouped into core, weapon and secondary skills, a click on a skill
+   rolls a check against its value: each row shows a dot if the skill is
+   trained, its name, "◆" if it is marked for advancement, and its value. The card
    appears for everyone in the channel you have open, which the line "Rolls go
    to" names: the text channel you last opened, or the voice channel's chat if
    you opened that one, not necessarily the voice channel you are in. Rolls need
    an open text channel; in direct messages, the thread list or a plugin page the
-   buttons are locked. The result stands in the top part, e.g. "Rolled Sneaking
+   rows are locked. The result stands in the top part, e.g. "Rolled Sneaking
    (14): 17 · Failure": the skill, its value, the die and the outcome. A Dragon
    or a Demon marks the skill for advancement: the result adds "· ◆ marked for
-   advancement", the skill's row shows "· marked for advancement" and the
-   skill shows "◆" on the "Dragonbane" page, where "Edit sheet" and its
+   advancement", the skill's row and the "Dragonbane" page show
+   "◆", where "Edit sheet" and its
    "Advancement" box clear it again. After a failure, "Push the roll and take a
    condition:" appears below the result with one button for each condition your
    character does not have yet: press the one to take. Your character takes the
    condition at once (your voice card and the "GM" page show it), and a second
    card, "… pushed Sneaking, taking Dazed, …", rolls the same check again. Only
-   a failure can be pushed, not a Demon, and only once; the next "Roll" ends the
-   offer. Below the section is the whole sheet, read-only; edit it on the
-   "Dragonbane" page. With several characters, "Active character" switches
-   between them. The button, Esc or the close button closes the panel; a click
+   a failure can be pushed, not a Demon, and only once; the next roll ends the
+   offer. Under "Abilities", an ability with a WP cost has "Use · 3 WP": press it
+   to take the cost off your WP (no card, no channel needed); with too few WP it
+   is locked and says how many are missing. "passive" marks one without a cost.
+   The whole sheet is edited on the "Dragonbane" page. With several characters,
+   "Active character" switches between them. The button, Esc or the close button closes the panel; a click
    elsewhere leaves it open, so you can still talk and type. With hotkeys turned on
    in your settings you can bind a key to "Toggle character sheet", in the panel
    or in Sharkord's hotkey settings.
