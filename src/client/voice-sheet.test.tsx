@@ -1656,7 +1656,7 @@ test.each(ROLL_CASES)("with $name the value field ends in one place of the same 
     "status",
   ]);
   const { height, minHeight, maxHeight, overflowY, flexShrink } = rollPlace().style;
-  expect([height, minHeight, maxHeight, overflowY, flexShrink]).toEqual(["8.5rem", "", "", "auto", "0"]);
+  expect([height, minHeight, maxHeight, overflowY, flexShrink]).toEqual(["8.625rem", "", "", "auto", "0"]);
 });
 
 test.each(ROLL_CASES)("with $name the status, the offer, the sentences and every alert stand in the fixed place", async ({ reach, status, offers = 0, says, alerts: alertCount = 0 }) => {

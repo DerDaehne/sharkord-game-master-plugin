@@ -64,7 +64,7 @@ const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", te
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
 const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6 };
 /** Holds one line of result and the offer to push with two rows of buttons. */
-const ROLL_PLACE_HEIGHT = "8.5rem";
+const ROLL_PLACE_HEIGHT = "8.625rem";
 // Never follows its content: a height that did would move the rows below under the pointer, and the next click would roll another skill.
 const rollPlaceStyle: CSSProperties = { height: ROLL_PLACE_HEIGHT, overflowY: "auto", flexShrink: 0 };
 // In view even while the offer above it fills the place.
