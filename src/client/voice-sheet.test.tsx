@@ -737,6 +737,45 @@ test("Use needs no open channel and does not point to the channel line", async (
   expect([updates().length, rolls().length]).toEqual([1, 0]);
 });
 
+const header = () => sheet()!.firstElementChild as HTMLElement;
+const headerParts = () => Array.from(header().children, (part) => (part.querySelector('[role="radiogroup"]') ? "switch" : part.tagName));
+const intro = () => header().querySelector("p")!;
+
+test("with an active character the header is one wrapping row of its name, which takes the room left, the introduction and the language switch", async () => {
+  await mount([asta]);
+  const { display, flexDirection, flexWrap, paddingRight } = header().style;
+  expect([display, flexDirection, flexWrap, paddingRight]).toEqual(["flex", "row", "wrap", "24px"]);
+  const name = header().querySelector("h2")!;
+  expect([name.style.flexGrow, name.style.minWidth, name.style.overflowWrap]).toEqual(["1", "0", "anywhere"]);
+  expect(headerParts()).toEqual(["H2", "P", "switch"]);
+  expect((header().lastElementChild as HTMLElement).style.display).toBe("contents");
+});
+
+test("with an active character only screen readers get the introduction", async () => {
+  await mount([asta]);
+  expect([intro().className, intro().textContent]).toEqual(["sr-only", "Your active character. Quick changes are saved at once."]);
+});
+
+test.each([
+  ["the list loads", openWhileLoading],
+  [
+    "the load failed",
+    async () => {
+      await openWhileLoading();
+      await act(async () => sdk.rejectList(new Error("The plugin is not running.")));
+    },
+  ],
+  ["there is no character", () => mount([])],
+  ["no character is active", () => mount([brann])],
+])("while %s the header is a column that shows its introduction above the language switch", async (_state, reach) => {
+  await reach();
+  expect([header().style.flexDirection, header().style.display, headerParts()]).toEqual(["", "", ["H2", "P", "switch"]]);
+  expect([intro().className, intro().textContent]).toEqual(["", "Your active character opens here."]);
+  expect(header().querySelector("h2")!.hasAttribute("style")).toBe(false);
+  const switchLine = header().lastElementChild as HTMLElement;
+  expect([switchLine.style.display, switchLine.style.flexWrap]).toEqual(["flex", "wrap"]);
+});
+
 test("without characters the sheet points to the page and has no quick changes", async () => {
   await mount([]);
   expect(title()).toBe("Character sheet");

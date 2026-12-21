@@ -327,7 +327,8 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   expect([button.getAttribute("aria-label"), button.title, sdk.hotkeys[HOTKEY_ID]?.label]).toEqual(["Charakterbogen", "Charakterbogen", "Charakterbogen ein- und ausblenden"]);
   expect(textsOf(sheet, "h2")).toEqual(["Asta", "Schnelle Änderungen", "Fertigkeiten", "Fähigkeiten"]);
   expect(textsOf(sheet, "h3")).toEqual(["Grundfertigkeiten", "Angeborene Fähigkeiten", "Heroische Talente"]);
-  expect(sheet.querySelector("p")?.textContent).toBe("Dein aktiver Charakter. Schnelle Änderungen werden sofort gespeichert.");
+  const intro = sheet.querySelector("p");
+  expect([intro?.textContent, intro?.className]).toEqual(["Dein aktiver Charakter. Schnelle Änderungen werden sofort gespeichert.", "sr-only"]);
   expect(textsOf(sheet, "span[aria-live]")).toEqual(["TP 9 / 14", "WP 11 / 11"]);
   expect(attributesOf(sheet.querySelector("section")!, "button[aria-label]", "aria-label")).toEqual(["TP −1", "TP +1", "WP −1", "WP +1"]);
   expect(textsOf(sheet.querySelector("section")!, "label")).toEqual(["TP", "WP"]);

@@ -40,6 +40,9 @@ const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`,
 // The close button sits in the top right corner.
 const headerStyle: CSSProperties = { padding: 0, paddingRight: 24 };
 const lineStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
+const headerLineStyle: CSSProperties = { ...headerStyle, ...lineStyle, flexDirection: "row" };
+// A long name breaks here instead of pushing the language switch down.
+const titleStyle: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere" };
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, margin: 0 };
 const lockedStyle: CSSProperties = { opacity: 0.5 };
@@ -183,13 +186,7 @@ function SheetBody({ status, characters, error: loadError, onClose }: Characters
   };
   return (
     <>
-      <SheetHeader style={headerStyle}>
-        <SheetTitle>{active?.name ?? t.common.characterSheet}</SheetTitle>
-        <SheetDescription>{active ? t.voice.activeIntro : t.voice.noActiveIntro}</SheetDescription>
-        <div style={lineStyle}>
-          <LanguageSwitch />
-        </div>
-      </SheetHeader>
+      <Head active={active} />
       {status === "loading" && <p style={mutedStyle}>{t.common.loadingCharacters}</p>}
       {status === "failed" && <p style={errorStyle}>{t.common.loadFailed(loadError ?? "")}</p>}
       {status === "ready" && (
@@ -225,6 +222,21 @@ function PageButton({ onClose }: { onClose: () => void }) {
     <Button variant="outline" size="sm" style={{ width: "100%" }} onClick={openPage}>
       {t.openPage}
     </Button>
+  );
+}
+
+/** With an active character one line, its introduction left to screen readers; without one the introduction is what the user needs to read. */
+function Head({ active }: { active: CharacterView | undefined }) {
+  const t = useTexts();
+  return (
+    <SheetHeader style={active ? headerLineStyle : headerStyle}>
+      <SheetTitle style={active && titleStyle}>{active?.name ?? t.common.characterSheet}</SheetTitle>
+      <SheetDescription className={active && "sr-only"}>{active ? t.voice.activeIntro : t.voice.noActiveIntro}</SheetDescription>
+      {/* In the one line this box steps aside, so the reason of a failed save gets the header's whole width below. */}
+      <div style={active ? { display: "contents" } : lineStyle}>
+        <LanguageSwitch />
+      </div>
+    </SheetHeader>
   );
 }
 
