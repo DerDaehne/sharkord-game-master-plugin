@@ -289,8 +289,8 @@ up as described under Requirements, and the plugin switched on.
    or "WP" and press Enter or leave the field to set it (it is held to 0 and the
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each
    condition is a button that is on or off. Every change is saved at once and
-   shown on your voice card and the "GM" page. Under "Roll a skill", "Roll" beside a skill rolls a check
-   against its value; choose "Boon" or "Bane" under "Next roll" first if one
+   shown on your voice card and the "GM" page. Under "Roll a skill", "Roll"
+   beside a skill rolls a check against its value; choose "Boon" or "Bane" under "Next roll" first if one
    applies (the choice goes back to "No boon or bane" after each roll). The card
    appears for everyone in the channel you have open, which the line "Rolls go
    to" names: the text channel you last opened, or the voice channel's chat if
