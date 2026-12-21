@@ -549,9 +549,9 @@ describe("the section bar on slow frames, short jumps and its own upkeep", () =>
   });
 
   test.each([
-    ["to where the container already is", 1346, "Abilities"],
+    ["to the place the container is at", 1346, "Abilities"],
     ["to the last section from the end of the scroll range, which holds the target back", 2000, "Notes"],
-  ])("a jump %s is no flight: a scroll 50 ms later follows the rule", async (_, startTop, title) => {
+  ])("a jump %s is at rest at once: a scroll 50 ms later follows the rule", async (_, startTop, title) => {
     jest.useFakeTimers();
     const frames = manualFrames();
     const { scroller, nav, scrolls } = renderInScroller(ONE_COLUMN);
