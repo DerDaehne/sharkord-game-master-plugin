@@ -106,28 +106,18 @@ const blocks: [string, (props: SheetBlockProps) => ReactNode, string[]][] = [
   ["notes", SheetNotes, ["Owes the ferryman a favour."]],
 ];
 
-test.each(blocks)("the %s block renders read-only from its props alone, without a network call", (_, Block, values) => {
+test.each(blocks)("the %s block renders from its props alone, without a network call", (_, Block, values) => {
   const fetchSpy = mock(() => Promise.reject(new Error("no network in a sheet block")));
   const realFetch = globalThis.fetch;
   globalThis.fetch = fetchSpy as unknown as typeof fetch;
   try {
-    const container = render(<Block character={sampleCharacter()} onChange={() => {}} readOnly />);
+    const container = render(<Block character={sampleCharacter()} onChange={() => {}} />);
     const shown = controls(container).map((control) => control.value);
     expect(shown).toEqual(expect.arrayContaining(values));
-    expect(container.querySelectorAll("button").length).toBe(0);
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
     globalThis.fetch = realFetch;
   }
-});
-
-test("a read-only sheet sends no change when any control is clicked or changed", () => {
-  const patches: CharacterPatch[] = [];
-  const container = render(<CharacterSheet character={sampleCharacter()} onChange={(patch) => patches.push(patch)} readOnly />);
-  const all = controls(container);
-  expect(all.filter((control) => control.type === "checkbox").length).toBeGreaterThan(0);
-  for (const control of all) act(() => control.click());
-  expect(patches).toEqual([]);
 });
 
 test("the armor rating cannot be edited while the armor slot is empty", () => {
@@ -163,13 +153,6 @@ test("a remove button shows a short text and names its row for screen readers", 
   expect(remove.map((button) => button.getAttribute("aria-label"))).toEqual(["Remove skill 1", "Remove skill 2"]);
   act(() => remove[0]!.click());
   expect(patches).toEqual([{ skills: [character.skills[1]!] }]);
-});
-
-test("every control of a read-only sheet is dimmed and marked aria-readonly", () => {
-  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} readOnly />);
-  const locked = controls(container).filter((control) => control.getAttribute("aria-readonly") === "true" && control.style.opacity === "0.5");
-  expect(controls(container).length).toBeGreaterThan(40);
-  expect(locked.length).toBe(controls(container).length);
 });
 
 test("an empty armor slot dims its rating and marks it aria-readonly, a named one does not", () => {
@@ -250,13 +233,6 @@ test.each([
   ]);
 });
 
-test("every select of a read-only sheet is disabled", () => {
-  const container = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} readOnly />);
-  const selects = Array.from(container.querySelectorAll("select"));
-  expect(selects.length).toBeGreaterThan(0);
-  expect(selects.every((select) => select.disabled)).toBe(true);
-});
-
 const rowsOf = (table: Element) => Array.from(table.querySelectorAll('[role="row"]'));
 const tableNamed = (container: HTMLElement, label: string) => container.querySelector(`[role="table"][aria-label="${label}"]`);
 const tablesShown = (container: HTMLElement) => Array.from(container.querySelectorAll('[role="table"]')).map((table) => table.getAttribute("aria-label"));
@@ -299,14 +275,6 @@ test("a table too narrow for its rows shows each entry as a card with its labels
   expect(labels.map((label) => [label.textContent, label.classList.contains("sr-only")])).toEqual(
     ["Skill", "Attribute", "Value", "Trained", "Advancement"].map((text) => [text, false]),
   );
-});
-
-test("a read-only table has no remove column", () => {
-  containerWidth(1000);
-  const container = render(<SheetSkills character={sampleCharacter()} onChange={() => {}} readOnly />);
-  const [header, entry] = rowsOf(tableNamed(container, "Skills")!);
-  expect(Array.from(header!.children).map((cell) => cell.textContent)).toEqual(["Skill", "Attribute", "Value", "Trained", "Adv."]);
-  expect(entry!.querySelectorAll('[role="cell"]').length).toBe(5);
 });
 
 test("every field in a table row keeps its own label for screen readers, hidden under the column header", () => {

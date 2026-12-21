@@ -10,12 +10,11 @@ export type SheetBlockProps = {
   character: Character;
   /** gets a patch in the server's merge rules; lists come whole */
   onChange: (patch: CharacterPatch) => void;
-  readOnly?: boolean;
   errors?: FieldErrors;
 };
 
-type Scope = { idBase: string; headingId: string; errors: FieldErrors; readOnly: boolean };
-const ScopeContext = createContext<Scope>({ idBase: "", headingId: "", errors: {}, readOnly: true });
+type Scope = { idBase: string; headingId: string; errors: FieldErrors };
+const ScopeContext = createContext<Scope>({ idBase: "", headingId: "", errors: {} });
 
 /** Where fields sit: in a wrapping row, stacked in a tile, or in a table cell under a column header. */
 type FieldLayout = "row" | "tile" | "table";
@@ -75,7 +74,7 @@ const useLabelClass = () => (useContext(LayoutContext) === "table" ? SR_ONLY_CLA
 export function Section({ title, props, children }: { title: string; props: SheetBlockProps; children: ReactNode }) {
   const idBase = useId();
   const headingId = `${idBase}heading`;
-  const scope = { idBase, headingId, errors: props.errors ?? {}, readOnly: props.readOnly ?? false };
+  const scope = { idBase, headingId, errors: props.errors ?? {} };
   return (
     <ScopeContext value={scope}>
       <section aria-labelledby={headingId} style={sectionStyle}>
@@ -87,8 +86,6 @@ export function Section({ title, props, children }: { title: string; props: Shee
     </ScopeContext>
   );
 }
-
-export const useReadOnly = () => useContext(ScopeContext).readOnly;
 
 type ControlProps = {
   id: string;
@@ -102,18 +99,17 @@ type ControlProps = {
 
 /** The control's id and state, and its error message linked to it by id. */
 function useControl(path: string, locked = false): { control: ControlProps; message: ReactNode } {
-  const { idBase, errors, readOnly } = useContext(ScopeContext);
+  const { idBase, errors } = useContext(ScopeContext);
   const id = `${idBase}${path}`;
   const error = errors[path];
   const errorId = `${id}-error`;
-  const isLocked = readOnly || locked;
   const control: ControlProps = {
     id,
     "aria-invalid": error === undefined ? undefined : true,
     "aria-describedby": error === undefined ? undefined : errorId,
-    "aria-readonly": isLocked ? true : undefined,
-    readOnly: isLocked,
-    style: isLocked ? lockedStyle : undefined,
+    "aria-readonly": locked ? true : undefined,
+    readOnly: locked,
+    style: locked ? lockedStyle : undefined,
   };
   const message =
     error === undefined ? null : (
@@ -208,10 +204,10 @@ export function NumberField({ path, label, value, min, max, readOnly = false, on
 // Native controls draw in the page's color scheme, which the host leaves at light.
 export const nativeDarkStyle: CSSProperties = { colorScheme: "dark", accentColor: "var(--primary)" };
 
-// Checkboxes and selects have no readOnly state, so they are disabled instead.
 export function CheckField({ path, label, checked, onChange }: { path: string; label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   const { control, message } = useControl(path);
-  const { readOnly, ...attributes } = control;
+  // A checkbox has no read-only state, and nothing locks one.
+  const { readOnly: _, ...attributes } = control;
   return (
     <div style={fieldStyle}>
       <div style={useControlLineStyle()}>
@@ -219,7 +215,6 @@ export function CheckField({ path, label, checked, onChange }: { path: string; l
           {...attributes}
           type="checkbox"
           checked={checked}
-          disabled={readOnly}
           style={{ ...nativeDarkStyle, ...control.style, width: 16, height: 16, margin: 0 }}
           onChange={(event) => onChange(event.currentTarget.checked)}
         />
@@ -245,11 +240,10 @@ type SelectFieldProps<T extends string> = {
 export function SelectField<T extends string>({ path, label, value, options, textOf, onChange }: SelectFieldProps<T>) {
   return (
     <Field path={path} label={label}>
-      {({ readOnly, ...control }) => (
+      {({ readOnly: _, ...control }) => (
         <select
           {...control}
           value={value}
-          disabled={readOnly}
           className={INPUT_CLASS}
           style={{ ...nativeDarkStyle, ...control.style, width: "auto" }}
           onChange={(event) => onChange(event.currentTarget.value as T)}
@@ -265,9 +259,8 @@ export function SelectField<T extends string>({ path, label, value, options, tex
   );
 }
 
-/** A button in the host's outline look that disappears on a read-only sheet. */
+/** A button in the host's outline look. */
 export function SheetButton({ label, onClick }: { label: string; onClick: () => void }) {
-  if (useReadOnly()) return null;
   return (
     <button type="button" className={OUTLINE_BUTTON_CLASS} style={buttonStyle} onClick={onClick}>
       {label}
@@ -277,10 +270,8 @@ export function SheetButton({ label, onClick }: { label: string; onClick: () => 
 
 /** A quiet "Remove" level with its row's controls; the label names the row for screen readers. */
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  const readOnly = useReadOnly();
   const lineStyle = useControlLineStyle();
   const t = useTexts();
-  if (readOnly) return null;
   return (
     <div style={lineStyle}>
       <button type="button" aria-label={label} className={GHOST_BUTTON_CLASS} onClick={onClick}>
@@ -331,13 +322,11 @@ const cellStyle: CSSProperties = { display: "flex", gap: CELL_GAP, minWidth: 0 }
 const cardStyle: CSSProperties = { ...rowStyle, border: "1px solid var(--border)", borderRadius: 6, padding: 8 };
 
 /** The grid tracks of a table, its remove column included, and the width they need at least. */
-function gridOf(columns: readonly TableColumn[], editable: boolean) {
+function gridOf(columns: readonly TableColumn[]) {
   const tracks = columns.map(({ width, grow }) => (grow ? `minmax(${width}px, 1fr)` : `${width}px`));
   const widths = columns.map(({ width }) => width);
-  if (editable) {
-    tracks.push(`${REMOVE_WIDTH}px`);
-    widths.push(REMOVE_WIDTH);
-  }
+  tracks.push(`${REMOVE_WIDTH}px`);
+  widths.push(REMOVE_WIDTH);
   const minWidth = widths.reduce((sum, width) => sum + width, CELL_GAP * (widths.length - 1));
   return { gridTemplateColumns: tracks.join(" "), minWidth };
 }
@@ -362,18 +351,17 @@ type TableProps = { label: string; columns: readonly TableColumn[]; rows: readon
 
 /** A header row and a row per entry while the table fits its container's width, a card per entry otherwise. */
 export function SheetTable({ label, columns, rows }: TableProps) {
-  const editable = !useReadOnly();
-  const { gridTemplateColumns, minWidth } = gridOf(columns, editable);
+  const { gridTemplateColumns, minWidth } = gridOf(columns);
   const [ref, fits] = useFitsWidth(minWidth);
   const asTable = fits && rows.length > 0;
   return (
     <div ref={ref} role={asTable ? "table" : undefined} aria-label={asTable ? label : undefined} style={tableStyle}>
-      {asTable ? <TableRows columns={columns} rows={rows} editable={editable} gridTemplateColumns={gridTemplateColumns} /> : <Cards rows={rows} />}
+      {asTable ? <TableRows columns={columns} rows={rows} gridTemplateColumns={gridTemplateColumns} /> : <Cards rows={rows} />}
     </div>
   );
 }
 
-function TableRows({ columns, rows, editable, gridTemplateColumns }: Omit<TableProps, "label"> & { editable: boolean; gridTemplateColumns: string }) {
+function TableRows({ columns, rows, gridTemplateColumns }: Omit<TableProps, "label"> & { gridTemplateColumns: string }) {
   const lineStyle: CSSProperties = { display: "grid", gridTemplateColumns, columnGap: CELL_GAP, alignItems: "start" };
   const t = useTexts();
   return (
@@ -384,11 +372,9 @@ function TableRows({ columns, rows, editable, gridTemplateColumns }: Omit<TableP
             {header}
           </span>
         ))}
-        {editable && (
-          <span role="columnheader" className={SR_ONLY_CLASS}>
-            {t.sheet.remove}
-          </span>
-        )}
+        <span role="columnheader" className={SR_ONLY_CLASS}>
+          {t.sheet.remove}
+        </span>
       </div>
       {rows.map((row, index) => (
         <div key={index} role="row" style={lineStyle}>
@@ -397,11 +383,9 @@ function TableRows({ columns, rows, editable, gridTemplateColumns }: Omit<TableP
               {cell}
             </div>
           ))}
-          {editable && (
-            <div role="cell">
-              <RemoveButton label={row.removeLabel} onClick={row.onRemove} />
-            </div>
-          )}
+          <div role="cell">
+            <RemoveButton label={row.removeLabel} onClick={row.onRemove} />
+          </div>
         </div>
       ))}
     </LayoutContext>
