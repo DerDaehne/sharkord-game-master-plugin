@@ -1118,6 +1118,7 @@ test("the roll action refuses a German caller in German with the English code in
     expect({ what, code: code(text), differs: text !== englishText }).toEqual({ what, code: code(englishText), differs: true });
   }
   expect(german.push).toBe("ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.");
+  expect(german.payload).toStartWith("ROLL_BAD_PAYLOAD: Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: eine ganze Zahl ab 0, mode?: ");
   expect([isNoPush(german.push), isNoPush(english.push), isNoPush(german.skill)]).toEqual([true, true, false]);
 });
 

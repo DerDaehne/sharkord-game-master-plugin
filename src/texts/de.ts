@@ -299,7 +299,7 @@ export const de = {
       badValue: (min: number, max: number) => `Der Wert muss eine ganze Zahl von ${min} bis ${max} sein. Fülle value aus, z. B. 12.`,
       badMode: "Lass das Feld mode leer oder fülle es mit boon (Vorteil) oder bane (Nachteil).",
       badPayload: (conditions: string) =>
-        "Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
+        "Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: eine ganze Zahl ab 0, mode?: 'boon' | 'bane' } " +
         `oder { kind: 'push', condition: ${conditions} }. ` +
         "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit im Bogen deines aktiven Charakters, gezählt ab 0, oder den Zustand, den ein Strapazieren nimmt.",
       noCharacter: "Du hast keinen aktiven Charakter. Wähle einen im Charakterbogen.",
