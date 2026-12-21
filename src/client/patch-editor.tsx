@@ -212,7 +212,7 @@ function useVoiceSheetInset(barRef: RefObject<HTMLElement | null>, avoidVoiceShe
       setInset(saveBarInset(left, right, window.innerWidth));
     };
     measure();
-    // The border box keeps its width under the inset, so setting the inset does not report back here.
+    // The border box keeps its width under the inset; a card that wraps for it grows the bar and reports once more, with the same result.
     const observer = new ResizeObserver(measure);
     observer.observe(bar, { box: "border-box" });
     window.addEventListener("resize", measure);

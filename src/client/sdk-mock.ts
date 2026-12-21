@@ -1,6 +1,6 @@
 import { ChannelType } from "@sharkord/plugin-sdk";
 import { mock } from "bun:test";
-import { createContext, createElement, Fragment, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, createElement, Fragment, useContext, useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { CharacterView, GameMasterContract } from "../contract";
 
 /** Stands in for the plugin SDK in client tests; bun test shares this module, so every test file drives the same one. */
@@ -132,6 +132,8 @@ export const ui = {
   sheetEscape: undefined as ((event: Event) => void) | undefined,
   /** `close` of the last rendered SheetContent, which its X button runs */
   sheetClose: undefined as (() => void) | undefined,
+  /** `style.width` of the last rendered SheetContent; happy-dom drops `min()` from an element's style */
+  sheetWidth: undefined as unknown,
   /** the event the last opened SheetContent passed to onOpenAutoFocus; unless prevented, Radix focuses the first control after it */
   openAutoFocus: undefined as Event | undefined,
   /** the event the last closed dialog or sheet content passed to onCloseAutoFocus */
@@ -169,6 +171,7 @@ function DialogContent({ onCloseAutoFocus, ...props }: Props) {
 // Radix's own props stay off the div; a click outside and Escape are not simulated, their handlers are kept in `ui`.
 function SheetContent({ onOpenAutoFocus, onCloseAutoFocus, onInteractOutside, onEscapeKeyDown, side: _side, close, ...props }: Props) {
   ui.sheetClose = close as (() => void) | undefined;
+  ui.sheetWidth = (props.style as CSSProperties | undefined)?.width;
   ui.sheetInteractOutside = onInteractOutside as ((event: Event) => void) | undefined;
   ui.sheetEscape = onEscapeKeyDown as ((event: Event) => void) | undefined;
   useOpenAutoFocus(onOpenAutoFocus);

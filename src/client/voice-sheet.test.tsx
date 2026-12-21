@@ -11,6 +11,7 @@ import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
 import { saveBarInsetIn, stageSaveBar } from "./save-bar-stage";
 import { installSdkMock, installUiMock, sdk, ui } from "./sdk-mock";
+import { VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 
 // The slot runs on the real store with a stand-in SDK and plain-element ui components.
 installSdkMock();
@@ -49,6 +50,7 @@ beforeEach(() => {
   ui.sheetInteractOutside = undefined;
   ui.sheetEscape = undefined;
   ui.sheetClose = undefined;
+  ui.sheetWidth = undefined;
   ui.openAutoFocus = undefined;
   ui.closeAutoFocus = undefined;
   container = document.createElement("div");
@@ -818,6 +820,20 @@ test("the inset follows the window's width and the page's own width while the vo
   place({ windowWidth: 1500, left: 314, right: 1100 });
   act(() => reportBarResize());
   expect(inset()).toBe(80);
+});
+
+test("the inset goes where the save bar's left edge leaves too little beside the voice sheet", async () => {
+  const { inset, place, reportWindowResize } = await editBesideVoice({ windowWidth: 1280, left: 314, right: 1264 });
+  await click(toggleButton());
+  expect(inset()).toBe(464);
+  place({ windowWidth: 768, left: 298, right: 760 });
+  act(() => void reportWindowResize());
+  expect(inset()).toBe(0);
+});
+
+test("the open sheet is drawn as wide as the save bar's inset takes it to be: 480 px, or the whole of a narrower window", async () => {
+  await mount([asta]);
+  expect([VOICE_SHEET_WIDTH, ui.sheetWidth]).toEqual([480, "min(480px, 100vw)"]);
 });
 
 test("the slot registers the toggle hotkey under its label, and the key opens and closes the sheet", async () => {
