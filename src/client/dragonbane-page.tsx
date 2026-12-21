@@ -39,6 +39,8 @@ const pageStyle: CSSProperties = {
 // No padding on top: a sticky bar stops at the scroll container's padding edge, so it would leave a gap above itself.
 // What stands first in it brings that padding.
 const workspaceStyle: CSSProperties = {
+  // Holds the absolutely placed sr-only texts, which would otherwise make the host's container around the page scroll too.
+  position: "relative",
   display: "flex",
   flexDirection: "column",
   gap: 12,

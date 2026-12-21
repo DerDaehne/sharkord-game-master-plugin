@@ -869,6 +869,14 @@ test("after the shown character is deleted elsewhere, the select stays on an emp
   ]);
 });
 
+test("the page's scroll container is positioned, so the sr-only texts in it scroll with it, reading and editing", async () => {
+  await mount([asta]);
+  const page = container.firstElementChild as HTMLElement;
+  const reading = [page.style.position, page.style.overflowY, page.querySelectorAll("section .sr-only").length > 0];
+  await editSheet();
+  expect([reading, page.style.position]).toEqual([["relative", "auto", true], "relative"]);
+});
+
 test("the read view has the section bar in the page's own scroll container, the form has none, and the page's scroll padding follows the bar", async () => {
   const realResizeObserver = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class {
