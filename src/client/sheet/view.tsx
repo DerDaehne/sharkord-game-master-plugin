@@ -62,6 +62,8 @@ const barStyle: CSSProperties = {
   display: "flex",
   gap: 4,
   overflowX: "auto",
+  // a scrolling flex item may shrink below its content: the page's column would squeeze the bar to its padding
+  flexShrink: 0,
   margin: "0 -16px",
   padding: "6px 16px",
   background: "var(--background)",

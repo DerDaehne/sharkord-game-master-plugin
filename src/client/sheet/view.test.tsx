@@ -358,6 +358,12 @@ test("the section bar sits before the flow, not in it, sticks to the top edge to
   expect(Array.from(flow.querySelectorAll("section > h2"), (heading) => heading.getAttribute("tabindex"))).toEqual(Array(5).fill("-1"));
 });
 
+test("the section bar does not shrink in the page's column, where its own scrolling would let it collapse", () => {
+  const { nav } = renderInScroller(ONE_COLUMN);
+
+  expect((nav as HTMLElement).style.flexShrink).toBe("0");
+});
+
 test("a jump scrolls its section smoothly to 8 px below the bar, focuses its heading and makes it current", async () => {
   const { scroller, nav, scrolls } = renderInScroller(ONE_COLUMN);
   await scrollTo(scroller, 700);
