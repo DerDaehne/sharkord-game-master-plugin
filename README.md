@@ -73,6 +73,15 @@ with different languages see the same character.
   Settings, Roles, pick "Member" (or the role your players have), switch on "Use
   plugins" and press "Save Changes". The pages appear for the players without a
   reload.
+- **Who may roll and run a combat** is set under Server Settings, Game Master,
+  Permissions: "Roll dice" covers `/db-roll`, `/db-check` and rolling from the
+  character sheet, "Run combat" covers `/db-combat` (the game master role is
+  needed as well). Both are open to everyone with "Use plugins" until you pick
+  "Specific roles"; the server owner always has both. A player without "Roll
+  dice" gets "This command is not available."
+- **Rolls and combat need a channel.** In a direct message `/db-roll` and
+  `/db-check` answer with `ROLL_IN_DM` and `/db-combat` with `COMBAT_IN_DM`, and
+  nothing is posted; a roll with `secret` and `/help-gamemaster` work there too.
 - **Game master:** the server owner is always game master. To make others game
   master, pick a role under Server Settings, Game Master (shown below Plugins once
   the plugin is switched on), Settings, "Game master role". With no role picked,
