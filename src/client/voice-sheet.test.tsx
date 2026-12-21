@@ -1655,8 +1655,47 @@ test.each(ROLL_CASES)("with $name the value field ends in one place of the same 
     CONDITION_NAMES.join(" "),
     "status",
   ]);
-  const { height, minHeight, maxHeight, overflowY, flexShrink } = rollPlace().style;
-  expect([height, minHeight, maxHeight, overflowY, flexShrink]).toEqual(["8.625rem", "", "", "auto", "0"]);
+  const { height, minHeight, maxHeight, overflowY, flexShrink, scrollPaddingBottom } = rollPlace().style;
+  expect([height, minHeight, maxHeight, overflowY, flexShrink, scrollPaddingBottom]).toEqual(["8.625rem", "", "", "auto", "0", "4.5rem"]);
+  expect(rollPlace().hasAttribute("tabindex")).toBe(false);
+});
+
+/** runs `work` with every button's bottom edge and every other element's top edge at these places, as a layout would put them */
+async function withEdges(buttonBottom: number, errorTop: number, work: () => Promise<unknown>) {
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    return (this.tagName === "BUTTON" ? { bottom: buttonBottom } : { top: errorTop }) as unknown as DOMRect;
+  };
+  try {
+    await work();
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = original;
+  }
+}
+
+test.each([
+  ["covered by the error scrolls the fixed place by the covered part", 128, 56],
+  ["above the error leaves the fixed place where it is", 60, 0],
+])("a refused push whose button is %s, and the sheet does not move", async (_what, buttonBottom, scrolled) => {
+  await failSneaking();
+  sdk.answers.roll = () => Promise.reject(new Error(NO_WRITE));
+  await withEdges(buttonBottom, 72, () => press(pushWith("Disheartened")));
+  expect([rollAlert(), hasFocus(pushWith("Disheartened"))]).toEqual([`Not rolled: ${NO_WRITE}`, true]);
+  expect([rollPlace().scrollTop, sheet()!.scrollTop]).toEqual([scrolled, 0]);
+});
+
+test("a refused save scrolls the fixed place off the focused push button, but not for a focus outside it", async () => {
+  let refuse = () => {};
+  sdk.answers["char.update"] = () => new Promise((_resolve, reject) => (refuse = () => reject(new Error("Character not found."))));
+  await failSneaking();
+  await press(named("HP +1"));
+  await withEdges(128, 72, () => act(async () => refuse()));
+  expect([alerts(), rollPlace().scrollTop]).toEqual([["Not saved: Character not found."], 0]);
+  sdk.answers["char.update"] = () => new Promise((_resolve, reject) => (refuse = () => reject(new Error("The plugin is not running."))));
+  await click(named("HP +1"));
+  await focus(pushWith("Disheartened"));
+  await withEdges(128, 72, () => act(async () => refuse()));
+  expect([alerts(), rollPlace().scrollTop]).toEqual([["Not saved: The plugin is not running."], 56]);
 });
 
 test.each(ROLL_CASES)("with $name the status, the offer, the sentences and every alert stand in the fixed place", async ({ reach, status, offers = 0, says, alerts: alertCount = 0 }) => {
@@ -1683,5 +1722,7 @@ test.each(ROLL_CASES)("with $name the empty place says that a result shows there
   await reach();
   const hints = Array.from(sheet()!.querySelectorAll("p")).filter((line) => line.textContent === RESULT_HINT);
   expect([hints.length, sheetText().includes(RESULT_HINT)]).toEqual([hint ? 1 : 0, hint]);
-  expect(hints.map((line) => [rollPlace().contains(line), line.closest('[role="status"], [role="alert"], [aria-live]') === null])).toEqual(hint ? [[true, true]] : []);
+  expect(hints.map((line) => [rollPlace().contains(line), line.closest('[role="status"], [role="alert"], [aria-live]') === null, line.hasAttribute("tabindex")])).toEqual(
+    hint ? [[true, true, false]] : [],
+  );
 });

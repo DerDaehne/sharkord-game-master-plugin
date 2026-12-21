@@ -66,7 +66,13 @@ const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", g
 /** Holds one line of result and the offer to push with two rows of buttons. */
 const ROLL_PLACE_HEIGHT = "8.625rem";
 // Never follows its content: a height that did would move the rows below under the pointer, and the next click would roll another skill.
-const rollPlaceStyle: CSSProperties = { height: ROLL_PLACE_HEIGHT, overflowY: "auto", flexShrink: 0 };
+const rollPlaceStyle: CSSProperties = {
+  height: ROLL_PLACE_HEIGHT,
+  overflowY: "auto",
+  flexShrink: 0,
+  // Room for an error of three lines, so a push button reached with Tab is not left under it.
+  scrollPaddingBottom: "4.5rem",
+};
 // In view even while the offer above it fills the place.
 const rollErrorsStyle: CSSProperties = { ...columnStyle, position: "sticky", bottom: 0, paddingTop: 6, background: "var(--background)" };
 const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 };
@@ -308,12 +314,21 @@ function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
   const hasError = Boolean(saveError || rolls.error);
   // An offer without a result is one whose push is on its way or was refused, so it needs no check of its own.
   const empty = !rolls.rolled && !rolls.busy && !hasError;
+  const place = useRef<HTMLDivElement>(null);
+  const errors = useRef<HTMLDivElement>(null);
+  // An error that arrives over the push button just pressed scrolls the place only: scrollIntoView could move the sheet and its rows too.
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (!focused || !errors.current || !place.current?.contains(focused)) return;
+    const covered = focused.getBoundingClientRect().bottom - errors.current.getBoundingClientRect().top;
+    if (covered > 0) place.current.scrollTop += covered;
+  }, [saveError, rolls.error]);
   return (
-    <div style={rollPlaceStyle}>
+    <div ref={place} style={rollPlaceStyle}>
       <RollResult conditions={conditions} rolls={rolls} />
       {empty && <p style={mutedStyle}>{t.voice.resultPlace}</p>}
       {hasError && (
-        <div style={rollErrorsStyle}>
+        <div ref={errors} style={rollErrorsStyle}>
           <SaveError error={saveError} />
           {/* the server's message as it came, behind the client's own prefix */}
           {rolls.error && (
