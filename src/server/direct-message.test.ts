@@ -145,6 +145,14 @@ test("the game master starts a combat in a channel with what a direct message re
   expect([fake.stored.has(`combat:${CHANNEL}`), fake.messages.size]).toEqual([true, 1]);
 });
 
+test("a combat in a channel hidden from users is not taken for one in a direct message", async () => {
+  const { fake, command } = await setup();
+
+  await command("db-combat", HIDDEN_CHANNEL, { sub: "start" }, GM);
+
+  expect([fake.stored.has(`combat:${HIDDEN_CHANNEL}`), fake.messages.size]).toEqual([true, 1]);
+});
+
 test("in a direct message a player still learns only COMBAT_NOT_GM and a wrong subcommand only COMBAT_BAD_SUBCOMMAND", async () => {
   const { command } = await setup();
 
