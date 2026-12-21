@@ -300,34 +300,34 @@ up as described under Requirements, and the plugin switched on.
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each
    condition is a button that is on or off. Every change is saved at once and
    shown on your voice card and the "GM" page. Below it, "Next roll" offers "No
-   boon or bane", "Boon" and "Bane" (the arrow keys move between them); choose one
-   first if it applies, it goes back to "No boon or bane" after each roll. Under
-   "Skills", grouped into core, weapon and secondary skills, a click on a skill
-   rolls a check against its value: each row shows a dot if the skill is
-   trained, its name, "◆" if it is marked for advancement, and its value. The card
-   appears for everyone in the channel you have open, which the line "Rolls go
-   to" names: the text channel you last opened, or the voice channel's chat if
+   boon or bane", "Boon" and "Bane" (the arrow keys move between them); choose
+   one first if it applies, it goes back to "No boon or bane" after each roll.
+   Under "Skills", grouped into core, weapon and secondary skills, a click on a
+   skill rolls a check against its value: each row shows a dot if the skill is
+   trained, its name, "◆" if it is marked for advancement, and its value. The
+   card appears for everyone in the channel you have open, which the line "Rolls
+   go to" names: the text channel you last opened, or the voice channel's chat if
    you opened that one, not necessarily the voice channel you are in. Rolls need
    an open text channel; in direct messages, the thread list or a plugin page the
    rows are locked. The result stands in the top part, e.g. "Rolled Sneaking
    (14): 17 · Failure": the skill, its value, the die and the outcome. A Dragon
    or a Demon marks the skill for advancement: the result adds "· ◆ marked for
-   advancement", the skill's row and the "Dragonbane" page show
-   "◆", where "Edit sheet" and its
-   "Advancement" box clear it again. After a failure, "Push the roll and take a
-   condition:" appears below the result with one button for each condition your
-   character does not have yet: press the one to take. Your character takes the
-   condition at once (your voice card and the "GM" page show it), and a second
-   card, "… pushed Sneaking, taking Dazed, …", rolls the same check again. Only
-   a failure can be pushed, not a Demon, and only once; the next roll ends the
-   offer. Under "Abilities", an ability with a WP cost has "Use · 3 WP": press it
-   to take the cost off your WP (no card, no channel needed); with too few WP it
-   is locked and says how many are missing. "passive" marks one without a cost.
-   The whole sheet is edited on the "Dragonbane" page. With several characters,
-   "Active character" switches between them. The button, Esc or the close button closes the panel; a click
-   elsewhere leaves it open, so you can still talk and type. With hotkeys turned on
-   in your settings you can bind a key to "Toggle character sheet", in the panel
-   or in Sharkord's hotkey settings.
+   advancement", and the skill's row and the "Dragonbane" page show "◆"; on that
+   page "Edit sheet" and its "Advancement" box clear it again. After a failure,
+   "Push the roll and take a condition:" appears below the result with one button
+   for each condition your character does not have yet: press the one to take.
+   Your character takes the condition at once (your voice card and the "GM" page
+   show it), and a second card, "… pushed Sneaking, taking Dazed, …", rolls the
+   same check again. Only a failure can be pushed, not a Demon, and only once;
+   the next roll ends the offer. Under "Abilities", an ability with a WP cost has
+   "Use · 3 WP": press it to take the cost off your WP (no card, no channel
+   needed); with too few WP it is locked and says how many are missing. "passive"
+   marks one without a cost. The whole sheet is edited on the "Dragonbane" page.
+   With several characters, "Active character" switches between them. The button,
+   Esc or the close button closes the panel; a click elsewhere leaves it open, so
+   you can still talk and type. With hotkeys turned on in your settings you can
+   bind a key to "Toggle character sheet", in the panel or in Sharkord's hotkey
+   settings.
 
 ### As the game master
 

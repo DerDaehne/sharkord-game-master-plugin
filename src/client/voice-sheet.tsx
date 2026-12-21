@@ -420,7 +420,6 @@ function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
   );
 }
 
-
 /** A roll's result; `condition` is the one a push took. */
 type RolledParts = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
 /** The trimmed name of the skill whose first roll failed: a failure may be pushed, a Demon may not. */
