@@ -151,7 +151,6 @@ export const en = {
     aCheck: "a check",
     rolled: (what: string, value: number) => `Rolled ${what} (${value})`,
     pushed: (what: string, condition: string) => `Pushed ${what}, took ${condition}`,
-    marked: "marked for advancement",
     notRolled: (error: string) => `Not rolled: ${error}`,
     allConditionsActive: "All conditions are active, so this roll cannot be pushed.",
     pushPrompt: "Push the roll and take a condition:",

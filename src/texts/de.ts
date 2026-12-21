@@ -154,7 +154,6 @@ export const de = {
     aCheck: "Probe",
     rolled: (what: string, value: number) => `${what} (${value}) gewürfelt`,
     pushed: (what: string, condition: string) => `${what} strapaziert, Zustand ${condition}`,
-    marked: "für eine Steigerung markiert",
     notRolled: (error: string) => `Nicht gewürfelt: ${error}`,
     allConditionsActive: "Alle Zustände sind aktiv, darum lässt sich dieser Wurf nicht strapazieren.",
     pushPrompt: "Strapaziere den Wurf und nimm einen Zustand:",

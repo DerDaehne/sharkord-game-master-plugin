@@ -479,7 +479,7 @@ function RollResult({ conditions, rolls }: RollResultProps) {
         {rolled && marksAdvancement(rolled.outcome) && (
           <>
             {" · "}
-            <span aria-hidden="true">◆</span> {t.voice.marked}
+            <span aria-hidden="true">◆</span> {t.view.marked}
           </>
         )}
       </p>

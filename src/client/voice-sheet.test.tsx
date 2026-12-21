@@ -45,6 +45,7 @@ beforeEach(() => {
   sdk.channels = [GENERAL, GENERAL_VOICE];
   ui.sheetModal = undefined;
   ui.sheetInteractOutside = undefined;
+  ui.sheetEscape = undefined;
   ui.closeAutoFocus = undefined;
   container = document.createElement("div");
   document.body.append(container);
@@ -119,11 +120,15 @@ const condition = (name: string) =>
 const pressed = (name: string) => condition(name)?.getAttribute("aria-pressed");
 /** focuses the field and types over its value, as a user does */
 function typeInto(input: HTMLInputElement | undefined, value: string) {
-  input!.focus();
-  // React tracks the value it set; the prototype's setter bypasses that, as typing does.
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-  return act(async () => input!.dispatchEvent(new Event("input", { bubbles: true })));
+  return act(async () => {
+    // Leaving the field focused before sets what was typed there.
+    input!.focus();
+    // React tracks the value it set; the prototype's setter bypasses that, as typing does.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
+const focus = (target: HTMLElement | undefined) => act(async () => target!.focus());
 const keyDown = (target: HTMLElement | undefined, key: string) => act(async () => target!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 const leave = (target: HTMLElement | undefined) => act(async () => target!.blur());
 
@@ -438,14 +443,21 @@ function escapeKeepsSheetOpen() {
 }
 
 test("Escape leaves the sheet open only over a typed pool value that differs from the saved one", async () => {
+  answerUpdates(asta);
   await mount([asta]);
   expect(ui.sheetEscape !== undefined).toBe(true);
-  labelled("HP")!.focus();
+  await focus(labelled("HP"));
   expect(escapeKeepsSheetOpen()).toBe(false);
   await typeInto(labelled("HP"), "5");
   expect(escapeKeepsSheetOpen()).toBe(true);
-  named("HP −1")!.focus();
+  await keyDown(labelled("HP"), "Escape");
   expect(escapeKeepsSheetOpen()).toBe(false);
+  await typeInto(labelled("HP"), "5");
+  await focus(named("HP −1"));
+  expect(escapeKeepsSheetOpen()).toBe(false);
+  await typeInto(labelled("WP"), "5");
+  expect(escapeKeepsSheetOpen()).toBe(true);
+  // typed back to the saved value: nothing to take back
   await typeInto(labelled("WP"), "11");
   expect(escapeKeepsSheetOpen()).toBe(false);
 });
