@@ -137,7 +137,7 @@ export const en = {
     hotkeyLabel: "Toggle character sheet",
     activeIntro: "Your active character. Quick changes are saved at once.",
     noActiveIntro: "Your active character opens here.",
-    editOnPage: "Edit the whole sheet on the Dragonbane page.",
+    openPage: "Open the Dragonbane page",
     noCharacter: "You have no character yet. Create one on the Dragonbane page.",
     activeCharacter: "Active character",
     chooseCharacter: "Choose a character",

@@ -1,11 +1,12 @@
 import { ChannelType } from "@sharkord/plugin-sdk";
 // Deep imports, as on the pages: the ui barrel breaks the type check.
-import { createCallAction, useHotkey, useHotkeyBinding, useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { actions, createCallAction, useHotkey, useHotkeyBinding, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import manifest from "../../manifest.json";
 import {
   ABILITY_KINDS,
   CONDITION_ATTRIBUTE,
@@ -153,7 +154,7 @@ export function VoiceSheet() {
           onOpenAutoFocus={focusSheet}
           onCloseAutoFocus={returnFocus}
         >
-          <SheetBody {...characters} />
+          <SheetBody {...characters} onClose={() => toggle(false)} />
         </SheetContent>
       </Sheet>
     </>
@@ -167,7 +168,7 @@ const SheetIcon = () => (
   </svg>
 );
 
-function SheetBody({ status, characters, error: loadError }: CharactersState) {
+function SheetBody({ status, characters, error: loadError, onClose }: CharactersState & { onClose: () => void }) {
   const t = useTexts();
   const active = characters.find((character) => character.active);
   const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
@@ -204,8 +205,24 @@ function SheetBody({ status, characters, error: loadError }: CharactersState) {
         />
       )}
       {!active && <SaveError error={error} />}
+      <PageButton onClose={onClose} />
       <HotkeySetting />
     </>
+  );
+}
+
+// The sheet closes because it would cover the page, on a phone all of it.
+function PageButton({ onClose }: { onClose: () => void }) {
+  const t = useTexts().voice;
+  const openPage = () => {
+    // The page does not read `opened`: only a changed value makes the host close its phone drawer over a page already open.
+    actions.openPluginPage(manifest.id, "dragonbane", { opened: String(Date.now()) });
+    onClose();
+  };
+  return (
+    <Button variant="outline" size="sm" style={{ width: "100%" }} onClick={openPage}>
+      {t.openPage}
+    </Button>
   );
 }
 
@@ -231,7 +248,6 @@ type ActiveProps = {
 };
 
 function ActiveCharacter({ character, ...changes }: ActiveProps) {
-  const t = useTexts();
   const rolls = useSkillRolls();
   const targetId = useId();
   return (
@@ -240,8 +256,6 @@ function ActiveCharacter({ character, ...changes }: ActiveProps) {
       <RollSetup rolls={rolls} targetId={targetId} />
       <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
       <AbilityList abilities={character.abilities} wp={character.wp} busy={changes.busy} onChange={changes.onChange} />
-      {/* A sentence, not a button: a plugin cannot open its own page. */}
-      <p style={mutedStyle}>{t.voice.editOnPage}</p>
     </>
   );
 }

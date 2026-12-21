@@ -140,7 +140,7 @@ export const de = {
     hotkeyLabel: "Charakterbogen ein- und ausblenden",
     activeIntro: "Dein aktiver Charakter. Schnelle Änderungen werden sofort gespeichert.",
     noActiveIntro: "Hier öffnet sich dein aktiver Charakter.",
-    editOnPage: "Den ganzen Bogen bearbeitest du auf der Seite Dragonbane.",
+    openPage: "Seite Dragonbane öffnen",
     noCharacter: "Du hast noch keinen Charakter. Leg einen auf der Seite Dragonbane an.",
     activeCharacter: "Aktiver Charakter",
     chooseCharacter: "Charakter wählen",

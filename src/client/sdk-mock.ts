@@ -21,6 +21,8 @@ export const sdk = {
   resolveList: (_list: CharacterView[]) => {},
   /** fails the pending char.listMine request */
   rejectList: (_error: Error) => {},
+  /** every page a component asked the host to open, oldest first */
+  openedPages: [] as { pluginId: string; pageId: string; params?: Record<string, string> }[],
   /** answers by action name; an action without an entry succeeds with no value */
   answers: {} as Record<string, (payload: unknown) => Promise<unknown>>,
   /** what `useStoreSelector` reads as the user's hotkey setting */
@@ -70,6 +72,11 @@ async function saveUserData(data: Record<string, unknown>) {
 // The host's plugin store only exists in the running client.
 export function installSdkMock() {
   mock.module("@sharkord/plugin-sdk/client", () => ({
+    actions: {
+      openPluginPage: (pluginId: string, pageId: string, params?: Record<string, string>) => {
+        sdk.openedPages.push({ pluginId, pageId, params });
+      },
+    },
     createCallAction: () => (name: string, payload?: unknown) => {
       sdk.calls.push(name);
       sdk.payloads.push(payload);

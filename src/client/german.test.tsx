@@ -343,7 +343,7 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   expect([buttonNamed(sheet, "Einsetzen · 3 WP")?.getAttribute("aria-label"), textsOf(sheet, "li [data-badge]")]).toEqual(["Steady hand einsetzen (3 WP)", ["passiv"]]);
   expect(sheet.textContent).toContain("Würfe gehen in: #General");
   expect(attributesOf(sheet, "li button", "aria-label")).toEqual(["Würfeln: Sneaking (14)", "Steady hand einsetzen (3 WP)"]);
-  expect(sheet.textContent).toContain("Den ganzen Bogen bearbeitest du auf der Seite Dragonbane.");
+  expect(buttonNamed(sheet, "Seite Dragonbane öffnen") !== undefined).toBe(true);
   expect(sheet.querySelector('[role="group"] span')?.textContent).toBe("Tastenkürzel: Charakterbogen ein- und ausblenden");
 
   await click(rollRow(sheet));

@@ -1,10 +1,11 @@
 import "./test-dom";
 import { ChannelType, PluginSlot } from "@sharkord/plugin-sdk";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
+import manifest from "../../manifest.json";
 import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView } from "../contract";
 import type { CheckOutcome, CheckResult } from "../dice/check";
 import { withPatch } from "./character-list";
@@ -21,7 +22,7 @@ const { createRoot } = await import("react-dom/client");
 const { VoiceSheet } = await import("./voice-sheet");
 const { commitPool, SegmentedChoice, wpCostOf } = await import("./sheet/controls");
 const { DragonbanePage } = await import("./dragonbane-page");
-const { components, messageComponents } = await import("./index");
+const { components, messageComponents, pages } = await import("./index");
 const { CheckRoll } = await import("./dice-roll");
 
 // Written out, not taken from the component: a user's bound key is stored under this id.
@@ -42,6 +43,7 @@ beforeEach(() => {
   sdk.calls = [];
   sdk.payloads = [];
   sdk.answers = {};
+  sdk.openedPages = [];
   sdk.hotkeys = {};
   sdk.hotkeysEnabled = false;
   sdk.selectedChannelId = GENERAL.id;
@@ -62,6 +64,7 @@ afterEach(() => {
   roots = [];
   restoreStage?.();
   restoreStage = undefined;
+  setSystemTime();
   document.body.innerHTML = "";
 });
 
@@ -105,6 +108,7 @@ const press = (target: HTMLElement | undefined) => {
   target!.focus();
   return click(target);
 };
+const pageButton = () => Array.from(sheet()?.querySelectorAll("button") ?? []).find((button) => button.textContent === "Open the Dragonbane page");
 const hotkey = () => act(async () => sdk.hotkeys[HOTKEY_ID]!.handler("down"));
 
 /** answers char.update as the server does: each patch over the character stored so far */
@@ -160,16 +164,16 @@ test("the button names the sheet, says it opens a dialog and toggles it, reporti
   expect([button.getAttribute("aria-expanded"), isOpen()]).toEqual(["false", false]);
 });
 
-test("with an active character the sheet shows its name, the quick changes, the skills and the abilities, and names the page for the rest as text", async () => {
+test("with an active character the sheet shows its name, the quick changes, the skills and the abilities, and leaves the rest to the page", async () => {
   await mount([asta]);
   expect(title()).toBe("Asta");
   expect(headings()).toEqual(["Asta", "Quick changes", "Skills", "Abilities"]);
   const subheadings = Array.from(sheet()!.querySelectorAll("h3"), (heading) => heading.textContent);
   expect(subheadings).toEqual(["Core skills", "Innate abilities", "Heroic abilities"]);
   expect([reading("HP"), reading("WP")]).toEqual(["HP 9 / 14", "WP 11 / 11"]);
-  const pointer = Array.from(sheet()!.querySelectorAll("p")).find((line) => line.textContent === "Edit the whole sheet on the Dragonbane page.");
   const fields = Array.from(sheet()!.querySelectorAll("input, select, textarea"), (field) => sheet()!.querySelector(`label[for="${field.id}"]`)?.textContent);
-  expect([pointer?.closest("button") === null, fields]).toEqual([true, ["HP", "WP"]]);
+  expect([pageButton() !== undefined, fields]).toEqual([true, ["HP", "WP"]]);
+  expect(sheetText()).not.toContain("Edit the whole sheet");
 });
 
 /** the choice of the next roll, which a visible line names; the language switch has its name in aria-label */
@@ -180,7 +184,7 @@ const order = () =>
     return child.querySelector("h2, label")?.textContent ?? child.textContent;
   });
 
-test("below the value field come the choice of the next roll with the channel line, the skills, the abilities, the page sentence and the hotkey", async () => {
+test("below the value field come the choice of the next roll with the channel line, the skills, the abilities, the button to the page and the hotkey", async () => {
   await mount([asta, brann]);
   expect(order()).toEqual([
     "Asta",
@@ -189,7 +193,7 @@ test("below the value field come the choice of the next roll with the channel li
     "choice of the next roll",
     "Skills",
     "Abilities",
-    "Edit the whole sheet on the Dragonbane page.",
+    "Open the Dragonbane page",
     "Turn on hotkeys in your settings to bind a key to this sheet.",
   ]);
   const setup = Array.from(sheet()!.children).find((child) => child.querySelector(NEXT_ROLL))!;
@@ -288,7 +292,7 @@ test("each pool has a bar named in full with its limits and value, and a pushed 
   ]);
 });
 
-test("only the language switch, the choice, the value field, the choice of the next roll, the skill rows, the Use buttons and the key picker can be used, none of them locked", async () => {
+test("only the language switch, the choice, the value field, the choice of the next roll, the skill rows, the Use buttons, the button to the page and the key picker can be used, none of them locked", async () => {
   sdk.hotkeysEnabled = true;
   await mount([asta, brann]);
   const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
@@ -317,6 +321,7 @@ test("only the language switch, the choice, the value field, the choice of the n
     "Bane",
     "Roll Sneaking (14)",
     "Use Steady hand (3 WP)",
+    "Open the Dragonbane page",
     "Not bound",
   ]);
   const hp = labelled("HP")!;
@@ -802,6 +807,7 @@ test.each([
   ["its X", () => act(async () => ui.sheetClose!())],
   ["the hotkey", () => hotkey()],
   ["the button", () => click(toggleButton())],
+  ["the button to the page", () => click(pageButton())],
   ["leaving voice", () => act(async () => roots[0]!.unmount())],
 ])("the save bar loses its inset when the voice sheet goes away by %s", async (_way, close) => {
   const { inset } = await editBesideVoice({ windowWidth: 1280, left: 314, right: 1264 });
@@ -904,6 +910,41 @@ test("a failed load shows the server's message instead of a choice", async () =>
     true,
     false,
   ]);
+});
+
+async function openAfterFailedLoad() {
+  await openWhileLoading();
+  await act(async () => sdk.rejectList(new Error("The plugin is not running.")));
+}
+
+test.each([
+  ["while the list loads", openWhileLoading],
+  ["after a failed load", openAfterFailedLoad],
+  ["without a character", () => mount([])],
+  ["without an active character", () => mount([{ ...asta, active: false }, brann])],
+  ["with an active character", () => mount([asta])],
+])("%s the sheet ends with a full-width button to the Dragonbane page and the hotkey line", async (_state, openSheet) => {
+  await openSheet();
+  expect([pageButton()?.dataset.variant, pageButton()?.dataset.size, pageButton()?.style.width]).toEqual(["outline", "sm", "100%"]);
+  expect(order().slice(-2)).toEqual(["Open the Dragonbane page", "Turn on hotkeys in your settings to bind a key to this sheet."]);
+});
+
+test("the button opens this plugin's Dragonbane page once, with a new value each time so the host closes its drawers over an open page too", async () => {
+  await mount([asta]);
+  setSystemTime(new Date(1_000));
+  await click(pageButton());
+  expect(sdk.openedPages).toEqual([{ pluginId: "game-master", pageId: "dragonbane", params: { opened: "1000" } }]);
+  await click(toggleButton());
+  setSystemTime(new Date(2_500));
+  await click(pageButton());
+  expect(sdk.openedPages.map(({ params }) => params)).toEqual([{ opened: "1000" }, { opened: "2500" }]);
+  expect([manifest.id, pages.map((page) => page.id)]).toEqual(["game-master", ["dragonbane", "gm"]]);
+});
+
+test("the button to the page closes the sheet and hands the focus back to the voice button", async () => {
+  await mount([asta]);
+  await press(pageButton());
+  expect([isOpen(), toggleButton()!.getAttribute("aria-expanded"), hasFocus(toggleButton())]).toEqual([false, "false", true]);
 });
 
 const sneaking = asta.skills[0]!;
@@ -1539,6 +1580,7 @@ test("with the offer shown, its condition buttons stand in the value field, afte
     "Bane",
     "Roll Sneaking (14)",
     "Use Steady hand (3 WP)",
+    "Open the Dragonbane page",
     "Not bound",
   ]);
 });

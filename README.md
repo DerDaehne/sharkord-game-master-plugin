@@ -324,7 +324,8 @@ up as described under Requirements, and the plugin switched on.
    the next roll ends the offer. Under "Abilities", an ability with a WP cost has
    "Use · 3 WP": press it to take the cost off your WP (no card, no channel
    needed); with too few WP it is locked and says how many are missing. "passive"
-   marks one without a cost. The whole sheet is edited on the "Dragonbane" page.
+   marks one without a cost. The whole sheet is edited on the "Dragonbane" page:
+   "Open the Dragonbane page" closes the panel and takes you there.
    With several characters, "Active character" switches between them. The button,
    Esc or the close button closes the panel; a click elsewhere leaves it open, so
    you can still talk and type. With hotkeys turned on in your settings you can
