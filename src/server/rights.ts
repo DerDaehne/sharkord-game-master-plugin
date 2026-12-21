@@ -10,13 +10,13 @@ export const PLUGIN_PERMISSIONS: TPluginPermissionDefinition[] = [
   {
     key: ROLL_PERMISSION,
     name: "Roll dice",
-    description: "Use /db-roll and /db-check, and roll from the character sheet.",
+    description: "Use /roll, /check, and roll from the character sheet.",
     defaultAccess: "everyone",
   },
   {
     key: COMBAT_PERMISSION,
     name: "Run combat",
-    description: "Use /db-combat. The game master role is needed as well.",
+    description: "Use /combat. The game master role is needed as well.",
     defaultAccess: "everyone",
   },
 ];

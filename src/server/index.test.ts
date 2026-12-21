@@ -90,10 +90,10 @@ test("rolling asks for the permission roll, the combat command for combat, and n
     ["action:char.delete", null, null],
     ["action:char.setActive", null, null],
     ["action:char.voiceState", null, null],
-    ["command:db-roll", "roll", null],
-    ["command:db-check", "roll", null],
+    ["command:roll", "roll", null],
+    ["command:check", "roll", null],
     ["action:roll", "roll", null],
-    ["command:db-combat", "combat", null],
+    ["command:combat", "combat", null],
     ["command:help-gamemaster", null, null],
     ["action:language.adopt", null, null],
   ]);
@@ -105,13 +105,13 @@ test("the fake host refuses a command or an action that names an undeclared perm
   const answers = async () => "";
   const executes = async () => undefined;
 
-  expect(() => fake.ctx.commands.register({ name: "db-roll", requiresPermission: "roll", executes: answers })).toThrow(refused);
+  expect(() => fake.ctx.commands.register({ name: "roll", requiresPermission: "roll", executes: answers })).toThrow(refused);
   expect(() => fake.ctx.actions.register({ name: "roll", requiresPermission: "roll", executes })).toThrow(refused);
   expect([fake.commands.size, fake.actions.size]).toEqual([0, 0]);
 
   fake.ctx.permissions.register([{ key: "roll", name: "Roll dice" }]);
-  fake.ctx.commands.register({ name: "db-roll", requiresPermission: "roll", executes: answers });
-  expect(fake.commands.has("db-roll")).toBe(true);
+  fake.ctx.commands.register({ name: "roll", requiresPermission: "roll", executes: answers });
+  expect(fake.commands.has("roll")).toBe(true);
   expect(() => fake.ctx.permissions.register([{ key: "roll", name: "Roll dice" }])).toThrow("Duplicate plugin permission 'roll'.");
 });
 
@@ -124,7 +124,7 @@ test("the loaded plugin sends a secret roll to the owner and the holders of the 
   const fake = fakeContext({ users, gmRole: 5 });
   await onLoad(fake.ctx);
 
-  await fake.commands.get("db-roll")!.executes({ ...invoker, source: "chat", channelId: 3 }, { term: "d20", secret: true });
+  await fake.commands.get("roll")!.executes({ ...invoker, source: "chat", channelId: 3 }, { term: "d20", secret: true });
 
   expect(fake.pushes.map((push) => (push.to === "users" ? push.userIds : []))).toEqual([[1, 2]]);
 });

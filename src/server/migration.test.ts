@@ -98,7 +98,7 @@ async function setup(rollDie: RollDie = () => 10) {
   fake.stored.set(`active:${ALICE}`, JSON.stringify(ID));
   const invoker = (userId: number): TInvokerContext => ({ userId, source: "chat", locale: "en", channelId: CHANNEL, currentVoiceChannelId: VOICE });
   const call = (name: string, userId: number, payload?: unknown) => fake.actions.get(name)!(invoker(userId), payload);
-  const startCombat = () => fake.commands.get("db-combat")!.executes(invoker(OWNER), { sub: "start" });
+  const startCombat = () => fake.commands.get("combat")!.executes(invoker(OWNER), { sub: "start" });
   const storedRecord = () => JSON.parse(fake.stored.get(KEY)!) as Character;
   return { ...fake, characters, call, startCombat, storedRecord };
 }

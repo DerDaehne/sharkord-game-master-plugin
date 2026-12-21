@@ -82,8 +82,8 @@ test("a caller whose stored language cannot be read still gets the refusal and t
       (error: Error) => error.message,
     );
 
-  expect(await run("db-check", { value: "abc" })).toBe("CHECK_BAD_VALUE: Der Wert muss eine ganze Zahl von 0 bis 20 sein. Fülle value aus, z. B. 12.");
-  expect([String(await run("db-roll", { term: "2d6" })).slice(0, 15), fake.messages.size]).toEqual(["Gewürfelt: 2d6 ", 1]);
+  expect(await run("check", { value: "abc" })).toBe("CHECK_BAD_VALUE: Der Wert muss eine ganze Zahl von 0 bis 20 sein. Fülle value aus, z. B. 12.");
+  expect([String(await run("roll", { term: "2d6" })).slice(0, 15), fake.messages.size]).toEqual(["Gewürfelt: 2d6 ", 1]);
 });
 
 async function adoptionSetup() {

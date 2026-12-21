@@ -46,8 +46,8 @@ function inlineArgument(names: string[]): RegExp {
   return new RegExp(`/(${names.join("|")})\\s+[\\w<]`, "i");
 }
 
-/** The old names, which a text must not show: a chat line starting with one would run as a command. */
-const OLD_NAME = /\/(roll|combat)\b/i;
+/** The former names, with or without a slash: no command answers to them, so a line starting with one is posted as text. */
+const OLD_NAME = /\bdb-(roll|check|combat)\b/i;
 
 /** The message of what `run` throws; a run that does not throw fails the test. */
 async function failure(run: () => unknown): Promise<string> {
@@ -66,35 +66,35 @@ async function commandErrors(language: Language): Promise<Record<string, string>
   const run = (name: string, args: object, invoker: Partial<TInvokerContext> = {}) =>
     failure(() => command(name).executes({ ...gmInvoker, ...invoker }, args));
   const coded = [
-    await run("db-combat", { sub: "fight" }),
-    await run("db-combat", { sub: "add", who: "Goblin", with: "Chief" }),
-    await run("db-combat", { sub: "start", who: "Goblin" }),
-    await run("db-combat", { sub: "next" }),
-    await run("db-combat", { sub: "start" }, { userId: PLAYER_ID }),
-    await run("db-combat", { sub: "start" }, { channelId: undefined }),
-    await run("db-combat", { sub: "start" }, { channelId: DM }),
-    await run("db-combat", { sub: "start" }, { parentMessageId: 4 }),
-    await run("db-combat", { sub: "start" }, { currentVoiceChannelId: undefined }),
-    await run("db-combat", { sub: "start" }, { currentVoiceChannelId: EMPTY_VOICE }),
+    await run("combat", { sub: "fight" }),
+    await run("combat", { sub: "add", who: "Goblin", with: "Chief" }),
+    await run("combat", { sub: "start", who: "Goblin" }),
+    await run("combat", { sub: "next" }),
+    await run("combat", { sub: "start" }, { userId: PLAYER_ID }),
+    await run("combat", { sub: "start" }, { channelId: undefined }),
+    await run("combat", { sub: "start" }, { channelId: DM }),
+    await run("combat", { sub: "start" }, { parentMessageId: 4 }),
+    await run("combat", { sub: "start" }, { currentVoiceChannelId: undefined }),
+    await run("combat", { sub: "start" }, { currentVoiceChannelId: EMPTY_VOICE }),
   ];
-  await command("db-combat").executes(gmInvoker, { sub: "start" });
+  await command("combat").executes(gmInvoker, { sub: "start" });
   coded.push(
-    await run("db-combat", { sub: "start" }),
-    await run("db-combat", { sub: "add" }),
-    await run("db-combat", { sub: "swap", who: "1", with: "1" }),
-    await run("db-combat", { sub: "swap", who: "1", with: "9" }),
+    await run("combat", { sub: "start" }),
+    await run("combat", { sub: "add" }),
+    await run("combat", { sub: "swap", who: "1", with: "1" }),
+    await run("combat", { sub: "swap", who: "1", with: "9" }),
   );
   // The player started with the combat; nine more fill every card.
-  for (let added = 1; added < MAX_PARTICIPANTS; added++) await command("db-combat").executes(gmInvoker, { sub: "add", who: `Orc_${added}` });
-  coded.push(await run("db-combat", { sub: "add", who: "Orc_10" }));
-  coded.push(await run("db-check", { value: "abc" }), await run("db-check", { value: "12", mode: "boonx" }));
-  coded.push(await run("db-roll", { term: "d6" }, { channelId: undefined }), await run("db-roll", { term: "d6" }, { channelId: DM }));
+  for (let added = 1; added < MAX_PARTICIPANTS; added++) await command("combat").executes(gmInvoker, { sub: "add", who: `Orc_${added}` });
+  coded.push(await run("combat", { sub: "add", who: "Orc_10" }));
+  coded.push(await run("check", { value: "abc" }), await run("check", { value: "12", mode: "boonx" }));
+  coded.push(await run("roll", { term: "d6" }, { channelId: undefined }), await run("roll", { term: "d6" }, { channelId: DM }));
   return {
     ...Object.fromEntries(coded.map((message) => [message.slice(0, message.indexOf(":")), message])),
-    "dice error": await run("db-roll", { term: "0d6" }),
-    "no dice notation": await run("db-roll", { term: "abc" }),
-    "nothing to roll": await run("db-roll", { term: " " }),
-    "roll error": await run("db-roll", { term: "d6", extra: "1" }),
+    "dice error": await run("roll", { term: "0d6" }),
+    "no dice notation": await run("roll", { term: "abc" }),
+    "nothing to roll": await run("roll", { term: " " }),
+    "roll error": await run("roll", { term: "d6", extra: "1" }),
   };
 }
 
@@ -127,7 +127,7 @@ test.each(languages)("no command text in %s shows a command name followed by an 
   const { commands } = await setup(language);
   const withFields = [...commands.values()].filter(({ args }) => args?.length).map(({ name }) => name);
   const inline = inlineArgument(withFields);
-  expect(withFields.sort()).toEqual(["db-check", "db-combat", "db-roll"]);
+  expect(withFields.sort()).toEqual(["check", "combat", "roll"]);
 
   expect(Object.keys(texts)).toContain("COMBAT_SAME_NUMBER");
   expect(Object.keys(texts)).toContain("CHECK_BAD_MODE");
@@ -140,36 +140,22 @@ test.each(languages)("no command text in %s shows a command name followed by an 
 });
 
 test("the guard flags a typed command line in any case, and spares a name followed by punctuation", () => {
-  const inline = inlineArgument(["db-roll", "db-combat"]);
+  const inline = inlineArgument(["check", "combat", "roll"]);
 
-  for (const planted of ["/DB-ROLL d20", "/db-roll 2d6", "/Db-Combat start", "/db-roll <term>"]) {
-    expect(inline.test(planted)).toBe(true);
+  for (const planted of ["/ROLL d20", "/roll 2d6", "/Combat start", "/roll <term>"]) {
+    expect([planted, inline.test(planted)]).toEqual([planted, true]);
   }
-  for (const old of ["/ROLL d20", "/roll", "/Combat start"]) expect(OLD_NAME.test(old)).toBe(true);
-  expect(inline.test("/db-roll: dice for the channel")).toBe(false);
+  for (const spared of ["/roll: dice for the channel", "/roll, term = 2d6+1"]) {
+    expect([spared, inline.test(spared)]).toEqual([spared, false]);
+  }
+  for (const old of ["/DB-ROLL", "db-check", "/Db-Combat start"]) expect([old, OLD_NAME.test(old)]).toEqual([old, true]);
+  for (const current of ["/roll", "/check: a check", "combat"]) expect([current, OLD_NAME.test(current)]).toEqual([current, false]);
 });
 
-test("every registered command name holds a hyphen, so no chat line starts with it", async () => {
+test("the plugin registers exactly the commands check, combat, help-gamemaster and roll", async () => {
   const { commands } = await setup();
 
-  expect([...commands.keys()].sort()).toEqual(["db-check", "db-combat", "db-roll", "help-gamemaster"]);
-  for (const name of commands.keys()) expect(name).toContain("-");
-});
-
-test("the roll and combat commands stay findable by typing roll or combat", async () => {
-  const { commands } = await setup();
-
-  expect(commands.has("roll")).toBe(false);
-  expect(commands.has("combat")).toBe(false);
-  expect([...commands.keys()].filter((name) => name.includes("roll"))).toEqual(["db-roll"]);
-  expect([...commands.keys()].filter((name) => name.includes("combat"))).toEqual(["db-combat"]);
-});
-
-test("the check command stays findable by typing check", async () => {
-  const { commands } = await setup();
-
-  expect(commands.has("check")).toBe(false);
-  expect([...commands.keys()].filter((name) => name.includes("check"))).toEqual(["db-check"]);
+  expect([...commands.keys()].sort()).toEqual(["check", "combat", "help-gamemaster", "roll"]);
 });
 
 test.each([
@@ -179,14 +165,14 @@ test.each([
   const { commands } = await setup(language);
 
   expect([...commands.values()].filter(({ description }) => description?.toLowerCase().includes(word)).map(({ name }) => name).sort()).toEqual([
-    "db-check",
-    "db-roll",
+    "check",
+    "roll",
   ]);
 });
 
 const SEARCH_WORDS = {
-  en: { "db-roll": "dice", "db-check": "check", "db-combat": "initiative" },
-  de: { "db-roll": "würfel", "db-check": "probe", "db-combat": "initiative" },
+  en: { roll: "dice", check: "check", combat: "initiative" },
+  de: { roll: "würfel", check: "probe", combat: "initiative" },
 } as const;
 
 test.each(languages)("on a server set to %s the roll, check and combat descriptions hold no typed line the composer would match, but keep their search word", async (language) => {
@@ -204,9 +190,6 @@ test.each(languages)("on a server set to %s the roll, check and combat descripti
       "combat start",
       "combat add",
       "combat swap",
-      "db-roll d20",
-      "db-check 12",
-      "db-combat start",
     ]) {
       expect(description).not.toContain(typedLine);
     }
@@ -218,26 +201,26 @@ test.each(languages)("the texts in %s name only form fields the commands declare
   const { command } = await setup(language);
   const texts = await commandTexts(language);
   const fieldsNamed: [where: string, commandName: string, fields: string[]][] = [
-    ["HELP_SHORT", "db-roll", ["term"]],
-    ["HELP_SHORT", "db-combat", ["sub"]],
-    ["help line 4", "db-roll", ["term"]],
-    ["help line 5", "db-check", ["value", "mode"]],
-    ["help line 6", "db-roll", ["secret"]],
-    ["help line 6", "db-check", ["secret"]],
-    ["help line 7", "db-combat", ["sub"]],
-    ["help line 8", "db-combat", ["sub", "who"]],
-    ["help line 9", "db-combat", ["sub", "who", "with"]],
-    ["dice error", "db-roll", ["term"]],
-    ["CHECK_BAD_VALUE", "db-check", ["value"]],
-    ["CHECK_BAD_MODE", "db-check", ["mode"]],
-    ["COMBAT_BAD_SUBCOMMAND", "db-combat", ["sub", "who", "with"]],
-    ["COMBAT_TOO_MANY_WORDS", "db-combat", ["sub", "who", "with"]],
-    ["COMBAT_START_TAKES_NO_NAMES", "db-combat", ["sub", "who"]],
-    ["COMBAT_NOT_RUNNING", "db-combat", ["sub"]],
-    ["COMBAT_RUNNING", "db-combat", ["sub"]],
-    ["COMBAT_BAD_NAME", "db-combat", ["who"]],
-    ["COMBAT_NO_PARTICIPANTS", "db-combat", ["sub", "who"]],
-    ["COMBAT_SAME_NUMBER", "db-combat", ["who", "with"]],
+    ["HELP_SHORT", "roll", ["term"]],
+    ["HELP_SHORT", "combat", ["sub"]],
+    ["help line 4", "roll", ["term"]],
+    ["help line 5", "check", ["value", "mode"]],
+    ["help line 6", "roll", ["secret"]],
+    ["help line 6", "check", ["secret"]],
+    ["help line 7", "combat", ["sub"]],
+    ["help line 8", "combat", ["sub", "who"]],
+    ["help line 9", "combat", ["sub", "who", "with"]],
+    ["dice error", "roll", ["term"]],
+    ["CHECK_BAD_VALUE", "check", ["value"]],
+    ["CHECK_BAD_MODE", "check", ["mode"]],
+    ["COMBAT_BAD_SUBCOMMAND", "combat", ["sub", "who", "with"]],
+    ["COMBAT_TOO_MANY_WORDS", "combat", ["sub", "who", "with"]],
+    ["COMBAT_START_TAKES_NO_NAMES", "combat", ["sub", "who"]],
+    ["COMBAT_NOT_RUNNING", "combat", ["sub"]],
+    ["COMBAT_RUNNING", "combat", ["sub"]],
+    ["COMBAT_BAD_NAME", "combat", ["who"]],
+    ["COMBAT_NO_PARTICIPANTS", "combat", ["sub", "who"]],
+    ["COMBAT_SAME_NUMBER", "combat", ["who", "with"]],
   ];
 
   for (const [where, commandName, fields] of fieldsNamed) {
@@ -319,14 +302,14 @@ function described(commands: Map<string, { description?: string; args?: { name: 
 }
 
 const ENGLISH_DESCRIPTIONS = {
-  "db-combat": [
+  combat: [
     "Game master: run the initiative order",
     "sub: start takes no names (it uses your voice channel), add, next, swap or end",
     "who: add: the name (underscore for a space), only after start; swap: first position",
     "with: swap: second position",
     "extra: Leave empty: a combat command has at most three words",
   ],
-  "db-roll": [
+  roll: [
     "Roll dice for everyone in the channel, or in secret for the game master",
     "term: Dice, e.g. 2d6+1",
     "part2: Optional, e.g. + 1",
@@ -335,7 +318,7 @@ const ENGLISH_DESCRIPTIONS = {
     "extra: Leave empty: a roll has at most four parts",
     "secret: Optional: Yes shows the result only to you and the game master",
   ],
-  "db-check": [
+  check: [
     "Roll a skill or attribute check for the channel, or in secret for the game master",
     "value: Skill or attribute value, 0 to 20",
     "mode: Optional: boon or bane",
@@ -354,14 +337,14 @@ test("on a server set to German when the plugin loads, every command and field r
   const { commands } = await setup("de");
 
   expect(described(commands)).toEqual({
-    "db-combat": [
+    combat: [
       "Spielleitung: die Initiative-Reihenfolge führen",
       "sub: start braucht keine Namen (es nutzt deinen Voice-Kanal), add, next, swap oder end",
       "who: add: der Name (Unterstrich statt Leerzeichen), erst nach start; swap: erste Position",
       "with: swap: zweite Position",
       "extra: Leer lassen: ein Kampfbefehl hat höchstens drei Wörter",
     ],
-    "db-roll": [
+    roll: [
       "Würfel für alle im Kanal werfen, oder geheim für die Spielleitung",
       "term: Würfel, z. B. 2d6+1",
       "part2: Optional, z. B. + 1",
@@ -370,7 +353,7 @@ test("on a server set to German when the plugin loads, every command and field r
       "extra: Leer lassen: ein Wurf hat höchstens vier Teile",
       "secret: Optional: Yes zeigt das Ergebnis nur dir und der Spielleitung",
     ],
-    "db-check": [
+    check: [
       "Eine Probe auf Fertigkeit oder Attribut für den Kanal würfeln, oder geheim für die Spielleitung",
       "value: Wert der Fertigkeit oder des Attributs, 0 bis 20",
       "mode: Optional: boon (Vorteil) oder bane (Nachteil)",

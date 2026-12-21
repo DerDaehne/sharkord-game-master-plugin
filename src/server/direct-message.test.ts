@@ -73,8 +73,8 @@ test("the fake host hides a channel a user cannot see only when asked as that us
 });
 
 test.each([
-  ["db-roll", { term: "2d6" }, 2],
-  ["db-check", { value: "12" }, 1],
+  ["roll", { term: "2d6" }, 2],
+  ["check", { value: "12" }, 1],
 ])("/%s in a direct message is refused with ROLL_IN_DM before a die falls, and rolls in a channel", async (name, args, dicePerRoll) => {
   const { fake, dice, command, traces } = await setup();
   const before = traces();
@@ -126,12 +126,12 @@ test("a roll into a channel the caller cannot see is refused as not writable, no
 });
 
 test.each([[{ sub: "start" }], [{ sub: "add", who: "Orc" }], [{ sub: "next" }], [{ sub: "swap", who: "1", with: "2" }], [{ sub: "end" }]])(
-  "/db-combat %j in a direct message is refused with COMBAT_IN_DM and stores, sends and pushes nothing",
+  "/combat %j in a direct message is refused with COMBAT_IN_DM and stores, sends and pushes nothing",
   async (args) => {
     const { command, traces } = await setup();
     const before = traces();
 
-    expect(await refusal(command("db-combat", DM, args, GM))).toBe(COMBAT_IN_DM);
+    expect(await refusal(command("combat", DM, args, GM))).toBe(COMBAT_IN_DM);
     expect(traces()).toBe(before);
   },
 );
@@ -139,7 +139,7 @@ test.each([[{ sub: "start" }], [{ sub: "add", who: "Orc" }], [{ sub: "next" }], 
 test("the game master starts a combat in a channel with what a direct message refuses", async () => {
   const { fake, command } = await setup();
 
-  await command("db-combat", CHANNEL, { sub: "start" }, GM);
+  await command("combat", CHANNEL, { sub: "start" }, GM);
 
   expect([fake.stored.has(`combat:${CHANNEL}`), fake.messages.size]).toEqual([true, 1]);
 });
@@ -147,7 +147,7 @@ test("the game master starts a combat in a channel with what a direct message re
 test("a combat in a channel hidden from users is not taken for one in a direct message", async () => {
   const { fake, command } = await setup();
 
-  await command("db-combat", HIDDEN_CHANNEL, { sub: "start" }, GM);
+  await command("combat", HIDDEN_CHANNEL, { sub: "start" }, GM);
 
   expect([fake.stored.has(`combat:${HIDDEN_CHANNEL}`), fake.messages.size]).toEqual([true, 1]);
 });
@@ -155,13 +155,13 @@ test("a combat in a channel hidden from users is not taken for one in a direct m
 test("in a direct message a player still learns only COMBAT_NOT_GM and a wrong subcommand only COMBAT_BAD_SUBCOMMAND", async () => {
   const { command } = await setup();
 
-  expect(await refusal(command("db-combat", DM, { sub: "start" }, ROLLER))).toStartWith("COMBAT_NOT_GM: ");
-  expect(await refusal(command("db-combat", DM, { sub: "dance" }, GM))).toStartWith("COMBAT_BAD_SUBCOMMAND: ");
+  expect(await refusal(command("combat", DM, { sub: "start" }, ROLLER))).toStartWith("COMBAT_NOT_GM: ");
+  expect(await refusal(command("combat", DM, { sub: "dance" }, GM))).toStartWith("COMBAT_BAD_SUBCOMMAND: ");
 });
 
 test.each([
-  ["db-roll", { term: "2d6", secret: true }],
-  ["db-check", { value: "12", secret: true }],
+  ["roll", { term: "2d6", secret: true }],
+  ["check", { value: "12", secret: true }],
 ])("/%s with secret in a direct message answers as in a channel and pushes to the game master without a message", async (name, args) => {
   const { fake, command } = await setup();
   const inChannel = await command(name, CHANNEL, args);

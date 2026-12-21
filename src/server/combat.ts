@@ -51,7 +51,7 @@ export function registerCombat(
   // Read once, as for the roll commands.
   const t = TEXTS[languages.server()].server.commands;
   ctx.commands.register({
-    name: "db-combat",
+    name: "combat",
     description: t.combat,
     args: combatArgs(t),
     // Errors, help and the short answers reach only the game master; the tracker is a plugin message.

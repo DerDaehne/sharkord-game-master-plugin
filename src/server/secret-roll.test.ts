@@ -34,15 +34,15 @@ function setup(faces: number[] = []) {
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const languages = languagesOf(fake.ctx, () => fake.settings.language);
   registerRoll(fake.ctx, { gmRoleId: () => gmRole.id, changeCharacter: async () => undefined, languages }, facesDie(...faces));
-  const run = (command: "db-roll" | "db-check", args: object, userId = PLAYER) =>
+  const run = (command: "roll" | "check", args: object, userId = PLAYER) =>
     fake.commands.get(command)!.executes({ userId, source: "chat", locale: "en", channelId: 5 } satisfies TInvokerContext, args);
   return { ...fake, gmRole, run };
 }
 
-test("/db-roll and /db-check take secret last, as an optional yes or no whose description starts with Optional", () => {
+test("/roll and /check take secret last, as an optional yes or no whose description starts with Optional", () => {
   const { commands } = setup();
 
-  for (const name of ["db-roll", "db-check"]) {
+  for (const name of ["roll", "check"]) {
     const last = commands.get(name)!.args!.at(-1) as { name: string; type: string; required?: boolean; description: string };
     expect({ name, arg: last.name, type: last.type, required: last.required === true, optional: last.description.startsWith("Optional") }).toEqual({
       name,
@@ -56,8 +56,8 @@ test("/db-roll and /db-check take secret last, as an optional yes or no whose de
 
 test("secret left empty or set to No rolls into the channel as before and pushes nothing", async () => {
   const runs = [
-    ["db-roll", { term: "2d6+1" }, [3, 4]],
-    ["db-check", { value: "12", mode: "boon" }, [15, 1]],
+    ["roll", { term: "2d6+1" }, [3, 4]],
+    ["check", { value: "12", mode: "boon" }, [15, 1]],
   ] as const;
 
   for (const [command, args, faces] of runs) {
@@ -74,10 +74,10 @@ test("secret left empty or set to No rolls into the channel as before and pushes
   }
 });
 
-test("/db-roll with secret sends no message, answers the result with the hint and pushes the same text once to the game masters", async () => {
+test("/roll with secret sends no message, answers the result with the hint and pushes the same text once to the game masters", async () => {
   const { run, messages, pushes } = setup([3, 4]);
 
-  const answer = await run("db-roll", { term: "2d6", part2: "+1", secret: true });
+  const answer = await run("roll", { term: "2d6", part2: "+1", secret: true });
 
   expect(messages.size).toBe(0);
   expect(answer).toBe(`Rolled 2d6+1 = 8. ${HINT}`);
@@ -85,10 +85,10 @@ test("/db-roll with secret sends no message, answers the result with the hint an
   expect(answer).toContain((pushes[0]!.data as { text: string }).text);
 });
 
-test("/db-check with secret sends no message, answers the check with the hint and pushes the same text once to the game masters", async () => {
+test("/check with secret sends no message, answers the check with the hint and pushes the same text once to the game masters", async () => {
   const { run, messages, pushes } = setup([15, 1]);
 
-  const answer = await run("db-check", { value: "12", mode: "boon", secret: true });
+  const answer = await run("check", { value: "12", mode: "boon", secret: true });
 
   const text = "Check against 12 with a boon: 15 and 1, kept 1. Dragon, a success.";
   expect(messages.size).toBe(0);
@@ -99,7 +99,7 @@ test("/db-check with secret sends no message, answers the check with the hint an
 test("a secret roll goes to the owner alone without a game master role, else to the owner and each role holder once, a rolling game master included", async () => {
   const { run, pushes, gmRole } = setup();
   const recipients = async (userId: number) => {
-    await run("db-roll", { term: "d20", secret: true }, userId);
+    await run("roll", { term: "d20", secret: true }, userId);
     const last = pushes.at(-1)!;
     return last.to === "users" ? last.userIds : `to voice channel ${last.channelId}`;
   };
@@ -116,10 +116,10 @@ test("a secret roll goes to the owner alone without a game master role, else to 
 test("a secret roll with bad notation or a bad check answers only the caller and pushes nothing", async () => {
   const { run, messages, pushes } = setup();
   const failures = [
-    ["db-roll", { term: "0d6" }, `Cannot roll 0d6: a term needs at least 1 die. ${ROLL_HELP}`],
-    ["db-roll", { term: "1", part2: "+", part3: "1", part4: "+", extra: "1" }, `Cannot roll: a roll has at most four parts. ${ROLL_HELP}`],
-    ["db-check", { value: "21" }, "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12."],
-    ["db-check", { value: "12", mode: "boonx" }, "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane."],
+    ["roll", { term: "0d6" }, `Cannot roll 0d6: a term needs at least 1 die. ${ROLL_HELP}`],
+    ["roll", { term: "1", part2: "+", part3: "1", part4: "+", extra: "1" }, `Cannot roll: a roll has at most four parts. ${ROLL_HELP}`],
+    ["check", { value: "21" }, "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12."],
+    ["check", { value: "12", mode: "boonx" }, "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane."],
   ] as const;
 
   for (const [command, args, message] of failures) await expect(run(command, { ...args, secret: true })).rejects.toThrow(message);
@@ -127,18 +127,18 @@ test("a secret roll with bad notation or a bad check answers only the caller and
   expect(pushes).toEqual([]);
 });
 
-test("a caller who chose German gets the answers of /db-roll and /db-check in German, a secret one with the German hint", async () => {
+test("a caller who chose German gets the answers of /roll and /check in German, a secret one with the German hint", async () => {
   const { run, userData } = setup([3, 4, 15, 1, 5, 15, 1, 3, 4, 15, 1]);
   userData.set(PLAYER, { language: "de" });
   const hint = "Nur du und die Spielleitung sehen das Ergebnis; eine Spielleitung, die offline ist, bekommt es nicht.";
 
   const answers = [
-    await run("db-roll", { term: "2d6", part2: "+1" }),
-    await run("db-check", { value: "12", mode: "boon" }),
-    await run("db-check", { value: "12" }),
-    await run("db-check", { value: "12", mode: "bane" }),
-    await run("db-roll", { term: "2d6+1", secret: true }),
-    await run("db-check", { value: "12", mode: "boon", secret: true }),
+    await run("roll", { term: "2d6", part2: "+1" }),
+    await run("check", { value: "12", mode: "boon" }),
+    await run("check", { value: "12" }),
+    await run("check", { value: "12", mode: "bane" }),
+    await run("roll", { term: "2d6+1", secret: true }),
+    await run("check", { value: "12", mode: "boon", secret: true }),
   ];
 
   expect(answers).toEqual([
@@ -156,7 +156,7 @@ test("on a server set to German a secret check goes to the game masters in Germa
   settings.language = "de";
   userData.set(PLAYER, { language: "en" });
 
-  const answer = await run("db-check", { value: "12", mode: "boon", secret: true });
+  const answer = await run("check", { value: "12", mode: "boon", secret: true });
 
   expect(answer).toBe(`Check against 12 with a boon: 15 and 1, kept 1. Dragon, a success. ${HINT}`);
   expect(pushes.map(({ data }) => data)).toEqual([
@@ -168,7 +168,7 @@ test("on a server set to English a German roller's secret roll goes to the game 
   const { run, pushes, userData } = setup([15, 1]);
   userData.set(PLAYER, { language: "de" });
 
-  await run("db-check", { value: "12", secret: true });
+  await run("check", { value: "12", secret: true });
 
   expect(pushes.map(({ data }) => data)).toEqual([{ type: "secretRoll", userId: PLAYER, name: "Alice", text: "Check against 12: 15. Failure.", lang: "en" }]);
 });
@@ -177,8 +177,8 @@ test("a roller the host does not know is named by id in the server's language, i
   const { run, pushes, messages, settings } = setup([3, 4]);
   settings.language = "de";
 
-  await run("db-roll", { term: "d6" }, UNKNOWN);
-  await run("db-roll", { term: "d6", secret: true }, UNKNOWN);
+  await run("roll", { term: "d6" }, UNKNOWN);
+  await run("roll", { term: "d6", secret: true }, UNKNOWN);
 
   expect([...messages.values()].map(({ content }) => content)).toEqual(["<p><strong>Nutzer 42</strong> würfelt d6 = <strong>3</strong></p>"]);
   expect(pushes.map(({ data }) => (data as { name: string }).name)).toEqual(["Nutzer 42"]);
@@ -189,5 +189,5 @@ test("a caller who chose English on a German server gets the answers in English"
   settings.language = "de";
   userData.set(PLAYER, { language: "en" });
 
-  expect(await run("db-roll", { term: "2d6+1", secret: true })).toBe(`Rolled 2d6+1 = 8. ${HINT}`);
+  expect(await run("roll", { term: "2d6+1", secret: true })).toBe(`Rolled 2d6+1 = 8. ${HINT}`);
 });

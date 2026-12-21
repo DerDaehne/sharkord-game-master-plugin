@@ -20,9 +20,9 @@ export type GameMasterContract = {
     "language.adopt": { payload: { language: Language }; response: void };
   };
   commands: {
-    "db-roll": { args: RollArgs; response: string };
-    "db-check": { args: CheckArgs; response: string };
-    "db-combat": { args: CombatArgs; response: string };
+    roll: { args: RollArgs; response: string };
+    check: { args: CheckArgs; response: string };
+    combat: { args: CombatArgs; response: string };
     "help-gamemaster": { args: void; response: string };
   };
   push: CharacterPush | CombatPush | SecretRollPush;
@@ -30,7 +30,7 @@ export type GameMasterContract = {
   userData: { language?: Language };
 };
 
-/** `/db-combat` with `sub`, `who` and `with`; `extra` only catches a fourth token, which is refused. */
+/** `/combat` with `sub`, `who` and `with`; `extra` only catches a fourth token, which is refused. */
 export type CombatArgs = { sub?: string; who?: string; with?: string; extra?: string };
 
 /** Name of the message component that draws the initiative order. */
@@ -75,7 +75,7 @@ export const ROLL_PUSH_TAKEN = worded("ROLL_PUSH_TAKEN", TEXTS.en.server.roll.pu
 /** The notation's space-separated parts; `extra` only catches a fifth one; `secret` keeps the roll out of the channel. */
 export type RollArgs = { term?: string; part2?: string; part3?: string; part4?: string; extra?: string; secret?: boolean };
 
-/** `/db-check` as typed into its form; the server reads value and mode as text so every mistake gets its own sentence. */
+/** `/check` as typed into its form; the server reads value and mode as text so every mistake gets its own sentence. */
 export type CheckArgs = { value?: string; mode?: string; secret?: boolean };
 
 /** Name of the message component that draws a roll's dice. */

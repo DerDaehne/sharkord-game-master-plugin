@@ -97,7 +97,7 @@ function registerRollCommands(roller: Roller, gmRoleId: () => number) {
   // Read once: registering a command again would log an error per command, so a change shows after off and on.
   const t = TEXTS[languages.server()].server.commands;
   ctx.commands.register({
-    name: "db-roll",
+    name: "roll",
     description: t.roll,
     args: rollArgs(t),
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
@@ -113,7 +113,7 @@ function registerRollCommands(roller: Roller, gmRoleId: () => number) {
   });
 
   ctx.commands.register({
-    name: "db-check",
+    name: "check",
     description: t.check,
     args: checkArgs(t),
     ephemeral: true,

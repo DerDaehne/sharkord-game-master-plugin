@@ -89,7 +89,7 @@ test("more than 10 participants cannot start", () => {
 
 test("a combat without participants cannot start", () => {
   expect(() => startCombat([], seeded(1))).toThrow(
-    "COMBAT_NO_PARTICIPANTS: Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /db-combat, sub = add, who = <name> (add works only after start).",
+    "COMBAT_NO_PARTICIPANTS: Nobody but you is in your voice channel, and the game master does not count. Ask the players to join it, start, then add NPCs with /combat, sub = add, who = <name> (add works only after start).",
   );
 });
 

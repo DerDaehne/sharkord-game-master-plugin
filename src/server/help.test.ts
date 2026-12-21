@@ -52,8 +52,8 @@ test("help-gamemaster answers a caller who chose German in German, and one who c
 
 test("the short answer fits the host's four-second toast and names the page, roll with term and combat with sub, in each language", () => {
   expect(HELP_SHORT).toEqual({
-    en: 'Characters and help: "Dragonbane" page in the sidebar. Dice: /db-roll, term = 2d6+1. Game master: join voice with the players, then /db-combat, sub = start.',
-    de: "Charaktere und Hilfe: Seite „Dragonbane“ in der Seitenleiste. Würfel: /db-roll, term = 2d6+1. Spielleitung: mit Spielern in Voice, dann /db-combat, sub = start.",
+    en: 'Characters and help: "Dragonbane" page in the sidebar. Dice: /roll, term = 2d6+1. Game master: join voice with the players, then /combat, sub = start.',
+    de: "Charaktere und Hilfe: Seite „Dragonbane“ in der Seitenleiste. Würfel: /roll, term = 2d6+1. Spielleitung: mit Spielern in Voice, dann /combat, sub = start.",
   });
   expect([HELP_SHORT.en.length <= SHORT_LIMIT, HELP_SHORT.de.length <= SHORT_LIMIT]).toEqual([true, true]);
 });
@@ -63,10 +63,10 @@ test("the full text explains the form, the page, roll with term, check with valu
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
     'Page "Dragonbane": create a character, set it as active, edit or delete it; its name is used in the combat order.',
-    "/db-roll: dice for the whole channel; in the field term type e.g. d20, 2d6+1 or 3d6 + 2.",
-    "/db-check: a check for the whole channel; type the skill value in the field value and, if you have one, boon or bane in mode.",
-    'Secret roll (/db-roll, /db-check): set secret = Yes; only you and the game master see the result, nothing is posted, and the game master finds it under "Secret rolls" in the top bar.',
-    "/db-combat (game master only): join the voice channel with your players, then type /db-combat, set sub to start; everyone in it takes part, you do not.",
+    "/roll: dice for the whole channel; in the field term type e.g. d20, 2d6+1 or 3d6 + 2.",
+    "/check: a check for the whole channel; type the skill value in the field value and, if you have one, boon or bane in mode.",
+    'Secret roll (/roll, /check): set secret = Yes; only you and the game master see the result, nothing is posted, and the game master finds it under "Secret rolls" in the top bar.',
+    "/combat (game master only): join the voice channel with your players, then type /combat, set sub to start; everyone in it takes part, you do not.",
     "sub = add and who = Goblin_Chief adds an NPC after start (underscore for a space).",
     "sub = next, swap (who = 1, with = 3) and end do the rest.",
     "/help-gamemaster shows a short reminder; press Enter twice (choose, then send).",
@@ -85,10 +85,10 @@ test("the German text says the same in as many lines, in the same order, with th
     "Spielleitungs-Helfer für Pen-and-Paper-Runden.",
     "Befehle öffnen ein kleines Formular: den Befehl tippen, Enter drücken, die Felder ausfüllen und senden.",
     "Seite „Dragonbane“: einen Charakter anlegen, als aktiv setzen, bearbeiten oder löschen; sein Name steht in der Kampfreihenfolge.",
-    "/db-roll: Würfel für den ganzen Kanal; ins Feld term z. B. d20, 2d6+1 oder 3d6 + 2 tippen.",
-    "/db-check: eine Probe für den ganzen Kanal; den Fertigkeitswert ins Feld value tippen und, falls einer gilt, boon (Vorteil) oder bane (Nachteil) ins Feld mode.",
-    "Geheimer Wurf (/db-roll, /db-check): secret = Yes setzen; nur du und die Spielleitung sehen das Ergebnis, nichts wird gepostet, und die Spielleitung findet es unter „Geheime Würfe“ in der oberen Leiste.",
-    "/db-combat (nur Spielleitung): mit den Spielern in den Voice-Kanal gehen, dann „/db-combat“ wählen und sub auf start setzen; alle darin machen mit, du nicht.",
+    "/roll: Würfel für den ganzen Kanal; ins Feld term z. B. d20, 2d6+1 oder 3d6 + 2 tippen.",
+    "/check: eine Probe für den ganzen Kanal; den Fertigkeitswert ins Feld value tippen und, falls einer gilt, boon (Vorteil) oder bane (Nachteil) ins Feld mode.",
+    "Geheimer Wurf (/roll, /check): secret = Yes setzen; nur du und die Spielleitung sehen das Ergebnis, nichts wird gepostet, und die Spielleitung findet es unter „Geheime Würfe“ in der oberen Leiste.",
+    "/combat (nur Spielleitung): mit den Spielern in den Voice-Kanal gehen, dann „/combat“ wählen und sub auf start setzen; alle darin machen mit, du nicht.",
     "sub = add und who = Goblin_Chief fügen nach dem Start einen NSC hinzu (Unterstrich statt Leerzeichen).",
     "sub = next, swap (who = 1, with = 3) und end erledigen den Rest.",
     "/help-gamemaster zeigt eine kurze Erinnerung; zweimal Enter drücken (wählen, dann senden).",
@@ -121,7 +121,7 @@ test("the fan notice stays the last line in each language, so later help sentenc
 });
 
 test.each(["en", "de"] as const)("every roll example is in the %s roll line and rolls once typed into the term field", (language) => {
-  const rollLine = HELP_LINES[language].find((line) => line.startsWith("/db-roll:"))!;
+  const rollLine = HELP_LINES[language].find((line) => line.startsWith("/roll:"))!;
 
   expect(ROLL_EXAMPLES).toContain("3d6 + 2");
   for (const example of ROLL_EXAMPLES) {
