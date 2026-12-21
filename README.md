@@ -283,23 +283,27 @@ up as described under Requirements, and the plugin switched on.
    points only. Both follow your sheet when you save it.
 10. In the voice channel, press the "Character sheet" button at the bottom of the
    left sidebar, beside camera and screen share (not in the bar in the middle of
-   the voice channel). A panel opens on the right with your active character: under
-   "Quick changes", "−1" and "+1" change hit points and willpower and the
-   checkboxes set conditions, each saved at once and shown on your voice card and
-   the "GM" page. Under "Roll a skill", "Roll" beside a skill rolls a check
+   the voice channel). A panel opens on the right with your active character. Its
+   top part stays in place while the rest scrolls: "HP" and "WP" each with a
+   bar, the six conditions and the last roll's result. Type a number into "HP"
+   or "WP" and press Enter or leave the field to set it (it is held to 0 and the
+   maximum; Esc takes a typed number back), or press "−1" and "+1"; each
+   condition is a button that is on or off. Every change is saved at once and
+   shown on your voice card and the "GM" page. Under "Roll a skill", "Roll" beside a skill rolls a check
    against its value; choose "Boon" or "Bane" under "Next roll" first if one
    applies (the choice goes back to "No boon or bane" after each roll). The card
    appears for everyone in the channel you have open, which the line "Rolls go
    to" names: the text channel you last opened, or the voice channel's chat if
    you opened that one, not necessarily the voice channel you are in. Rolls need
    an open text channel; in direct messages, the thread list or a plugin page the
-   buttons are locked. The line below the skills says the result, e.g. "Rolled
-   Sneaking: Failure.". A Dragon or a Demon marks the skill for advancement: the
-   line says so, the skill's row shows "· marked for advancement" and the
+   buttons are locked. The result stands in the top part, e.g. "Rolled Sneaking
+   (14): 17 · Failure": the skill, its value, the die and the outcome. A Dragon
+   or a Demon marks the skill for advancement: the result adds "· ◆ marked for
+   advancement", the skill's row shows "· marked for advancement" and the
    skill shows "◆" on the "Dragonbane" page, where "Edit sheet" and its
-   "Advancement" box clear it again. After a failure, "Push <skill>: take a condition" appears
-   below the skills: choose one of the conditions your character does not have
-   yet under "Condition to take" and press "Push". Your character takes the
+   "Advancement" box clear it again. After a failure, "Push the roll and take a
+   condition:" appears below the result with one button for each condition your
+   character does not have yet: press the one to take. Your character takes the
    condition at once (your voice card and the "GM" page show it), and a second
    card, "… pushed Sneaking, taking Dazed, …", rolls the same check again. Only
    a failure can be pushed, not a Demon, and only once; the next "Roll" ends the
