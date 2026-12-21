@@ -4,6 +4,7 @@ import { act, StrictMode } from "react";
 import type { Root } from "react-dom/client";
 import { PARTY_GM_ONLY, type CharacterView } from "../contract";
 import { sampleCharacter } from "./sample-character";
+import { saveBarInsetIn, stageSaveBar } from "./save-bar-stage";
 import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
 
 // The page runs on the real party store with a stand-in SDK and plain-element ui components.
@@ -12,6 +13,7 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { GmPage } = await import("./gm-page");
+const { VoiceSheet } = await import("./voice-sheet");
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({
@@ -432,6 +434,23 @@ test("a successful save in the sheet leaves nothing unsaved", async () => {
   await click(button("Save"));
   expect(sheetText()).not.toContain("You have unsaved changes");
   expect(button("Save") === undefined).toBe(true);
+});
+
+test("the panel's save bar has no inset while the voice sheet is open under the panel", async () => {
+  const { restore } = stageSaveBar({ windowWidth: 1280, left: 314, right: 1264 });
+  const voice = document.createElement("div");
+  document.body.append(voice);
+  const voiceRoot = createRoot(voice);
+  act(() => voiceRoot.render(<VoiceSheet />));
+  await mount([brann]);
+  await click(button("Brann"));
+  await editSheet();
+  typeInto(field("HP current"), "4");
+  await click(voice.querySelector("button")!);
+  const seen = [voice.querySelector("[data-sheet]") !== null, saveBarInsetIn(container)];
+  act(() => voiceRoot.unmount());
+  restore();
+  expect(seen).toEqual([true, 0]);
 });
 
 test("Discard after a rejected save clears the field's error and restores its value", async () => {

@@ -382,7 +382,7 @@ function CharacterEditor({ character, choice, notice, hint, page, handlers }: Ed
       {hint}
     </>
   );
-  return <PatchEditor character={character} save={(patch) => characterActions.update(character.id, patch)} header={header} sectionBar={page} />;
+  return <PatchEditor character={character} save={(patch) => characterActions.update(character.id, patch)} header={header} sectionBar={page} avoidVoiceSheet />;
 }
 
 /** Set as active and delete, with the heading that takes the focus once Set as active is gone. */

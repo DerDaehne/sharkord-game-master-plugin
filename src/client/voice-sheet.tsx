@@ -27,13 +27,14 @@ import { useActionErrors } from "./patch-editor";
 import { commitPool, Meter, SegmentedChoice, ToggleButton, wpCostOf, type SegmentOption } from "./sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { groupSkills } from "./sheet/view";
+import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 
 export const HOTKEY_ID = "toggle-character-sheet";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const SHEET_PADDING = 16;
 // Wide enough for the sheet's left column; the voice and user bars in the sidebar stay free at 1280 px.
-const sheetStyle: CSSProperties = { width: "min(480px, 100vw)", maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING };
+const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`, maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING };
 // The close button sits in the top right corner.
 const headerStyle: CSSProperties = { padding: 0, paddingRight: 24 };
 const lineStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
@@ -88,6 +89,11 @@ export function VoiceSheet() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const focusWasInside = useRef(false);
+  // Leaving voice unmounts this with the sheet still open.
+  useEffect(() => {
+    setVoiceSheetOpen(open);
+    return () => setVoiceSheetOpen(false);
+  }, [open]);
   const toggle = (next: boolean) => {
     if (!next) focusWasInside.current = contentRef.current?.contains(document.activeElement) ?? false;
     setOpen(next);

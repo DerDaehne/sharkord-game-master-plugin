@@ -1,12 +1,13 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { CharacterPatch, CharacterView } from "../contract";
 import { errorMessage, splitError, withoutSent, withPatch } from "./character-list";
 import { useTexts } from "./language";
 import { CharacterSheet } from "./sheet/blocks";
 import type { FieldErrors } from "./sheet/fields";
 import { SheetView } from "./sheet/view";
+import { useVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 
 // The host's SaveBar (server settings): it floats at the bottom of the scrolled view
 // while the sheet is in it. The host's CSS lacks its sticky classes, so those are inline.
@@ -16,6 +17,8 @@ const floatingStyle: CSSProperties = {
   zIndex: 20,
   pointerEvents: "none",
 };
+// With less room than this the voice sheet covers nearly the whole page, and the bar stays where it is.
+const MIN_SAVE_BAR_WIDTH = 200;
 const CARD_CLASS = "rounded-xl border bg-card px-4 py-3 shadow-lg";
 const BAR_CLASS = `${CARD_CLASS} mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4`;
 // A button's height kept when the first change takes Done away, so the form does not move up while typing.
@@ -58,13 +61,15 @@ type PatchEditorProps = {
   header: (controls: ReactNode) => ReactNode;
   /** the page's scroll container, where the read view's section bar sticks; without it the read view has no bar */
   sectionBar?: RefObject<HTMLElement | null>;
+  /** keeps the save bar out from under the open voice sheet; off where the editor itself lies over that sheet */
+  avoidVoiceSheet?: boolean;
 };
 
 type Outcome = "saved" | "discarded";
 
 // The sheet reads until "Edit sheet". Edits collect in a patch over the live character, so another
 // user's change to a different field shows at once and only the edited fields are sent.
-export function PatchEditor({ character, save, header, sectionBar }: PatchEditorProps) {
+export function PatchEditor({ character, save, header, sectionBar, avoidVoiceSheet = false }: PatchEditorProps) {
   const [pending, setPending] = useState<CharacterPatch>({});
   // A save that answers later reads here what was typed since its click.
   const latestPending = useRef(pending);
@@ -108,7 +113,7 @@ export function PatchEditor({ character, save, header, sectionBar }: PatchEditor
       ) : (
         <SheetView character={character} sectionBar={sectionBar} />
       )}
-      {editing && unsaved && <SaveBar busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
+      {editing && unsaved && <SaveBar avoidVoiceSheet={avoidVoiceSheet} busy={busy} error={formError ?? Object.values(errors)[0]} onDiscard={discard} onSave={savePending} />}
     </>
   );
 }
@@ -187,15 +192,49 @@ function useFocusFirstInvalid(sheetRef: RefObject<HTMLDivElement | null>, failed
   }, [sheetRef, failedSaves]);
 }
 
-type SaveBarProps = { busy: boolean; error: string | undefined; onDiscard: () => void; onSave: () => void };
+/** How many px of a bar from `left` to `right` the voice sheet covers, or 0 when what is left would be too narrow for the bar. */
+export function saveBarInset(left: number, right: number, windowWidth: number): number {
+  const sheetLeft = windowWidth - Math.min(VOICE_SHEET_WIDTH, windowWidth);
+  const covered = Math.max(0, right - sheetLeft);
+  return right - left - covered < MIN_SAVE_BAR_WIDTH ? 0 : covered;
+}
 
-function SaveBar({ busy, error, onDiscard, onSave }: SaveBarProps) {
+/** The right inset that keeps the bar clear of the voice sheet, 0 while that sheet is closed. */
+function useVoiceSheetInset(barRef: RefObject<HTMLElement | null>, avoidVoiceSheet: boolean): number {
+  const voiceSheetOpen = useVoiceSheetOpen();
+  const avoiding = avoidVoiceSheet && voiceSheetOpen;
+  const [inset, setInset] = useState(0);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!avoiding || !bar) return;
+    const measure = () => {
+      const { left, right } = bar.getBoundingClientRect();
+      setInset(saveBarInset(left, right, window.innerWidth));
+    };
+    measure();
+    // The border box keeps its width under the inset, so setting the inset does not report back here.
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar, { box: "border-box" });
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [barRef, avoiding]);
+  return avoiding ? inset : 0;
+}
+
+type SaveBarProps = { avoidVoiceSheet: boolean; busy: boolean; error: string | undefined; onDiscard: () => void; onSave: () => void };
+
+function SaveBar({ avoidVoiceSheet, busy, error, onDiscard, onSave }: SaveBarProps) {
   const t = useTexts();
+  const barRef = useRef<HTMLDivElement>(null);
+  const inset = useVoiceSheetInset(barRef, avoidVoiceSheet);
   return (
-    <div style={floatingStyle}>
+    <div ref={barRef} style={{ ...floatingStyle, paddingRight: inset }}>
       <div className={BAR_CLASS} style={{ pointerEvents: "auto" }}>
         <span className="text-sm font-medium">{t.editor.unsaved}</span>
-        <span style={{ display: "flex", gap: 8 }}>
+        <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <Button variant="outline" onClick={onDiscard}>
             {t.editor.discard}
           </Button>

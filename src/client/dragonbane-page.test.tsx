@@ -16,6 +16,7 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { DragonbanePage } = await import("./dragonbane-page");
+const { saveBarInset } = await import("./patch-editor");
 
 const asta = sampleCharacter({ active: true });
 const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false });
@@ -859,4 +860,21 @@ test("the new character's name field carries the greatest length the server take
   await openNewCharacter();
   const nameLimit = TEXT_LIMITS.find((limit) => limit.path === "name")!;
   expect(field("New character's name").getAttribute("maxlength")).toBe(String(nameLimit.max));
+});
+
+// The voice sheet's 480 px cover a 1280 px window from x 800 and a 1024 px one from x 544.
+test("the save bar is inset by as much as the voice sheet covers of it, at 1280 and at 1024 px", () => {
+  expect(saveBarInset(314, 1264, 1280)).toBe(464);
+  expect(saveBarInset(314, 1008, 1024)).toBe(464);
+});
+
+test("a save bar left of the voice sheet is not inset, and one reaching 100 px under it is inset by 100", () => {
+  expect(saveBarInset(314, 1400, 1920)).toBe(0);
+  expect(saveBarInset(314, 1540, 1920)).toBe(100);
+});
+
+test("the save bar is not inset when less than 200 px of it would stay free, and is at exactly 200", () => {
+  expect(saveBarInset(298, 760, 768)).toBe(0);
+  expect(saveBarInset(601, 1264, 1280)).toBe(0);
+  expect(saveBarInset(600, 1264, 1280)).toBe(464);
 });

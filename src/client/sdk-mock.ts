@@ -130,6 +130,8 @@ export const ui = {
   sheetInteractOutside: undefined as ((event: Event) => void) | undefined,
   /** `onEscapeKeyDown` of the last rendered SheetContent; Radix calls it before it closes the sheet */
   sheetEscape: undefined as ((event: Event) => void) | undefined,
+  /** `close` of the last rendered SheetContent, which its X button runs */
+  sheetClose: undefined as (() => void) | undefined,
   /** the event the last closed dialog or sheet content passed to onCloseAutoFocus */
   closeAutoFocus: undefined as Event | undefined,
 };
@@ -155,7 +157,8 @@ function DialogContent({ onCloseAutoFocus, ...props }: Props) {
 }
 
 // Radix's own props stay off the div; a click outside and Escape are not simulated, their handlers are kept in `ui`.
-function SheetContent({ onCloseAutoFocus, onInteractOutside, onEscapeKeyDown, side: _side, close: _close, ...props }: Props) {
+function SheetContent({ onCloseAutoFocus, onInteractOutside, onEscapeKeyDown, side: _side, close, ...props }: Props) {
+  ui.sheetClose = close as (() => void) | undefined;
   ui.sheetInteractOutside = onInteractOutside as ((event: Event) => void) | undefined;
   ui.sheetEscape = onEscapeKeyDown as ((event: Event) => void) | undefined;
   useCloseAutoFocus(onCloseAutoFocus);

@@ -9,6 +9,7 @@ import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView } from ".
 import type { CheckOutcome, CheckResult } from "../dice/check";
 import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
+import { saveBarInsetIn, stageSaveBar } from "./save-bar-stage";
 import { installSdkMock, installUiMock, sdk, ui } from "./sdk-mock";
 
 // The slot runs on the real store with a stand-in SDK and plain-element ui components.
@@ -33,6 +34,7 @@ const NO_WRITE = "ROLL_NO_WRITE: You cannot write in this channel. Open a channe
 
 let roots: Root[] = [];
 let container: HTMLElement;
+let restoreStage: (() => void) | undefined;
 
 beforeEach(() => {
   sdk.ownUserId = 7;
@@ -46,6 +48,7 @@ beforeEach(() => {
   ui.sheetModal = undefined;
   ui.sheetInteractOutside = undefined;
   ui.sheetEscape = undefined;
+  ui.sheetClose = undefined;
   ui.closeAutoFocus = undefined;
   container = document.createElement("div");
   document.body.append(container);
@@ -54,6 +57,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => roots.forEach((root) => root.unmount()));
   roots = [];
+  restoreStage?.();
+  restoreStage = undefined;
   document.body.innerHTML = "";
 });
 
@@ -750,6 +755,64 @@ test("the Dragonbane page and the voice button load the list once together, and 
   expect(sdk.calls.filter((call) => call === "char.listMine").length).toBe(1);
   act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 3, max: 14 } }, active: true }));
   expect([page.querySelector('[role="meter"][aria-label="Hit points"]')?.getAttribute("aria-valuenow"), reading("HP")]).toEqual(["3", "HP 3 / 14"]);
+});
+
+/** The voice button, and the Dragonbane page with one change unsaved, its save bar placed as given. */
+async function editBesideVoice(geometry: { windowWidth: number; left: number; right: number }) {
+  const stage = stageSaveBar(geometry);
+  restoreStage = stage.restore;
+  await mount([asta], { open: false });
+  const page = document.createElement("div");
+  document.body.append(page);
+  render(<DragonbanePage />, page);
+  await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "Edit sheet"));
+  await typeInto(labelled("Name", page), "Asta the Bold");
+  return { ...stage, inset: () => saveBarInsetIn(page) };
+}
+
+test.each([
+  [1280, 1264],
+  [1024, 1008],
+])("in a %p px window the page's save bar, ending at %p, is inset by the 464 px the open voice sheet covers", async (windowWidth, right) => {
+  const { inset } = await editBesideVoice({ windowWidth, left: 314, right });
+  expect(inset()).toBe(0);
+  await click(toggleButton());
+  expect(inset()).toBe(464);
+});
+
+test("a save bar that appears while the voice sheet is open is inset at once", async () => {
+  const { inset } = await editBesideVoice({ windowWidth: 1280, left: 314, right: 1264 });
+  const page = document.body.lastElementChild!;
+  await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "Discard"));
+  expect(inset()).toBeUndefined();
+  await click(toggleButton());
+  await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "Edit sheet"));
+  await typeInto(labelled("Name", page), "Asta the Bold");
+  expect(inset()).toBe(464);
+});
+
+test.each([
+  ["its X", () => act(async () => ui.sheetClose!())],
+  ["the hotkey", () => hotkey()],
+  ["the button", () => click(toggleButton())],
+  ["leaving voice", () => act(async () => roots[0]!.unmount())],
+])("the save bar loses its inset when the voice sheet goes away by %s", async (_way, close) => {
+  const { inset } = await editBesideVoice({ windowWidth: 1280, left: 314, right: 1264 });
+  await click(toggleButton());
+  expect(inset()).toBe(464);
+  await close();
+  expect([isOpen(), inset()]).toEqual([false, 0]);
+});
+
+test("the inset follows the window's width and the page's own width while the voice sheet stays open", async () => {
+  const { inset, place, reportWindowResize, reportBarResize } = await editBesideVoice({ windowWidth: 1280, left: 314, right: 1264 });
+  await click(toggleButton());
+  place({ windowWidth: 1500, left: 314, right: 1264 });
+  act(() => void reportWindowResize());
+  expect(inset()).toBe(244);
+  place({ windowWidth: 1500, left: 314, right: 1100 });
+  act(() => reportBarResize());
+  expect(inset()).toBe(80);
 });
 
 test("the slot registers the toggle hotkey under its label, and the key opens and closes the sheet", async () => {
