@@ -4,7 +4,7 @@ import { createCallAction, useHotkey, useHotkeyBinding, useStoreSelector } from 
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   CONDITION_ATTRIBUTE,
   isNoPush,
@@ -22,22 +22,48 @@ import { characterActions, useCharacters, type CharactersState } from "./charact
 import { useLanguage, useTexts } from "./language";
 import { useActionErrors } from "./patch-editor";
 import { CharacterSheet } from "./sheet/blocks";
-import { CheckField, INPUT_CLASS, LABEL_CLASS, nativeDarkStyle, Section, SheetTiles } from "./sheet/fields";
+import { commitPool, Meter, ToggleButton } from "./sheet/controls";
+import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle, Section } from "./sheet/fields";
 
 export const HOTKEY_ID = "toggle-character-sheet";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
+const SHEET_PADDING = 16;
 // Wide enough for the sheet's left column; the voice and user bars in the sidebar stay free at 1280 px.
-const sheetStyle: CSSProperties = { width: "min(480px, 100vw)", maxWidth: "none", overflowY: "auto", padding: 16 };
+const sheetStyle: CSSProperties = { width: "min(480px, 100vw)", maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING };
 // The close button sits in the top right corner.
 const headerStyle: CSSProperties = { padding: 0, paddingRight: 24 };
 const lineStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
-const readingStyle: CSSProperties = { minWidth: 76, fontVariantNumeric: "tabular-nums" };
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, margin: 0 };
 const lockedStyle: CSSProperties = { opacity: 0.5 };
+// Stays at the top of the scrolling sheet and reaches both of its edges; on a low window it scrolls in itself, so the list below stays reachable.
+const valueFieldStyle: CSSProperties = {
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  margin: `0 -${SHEET_PADDING}px`,
+  padding: `4px ${SHEET_PADDING}px 12px`,
+  background: "var(--background)",
+  borderBottom: "1px solid var(--border)",
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+  maxHeight: "60vh",
+  overflowY: "auto",
+};
+const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
+const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
+const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
+/** On a pool field whose typed text differs from the saved value. */
+const DRAFT_ATTRIBUTE = "data-draft";
 
 const callAction = createCallAction<GameMasterContract>();
+// Radix closes the sheet on Escape before a field sees the key; over a typed pool value the key only takes that value back.
+const keepOpenOverDraft = (event: Event) => {
+  if (document.activeElement?.hasAttribute(DRAFT_ATTRIBUTE)) event.preventDefault();
+};
+
 /** The button beside camera and screen share and the sheet it opens; mounted only while the user is in voice. */
 export function VoiceSheet() {
   const characters = useCharacters();
@@ -83,6 +109,7 @@ export function VoiceSheet() {
           close={() => toggle(false)}
           style={sheetStyle}
           onInteractOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={keepOpenOverDraft}
           onCloseAutoFocus={returnFocus}
         >
           <SheetBody {...characters} />
@@ -121,22 +148,53 @@ function SheetBody({ status, characters, error: loadError }: CharactersState) {
       {status === "ready" && (
         <CharacterChoice characters={characters} active={active} busy={busy} onPick={(id) => send(() => characterActions.setActive(id))} />
       )}
-      {active && <QuickChanges character={active} busy={busy} onChange={(patch) => send(() => characterActions.update(active.id, patch))} />}
-      {/* the server's message as it came, behind the client's own prefix */}
-      {error && (
-        <p role="alert" style={errorStyle}>
-          {t.common.notSaved(error)}
-        </p>
-      )}
+      {/* A new key per character: its typed values, rolls, error and status are about the one shown. */}
       {active && (
-        <>
-          {/* A new key per character: its choice, error and status are about the one shown. */}
-          <SkillRolls key={active.id} character={active} />
-          <p style={mutedStyle}>{t.voice.editOnPage}</p>
-          <CharacterSheet character={active} readOnly onChange={() => {}} />
-        </>
+        <ActiveCharacter
+          key={active.id}
+          character={active}
+          busy={busy}
+          saveError={error}
+          onChange={(patch) => send(() => characterActions.update(active.id, patch))}
+          onSet={(patch) => void run(() => characterActions.update(active.id, patch))}
+        />
       )}
+      {!active && <SaveError error={error} />}
       <HotkeySetting />
+    </>
+  );
+}
+
+// The server's message as it came, behind the client's own prefix.
+function SaveError({ error }: { error: string | undefined }) {
+  const t = useTexts();
+  if (!error) return null;
+  return (
+    <p role="alert" style={errorStyle}>
+      {t.common.notSaved(error)}
+    </p>
+  );
+}
+
+type ActiveProps = {
+  character: CharacterView;
+  busy: boolean;
+  saveError: string | undefined;
+  /** one step from the saved value; sends nothing while another change is on its way */
+  onChange: (patch: CharacterPatch) => void;
+  /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order */
+  onSet: (patch: CharacterPatch) => void;
+};
+
+function ActiveCharacter({ character, ...changes }: ActiveProps) {
+  const t = useTexts();
+  const rolls = useSkillRolls();
+  return (
+    <>
+      <ValueField character={character} rolls={rolls} {...changes} />
+      <SkillRolls character={character} rolls={rolls} />
+      <p style={mutedStyle}>{t.voice.editOnPage}</p>
+      <CharacterSheet character={character} readOnly onChange={() => {}} />
     </>
   );
 }
@@ -177,40 +235,135 @@ function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
   );
 }
 
-type QuickProps = { character: CharacterView; busy: boolean; onChange: (patch: CharacterPatch) => void };
+type ValueFieldProps = ActiveProps & { rolls: SkillRollsState };
 
-// Each click sends one patch from the saved value; the display follows the server's answer.
-function QuickChanges({ character, busy, onChange }: QuickProps) {
+// Each change sends one patch from the saved value; the display follows the server's answer.
+function ValueField({ character, busy, saveError, rolls, onChange, onSet }: ValueFieldProps) {
   const t = useTexts();
-  const conditions = CONDITIONS.map((key) => (
-    <CheckField
-      path={`conditions.${key}`}
-      label={t.conditions[key]}
-      checked={character.conditions[key]}
-      onChange={() => onChange({ conditions: { [key]: !character.conditions[key] } })}
-    />
-  ));
+  const headingId = useId();
+  const field = useScrollPaddingOfParent();
   return (
-    <Section title={t.voice.quickChanges} props={{ character, onChange }}>
-      <PoolSteps label={t.pools.hp} pool={character.hp} busy={busy} onStep={(current) => onChange({ hp: { current } })} />
-      <PoolSteps label={t.pools.wp} pool={character.wp} busy={busy} onStep={(current) => onChange({ wp: { current } })} />
-      <SheetTiles tiles={conditions} />
-    </Section>
+    <section ref={field} aria-labelledby={headingId} style={valueFieldStyle}>
+      <h2 id={headingId} className="sr-only">
+        {t.voice.quickChanges}
+      </h2>
+      <PoolRow
+        label={t.pools.hp}
+        meterLabel={t.view.hitPoints}
+        pool={character.hp}
+        busy={busy}
+        onStep={(current) => onChange({ hp: { current } })}
+        onSet={(current) => onSet({ hp: { current } })}
+      />
+      <PoolRow
+        label={t.pools.wp}
+        meterLabel={t.view.willpowerPoints}
+        pool={character.wp}
+        busy={busy}
+        onStep={(current) => onChange({ wp: { current } })}
+        onSet={(current) => onSet({ wp: { current } })}
+      />
+      <div style={conditionGridStyle}>
+        {CONDITIONS.map((key) => (
+          <ToggleButton key={key} pressed={character.conditions[key]} busy={busy} onClick={() => onChange({ conditions: { [key]: !character.conditions[key] } })}>
+            {t.conditions[key]}
+          </ToggleButton>
+        ))}
+      </div>
+      <RollResult conditions={character.conditions} rolls={rolls} />
+      <SaveError error={saveError} />
+      {/* the server's message as it came, behind the client's own prefix */}
+      {rolls.error && (
+        <p role="alert" style={errorStyle}>
+          {t.voice.notRolled(rolls.error)}
+        </p>
+      )}
+    </section>
   );
 }
 
-type StepsProps = { label: string; pool: Pool; busy: boolean; onStep: (current: number) => void };
+/** Keeps the scrolling parent's scroll padding at the element's height, so a row focused below it is not scrolled under it. */
+function useScrollPaddingOfParent() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    const scroller = element?.parentElement;
+    if (!element || !scroller) return;
+    const observer = new ResizeObserver(() => {
+      scroller.style.scrollPaddingTop = `${element.offsetHeight}px`;
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      scroller.style.scrollPaddingTop = "";
+    };
+  }, []);
+  return ref;
+}
+
+type PoolRowProps = {
+  label: string;
+  meterLabel: string;
+  pool: Pool;
+  busy: boolean;
+  onStep: (current: number) => void;
+  onSet: (current: number) => void;
+};
 
 // The server refuses a value below 0 or above max, so those buttons send nothing.
-function PoolSteps({ label, pool, busy, onStep }: StepsProps) {
+function PoolRow({ label, meterLabel, pool, busy, onStep, onSet }: PoolRowProps) {
+  const id = useId();
   return (
-    <div style={lineStyle}>
-      <span aria-live="polite" style={readingStyle}>
-        {label} {pool.current} / {pool.max}
-      </span>
-      <StepButton name={`${label} −1`} text="−1" blocked={pool.current <= 0} busy={busy} onClick={() => onStep(pool.current - 1)} />
-      <StepButton name={`${label} +1`} text="+1" blocked={pool.current >= pool.max} busy={busy} onClick={() => onStep(pool.current + 1)} />
-    </div>
+    <>
+      <div style={lineStyle}>
+        <label htmlFor={id} className={LABEL_CLASS} style={{ minWidth: 28 }}>
+          {label}
+        </label>
+        <StepButton name={`${label} −1`} text="−1" blocked={pool.current <= 0} busy={busy} onClick={() => onStep(pool.current - 1)} />
+        <PoolInput id={id} pool={pool} onSet={onSet} />
+        <span style={mutedStyle}>/ {pool.max}</span>
+        <StepButton name={`${label} +1`} text="+1" blocked={pool.current >= pool.max} busy={busy} onClick={() => onStep(pool.current + 1)} />
+        <span aria-live="polite" className="sr-only">
+          {label} {pool.current} / {pool.max}
+        </span>
+      </div>
+      <Meter label={meterLabel} pool={pool} />
+    </>
+  );
+}
+
+/**
+ * The pool's current value to type over. A typed text is a draft that Enter or leaving the field sets and
+ * Escape takes back; without one the field shows the saved value, so a change from elsewhere shows at once.
+ */
+function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (current: number) => void }) {
+  const [draft, setDraft] = useState<string>();
+  // The draft ends here, so the blur that follows Enter finds none and sends nothing.
+  const commit = () => {
+    if (draft === undefined) return;
+    setDraft(undefined);
+    const value = commitPool(draft, pool.current, pool.max);
+    if (value !== undefined) onSet(value);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter") commit();
+    if (event.key === "Escape") setDraft(undefined);
+  };
+  const differs = draft !== undefined && draft !== String(pool.current);
+  return (
+    <input
+      id={id}
+      type="number"
+      min={0}
+      max={pool.max}
+      value={draft ?? pool.current}
+      className={INPUT_CLASS}
+      style={poolInputStyle}
+      {...(differs && { [DRAFT_ATTRIBUTE]: "" })}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={onKeyDown}
+    />
   );
 }
 
@@ -237,149 +390,129 @@ const fieldsetStyle: CSSProperties = { border: 0, margin: 0, padding: 0, minWidt
 const radioStyle: CSSProperties = { ...nativeDarkStyle, width: 16, height: 16, margin: 0 };
 const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
 
+/** A roll's result; `condition` is the one a push took. */
+type RolledParts = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
+/** The trimmed name of the skill whose first roll failed: a failure may be pushed, a Demon may not. */
+type FailedRoll = { name: string; outcome: "failure" | "demon" };
+
+type SkillRollsState = ReturnType<typeof useSkillRolls>;
+
 /**
- * A check per skill into the channel the user has open: the host sends that channel along with
- * every action call, so the line above the buttons reads the same value.
+ * The rolls of the character shown, into the channel the user has open: the host sends that channel
+ * along with every action call, so the line above the skills reads the same value.
  */
-function SkillRolls({ character }: { character: CharacterView }) {
-  const t = useTexts();
-  const { run, busy, formError } = useActionErrors({});
-  const error = formError;
+function useSkillRolls() {
+  const { run, busy, formError: error } = useActionErrors({});
   const [mode, setMode] = useState<CheckMode>();
   /** what the last roll showed, kept as its parts so it follows a change of language */
   const [rolled, setRolled] = useState<RolledParts>();
-  /** the trimmed name of the skill whose failed roll may be pushed */
-  const [failed, setFailed] = useState<string>();
-  const groupId = useId();
-  const targetId = useId();
+  const [failed, setFailed] = useState<FailedRoll>();
   const target = useRollTarget();
   const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
     setRolled(undefined);
     setFailed(undefined);
     const result = await run(() => callAction("roll", { kind: "skill", skillIndex, ...(mode && { mode }) }));
-    if (result) {
-      // Boon and bane depend on the moment, so the next roll starts without one.
-      setMode(undefined);
-      const name = skill.name.trim();
-      setRolled({ name, outcome: result.outcome });
-      if (result.outcome === "failure") setFailed(name);
-    }
+    if (!result) return;
+    // Boon and bane depend on the moment, so the next roll starts without one.
+    setMode(undefined);
+    const name = skill.name.trim();
+    const { value, outcome } = result;
+    setRolled({ name, value, die: result.rolls[result.keptIndex]!, outcome });
+    if (outcome === "failure" || outcome === "demon") setFailed({ name, outcome });
   };
   // A pushed roll cannot be pushed again, whatever it shows.
   const push = async (name: string, condition: ConditionKey) => {
     if (busy) return;
     setRolled(undefined);
     const result = await run(() => callAction("roll", { kind: "push", condition }));
-    if (result) {
-      setFailed(undefined);
-      setRolled({ name, outcome: result.outcome, condition });
-    }
+    if (!result) return;
+    setFailed(undefined);
+    setRolled({ name, value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome, condition });
   };
+  return { mode, setMode, rolled, failed, error, busy, target, roll, push };
+}
+
+function SkillRolls({ character, rolls }: { character: CharacterView; rolls: SkillRollsState }) {
+  const t = useTexts();
+  const groupId = useId();
+  const targetId = useId();
   return (
     <Section title={t.voice.rollSkill} props={{ character, onChange: () => {} }}>
       <p id={targetId} style={mutedStyle}>
-        {target ?? t.voice.noChannel}
+        {rolls.target ?? t.voice.noChannel}
       </p>
-      <ModeChoice groupId={groupId} mode={mode} onChange={setMode} />
+      <ModeChoice groupId={groupId} mode={rolls.mode} onChange={rolls.setMode} />
       <SkillRollList
         skills={character.skills}
         targetId={targetId}
-        noChannel={target === undefined}
-        busy={busy}
-        onRoll={(skill, index) => void roll(skill, index)}
+        noChannel={rolls.target === undefined}
+        busy={rolls.busy}
+        onRoll={(skill, index) => void rolls.roll(skill, index)}
       />
-      {/* The server has no roll to push after ROLL_NO_PUSH; any other refusal leaves the offer to try again. */}
-      {failed !== undefined && !isNoPush(error) && (
-        <PushOffer
-          name={failed}
-          conditions={character.conditions}
-          targetId={targetId}
-          busy={busy}
-          onPush={(condition) => void push(failed, condition)}
-        />
-      )}
-      {/* the server's message as it came, behind the client's own prefix */}
-      {error && (
-        <p role="alert" style={errorStyle}>
-          {t.voice.notRolled(error)}
-        </p>
-      )}
-      {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
-      <p role="status" style={mutedStyle}>
-        {rolled && rolledText(t, rolled)}
-      </p>
     </Section>
   );
 }
 
-/** A roll's result; `condition` is the one a push took. */
-type RolledParts = { name: string; outcome: CheckOutcome; condition?: ConditionKey };
-
-/** "Rolled Sneaking: Dragon. Sneaking is marked for advancement." The card's words; the mark follows the outcome as on the server. */
-function rolledText(t: Texts, { name, outcome, condition }: RolledParts): string {
+/** "Rolled Sneaking (14): 17 · Failure": the value the server rolled against and the die it kept. */
+function rolledText(t: Texts, { name, value, die, outcome, condition }: RolledParts): string {
   const what = name || t.voice.aCheck;
-  const action = condition ? t.voice.pushed(what, t.conditions[condition]) : t.voice.rolled(what);
-  const rolled = `${action}: ${t.outcomes[outcome]}.`;
-  return marksAdvancement(outcome) ? `${rolled} ${t.voice.marked(name || t.voice.theSkill)}` : rolled;
+  const action = condition ? t.voice.pushed(what, t.conditions[condition]) : t.voice.rolled(what, value);
+  return `${action}: ${die} · ${t.outcomes[outcome]}`;
 }
 
-type PushOfferProps = {
-  name: string;
-  conditions: CharacterView["conditions"];
-  targetId: string;
-  busy: boolean;
-  onPush: (condition: ConditionKey) => void;
-};
+type RollResultProps = { conditions: CharacterView["conditions"]; rolls: SkillRollsState };
 
-// The choice is read against the conditions still free, so one that becomes active elsewhere
-// leaves the choice empty. No condition is chosen for the user.
-function PushOffer({ name, conditions, targetId, busy, onPush }: PushOfferProps) {
+// The frame shows only around a result or an offer.
+function RollResult({ conditions, rolls }: RollResultProps) {
   const t = useTexts();
-  const [picked, setPicked] = useState<ConditionKey>();
+  const { rolled, failed, error, busy, push } = rolls;
+  // The server has no roll to push after ROLL_NO_PUSH; any other refusal leaves the offer to try again.
+  const offered = failed?.outcome === "failure" && !isNoPush(error);
+  const demon = failed?.outcome === "demon";
+  const shown = rolled !== undefined || offered || demon;
+  return (
+    <div className={shown ? "rounded-md border bg-card" : undefined} style={shown ? resultStyle : undefined}>
+      {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
+      <p role="status" style={{ margin: 0 }}>
+        {rolled && rolledText(t, rolled)}
+        {rolled && marksAdvancement(rolled.outcome) && (
+          <>
+            {" · "}
+            <span aria-hidden="true">◆</span> {t.voice.marked}
+          </>
+        )}
+      </p>
+      {(offered || demon) && (
+        <div style={{ marginTop: rolled ? 8 : 0 }}>
+          {demon && <p style={mutedStyle}>{t.voice.demonNoPush}</p>}
+          {offered && <PushOffer conditions={conditions} busy={busy} onPush={(condition) => void push(failed.name, condition)} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type PushOfferProps = { conditions: CharacterView["conditions"]; busy: boolean; onPush: (condition: ConditionKey) => void };
+
+// One button per condition still free, read against the saved conditions: one that becomes active elsewhere loses its button.
+function PushOffer({ conditions, busy, onPush }: PushOfferProps) {
+  const t = useTexts();
   const labelId = useId();
-  const selectId = useId();
   const free = CONDITIONS.filter((key) => !conditions[key]);
   if (free.length === 0) return <p style={mutedStyle}>{t.voice.allConditionsActive}</p>;
-  const condition = picked && free.includes(picked) ? picked : undefined;
-  const what = name || t.voice.aCheck;
   return (
     <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span id={labelId} className={LABEL_CLASS}>
-        {t.voice.pushOffer(what)}
+        {t.voice.pushPrompt}
       </span>
-      <div style={lineStyle}>
-        <label htmlFor={selectId} className={LABEL_CLASS}>
-          {t.voice.conditionToTake}
-        </label>
-        <select
-          id={selectId}
-          value={condition ?? ""}
-          className={INPUT_CLASS}
-          style={{ ...nativeDarkStyle, width: "auto" }}
-          onChange={(event) => setPicked(event.currentTarget.value as ConditionKey)}
-        >
-          <option value="" disabled>
-            {t.voice.chooseCondition}
-          </option>
-          {free.map((key) => (
-            <option key={key} value={key}>
-              {t.conditions[key]}
-            </option>
-          ))}
-        </select>
-        {/* Locked until a condition is chosen (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={t.voice.pushNamed(what)}
-          aria-describedby={targetId}
-          aria-disabled={!condition || busy || undefined}
-          style={condition ? undefined : lockedStyle}
-          onClick={() => condition && onPush(condition)}
-        >
-          {t.voice.push}
-        </Button>
+      <div style={{ ...lineStyle, gap: 6 }}>
+        {/* Locked while a roll is on its way, not dimmed and never disabled, so the focus stays. */}
+        {free.map((key) => (
+          <Button key={key} variant="outline" size="sm" aria-disabled={busy || undefined} onClick={() => onPush(key)}>
+            {t.conditions[key]}
+          </Button>
+        ))}
       </div>
     </div>
   );

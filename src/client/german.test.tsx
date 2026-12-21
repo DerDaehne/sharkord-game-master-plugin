@@ -323,8 +323,10 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   expect(textsOf(sheet, "h2").slice(0, 3)).toEqual(["Asta", "Schnelle Änderungen", "Fertigkeitsprobe"]);
   expect(sheet.querySelector("p")?.textContent).toBe("Dein aktiver Charakter. Schnelle Änderungen werden sofort gespeichert.");
   expect(textsOf(sheet, "span[aria-live]")).toEqual(["TP 9 / 14", "WP 11 / 11"]);
-  expect(attributesOf(sheet.querySelector("section")!, "button", "aria-label")).toEqual(["TP −1", "TP +1", "WP −1", "WP +1"]);
-  expect(textsOf(sheet.querySelector("section")!, "label")).toEqual(["Erschöpft", "Kränkelnd", "Benommen", "Wütend", "Verängstigt", "Verzagt"]);
+  expect(attributesOf(sheet.querySelector("section")!, "button[aria-label]", "aria-label")).toEqual(["TP −1", "TP +1", "WP −1", "WP +1"]);
+  expect(textsOf(sheet.querySelector("section")!, "label")).toEqual(["TP", "WP"]);
+  expect(attributesOf(sheet.querySelector("section")!, '[role="meter"]', "aria-label")).toEqual(["Trefferpunkte", "Willenskraft"]);
+  expect(textsOf(sheet.querySelector("section")!, "button[aria-pressed]")).toEqual(["Erschöpft", "Kränkelnd", "Benommen", "Wütend", "Verängstigt", "Verzagt"]);
   expect([sheet.querySelector("legend")?.textContent, ...textsOf(sheet, "fieldset label")]).toEqual(["Nächster Wurf", "Kein Vorteil oder Nachteil", "Vorteil", "Nachteil"]);
   expect(sheet.textContent).toContain("Würfe gehen in: #General");
   expect(attributesOf(sheet, "li button", "aria-label")).toEqual(["Würfeln: Sneaking (14)"]);
@@ -334,22 +336,20 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   await click(buttonNamed(sheet, "Würfeln"));
   const offer = sheet.querySelector('[role="group"]')!;
   expect([sheet.querySelector('[role="status"]')?.textContent, offer.querySelector("span")?.textContent]).toEqual([
-    "Sneaking gewürfelt: Fehlschlag.",
-    "Strapazieren (Sneaking): einen Zustand nehmen",
+    "Sneaking (14) gewürfelt: 7 · Fehlschlag",
+    "Strapaziere den Wurf und nimm einen Zustand:",
   ]);
-  expect([labelled(offer, "Zustand, den du nimmst") !== undefined, buttonNamed(offer, "Strapazieren")?.getAttribute("aria-label")]).toEqual([true, "Sneaking strapazieren"]);
-  expect(optionTexts(labelled(offer, "Zustand, den du nimmst"))).toEqual(["Zustand wählen", "Erschöpft", "Kränkelnd", "Wütend", "Verängstigt", "Verzagt"]);
+  expect(textsOf(offer, "button")).toEqual(["Erschöpft", "Kränkelnd", "Wütend", "Verängstigt", "Verzagt"]);
   expect(englishLeft(voice, [sdk.hotkeys[HOTKEY_ID]!.label])).toEqual([]);
 
-  await choose(labelled(offer, "Zustand, den du nimmst")!, "angry");
-  await click(buttonNamed(offer, "Strapazieren"));
-  expect(sheet.querySelector('[role="status"]')?.textContent).toBe("Sneaking strapaziert, Zustand Wütend: Drache. Sneaking ist für eine Steigerung markiert.");
+  await click(buttonNamed(offer, "Wütend"));
+  expect(sheet.querySelector('[role="status"]')?.textContent).toBe("Sneaking strapaziert, Zustand Wütend: 7 · Drache · ◆ für eine Steigerung markiert");
   expect(englishLeft(voice)).toEqual([]);
 });
 
 test("a quick change of a condition shows the German name and sends the condition's key", async () => {
   const voice = await openVoiceSheet([asta]);
-  await click(labelled(voice.querySelector("[data-sheet] section")!, "Benommen"));
+  await click(buttonNamed(voice.querySelector("[data-sheet] section")!, "Benommen"));
 
   expect(sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update")).toEqual([{ characterId: asta.id, patch: { conditions: { dazed: false } } }]);
 });
@@ -562,10 +562,11 @@ test("ROLL_NO_PUSH ends the push offer in German as in English, and shows the se
   const voice = await openVoiceSheet([asta]);
   const sheet = voice.querySelector("[data-sheet]")!;
   await click(buttonNamed(sheet, "Würfeln"));
-  await choose(labelled(sheet, "Zustand, den du nimmst")!, "angry");
-  await click(buttonNamed(sheet, "Strapazieren"));
+  const offered = () => sheet.textContent!.includes("Strapaziere den Wurf und nimm einen Zustand:");
+  const before = offered();
+  await click(buttonNamed(sheet.querySelector('[role="group"]')!, "Wütend"));
 
-  expect([buttonNamed(sheet, "Strapazieren") === undefined, sheet.querySelector('[role="alert"]')?.textContent]).toEqual([true, `Nicht gewürfelt: ${ROLL_NO_PUSH}`]);
+  expect([before, offered(), sheet.querySelector('[role="alert"]')?.textContent]).toEqual([true, false, `Nicht gewürfelt: ${ROLL_NO_PUSH}`]);
 });
 
 test.each([
@@ -643,7 +644,7 @@ test("a roll into an open channel the sheet does not know names it in German, an
 
 test("a roll and a push of a skill without a name read in German, and no English text", async () => {
   const unnamed = { name: " ", attribute: "STR" as const, value: 10, trained: false, advancement: false };
-  const outcomes: CheckOutcome[] = ["dragon", "failure", "demon"];
+  const outcomes: CheckOutcome[] = ["dragon", "demon", "failure", "demon"];
   sdk.answers.roll = async () => checkResult(outcomes.shift()!);
   const voice = await openVoiceSheet([{ ...asta, skills: [unnamed] }]);
   const sheet = voice.querySelector("[data-sheet]")!;
@@ -651,17 +652,18 @@ test("a roll and a push of a skill without a name read in German, and no English
   await click(buttonNamed(sheet, "Würfeln"));
   const dragon = status();
   await click(buttonNamed(sheet, "Würfeln"));
-  const offer = sheet.querySelector('[role="group"] span')?.textContent;
-  const pushName = buttonNamed(sheet, "Strapazieren")?.getAttribute("aria-label");
+  const demon = status()! + sheet.querySelector('[role="status"]')!.nextElementSibling?.textContent;
   expect(englishLeft(voice)).toEqual([]);
-  await choose(labelled(sheet, "Zustand, den du nimmst")!, "angry");
-  await click(buttonNamed(sheet, "Strapazieren"));
+  await click(buttonNamed(sheet, "Würfeln"));
+  const offer = sheet.querySelector('[role="group"] span')?.textContent;
+  expect(englishLeft(voice)).toEqual([]);
+  await click(buttonNamed(sheet.querySelector('[role="group"]')!, "Wütend"));
 
-  expect([dragon, offer, pushName, status()]).toEqual([
-    "Probe gewürfelt: Drache. Die Fertigkeit ist für eine Steigerung markiert.",
-    "Strapazieren (Probe): einen Zustand nehmen",
-    "Probe strapazieren",
-    "Probe strapaziert, Zustand Wütend: Dämon. Die Fertigkeit ist für eine Steigerung markiert.",
+  expect([dragon, demon, offer, status()]).toEqual([
+    "Probe (14) gewürfelt: 7 · Drache · ◆ für eine Steigerung markiert",
+    "Probe (14) gewürfelt: 7 · Dämon · ◆ für eine Steigerung markiertEin Dämon lässt sich nicht strapazieren.",
+    "Strapaziere den Wurf und nimm einen Zustand:",
+    "Probe strapaziert, Zustand Wütend: 7 · Dämon · ◆ für eine Steigerung markiert",
   ]);
   expect(englishLeft(voice)).toEqual([]);
 });

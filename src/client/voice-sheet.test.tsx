@@ -112,6 +112,20 @@ function choose(select: HTMLSelectElement, value: string) {
   select.value = value;
   return act(async () => select.dispatchEvent(new Event("change", { bubbles: true })));
 }
+const valueField = () => Array.from(sheet()?.querySelectorAll("section") ?? []).find((section) => section.querySelector("h2")?.textContent === "Quick changes");
+/** a condition's toggle in the value field */
+const condition = (name: string) =>
+  Array.from(valueField()?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]") ?? []).find((button) => button.textContent === name);
+const pressed = (name: string) => condition(name)?.getAttribute("aria-pressed");
+/** focuses the field and types over its value, as a user does */
+function typeInto(input: HTMLInputElement | undefined, value: string) {
+  input!.focus();
+  // React tracks the value it set; the prototype's setter bypasses that, as typing does.
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  return act(async () => input!.dispatchEvent(new Event("input", { bubbles: true })));
+}
+const keyDown = (target: HTMLElement | undefined, key: string) => act(async () => target!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+const leave = (target: HTMLElement | undefined) => act(async () => target!.blur());
 
 test("the button names the sheet, says it opens a dialog and toggles it, reporting whether it is open", async () => {
   await mount([asta], { open: false });
@@ -147,6 +161,91 @@ test("with an active character the sheet shows its name, the quick changes, then
   expect(sheetText()).toContain("Edit the whole sheet on the Dragonbane page.");
 });
 
+/** what a direct child of the value field is */
+function partOf(child: Element): string {
+  if (child.getAttribute("role") === "meter") return `bar ${child.getAttribute("aria-label")}`;
+  if (child.querySelector('[role="status"]')) return "status";
+  if (child.querySelector("label")) return `row ${child.querySelector("label")!.textContent}`;
+  const toggles = Array.from(child.querySelectorAll("button[aria-pressed]"), (button) => button.textContent);
+  return toggles.length > 0 ? toggles.join(" ") : child.tagName;
+}
+
+test("the value field follows the header and the choice and holds the HP row and bar, the WP row and bar, the six conditions and the status in this order", async () => {
+  await mount([asta, brann]);
+  const first = (child: Element) => child.querySelector("h2, label")?.textContent;
+  expect(Array.from(sheet()!.children).slice(0, 3).map(first)).toEqual(["Asta", "Active character", "Quick changes"]);
+  expect(Array.from(valueField()!.children).map(partOf)).toEqual([
+    "H2",
+    "row HP",
+    "bar Hit points",
+    "row WP",
+    "bar Willpower points",
+    "Exhausted Sickly Dazed Angry Scared Disheartened",
+    "status",
+  ]);
+  expect(valueField()!.querySelector("h2")!.className).toBe("sr-only");
+});
+
+test("the value field sticks to the top of the scrolling sheet over both of its edges, on the sheet's background, and scrolls in itself on a low window", async () => {
+  await mount([asta]);
+  const { position, top, background, margin, padding, zIndex, maxHeight, overflowY } = valueField()!.style;
+  expect([sheet()!.style.padding, sheet()!.style.overflowY]).toEqual(["16px", "auto"]);
+  expect([position, top, background, margin, padding, zIndex, maxHeight, overflowY]).toEqual([
+    "sticky",
+    "0px",
+    "var(--background)",
+    "0px -16px",
+    "4px 16px 12px",
+    "1",
+    "60vh",
+    "auto",
+  ]);
+});
+
+test("the sheet's scroll padding follows the value field's height, so a row focused below is not scrolled under it, and goes with the field", async () => {
+  let report = () => {};
+  const original = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) {
+      report = callback;
+    }
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    await mount([asta]);
+    Object.defineProperty(valueField(), "offsetHeight", { value: 237, configurable: true });
+    report();
+    expect(sheet()!.style.scrollPaddingTop).toBe("237px");
+    act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+    expect([valueField() === undefined, sheet()!.style.scrollPaddingTop]).toEqual([true, ""]);
+  } finally {
+    globalThis.ResizeObserver = original;
+  }
+});
+
+test("each pool has a bar named in full with its limits and value, and a pushed value is said in the pool's live region", async () => {
+  await mount([asta]);
+  const bars = () =>
+    Array.from(valueField()!.querySelectorAll('[role="meter"]'), (bar) =>
+      ["aria-label", "aria-valuemin", "aria-valuemax", "aria-valuenow"].map((name) => bar.getAttribute(name)),
+    );
+  const said = () => Array.from(valueField()!.querySelectorAll('[aria-live="polite"]'), (region) => [region.textContent, region.className]);
+  expect(bars()).toEqual([
+    ["Hit points", "0", "14", "9"],
+    ["Willpower points", "0", "11", "11"],
+  ]);
+  expect(said()).toEqual([
+    ["HP 9 / 14", "sr-only"],
+    ["WP 11 / 11", "sr-only"],
+  ]);
+  act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 8, max: 14 } }, active: true }));
+  expect([bars()[0], said()[0]]).toEqual([
+    ["Hit points", "0", "14", "8"],
+    ["HP 8 / 14", "sr-only"],
+  ]);
+});
+
 test("the read-only sheet shows each ability's name, kind and WP cost, locked, without Add or Remove", async () => {
   await mount([asta]);
   const section = Array.from(sheet()!.querySelectorAll("section")).find((candidate) => candidate.querySelector("h2")?.textContent === "Abilities")!;
@@ -173,8 +272,10 @@ test("only the choice, the quick changes, the rolls and the key picker can be us
   expect(usable.map(nameOf)).toEqual([
     "Active character",
     "HP −1",
+    "HP",
     "HP +1",
     "WP −1",
+    "WP",
     "WP +1",
     "Exhausted",
     "Sickly",
@@ -188,6 +289,8 @@ test("only the choice, the quick changes, the rolls and the key picker can be us
     "Roll Sneaking (14)",
     "Not bound",
   ]);
+  const hp = labelled("HP")!;
+  expect([hp.type, hp.min, hp.max, hp.value, labelled("WP")!.max, labelled("WP")!.value]).toEqual(["number", "0", "14", "9", "11", "11"]);
   expect(controls.length).toBeGreaterThan(usable.length + 20);
   const buttons = Array.from(sheet()!.querySelectorAll("button")).map((button) => button.textContent!);
   expect(buttons.filter((text) => text.startsWith("Add") || text === "Remove")).toEqual([]);
@@ -208,7 +311,7 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   await mount([asta, brann]);
   // A failed roll adds the offer to push.
   await click(named("Roll Sneaking (14)"));
-  expect(named("Push Sneaking") !== undefined).toBe(true);
+  expect([hasPushGroup(), pushNames().length]).toEqual([true, 5]);
   const classes = Array.from(container.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);
@@ -226,24 +329,44 @@ test.each([
   expect(updates()).toEqual([{ characterId: asta.id, patch }]);
 });
 
-test("a condition click sends the opposite of its saved value", async () => {
+const CONDITION_NAMES = ["Exhausted", "Sickly", "Dazed", "Angry", "Scared", "Disheartened"];
+
+test("the six conditions are toggle buttons in order, pressed as saved, and a click sends the opposite of the saved value", async () => {
   answerUpdates(asta);
   await mount([asta]);
-  await click(labelled("Dazed"));
-  await click(labelled("Angry"));
+  const toggles = Array.from(valueField()!.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"));
+  expect(toggles.map((toggle) => [toggle.textContent, toggle.getAttribute("aria-pressed"), toggle.dataset.variant])).toEqual([
+    ["Exhausted", "false", "outline"],
+    ["Sickly", "false", "outline"],
+    ["Dazed", "true", "default"],
+    ["Angry", "false", "outline"],
+    ["Scared", "false", "outline"],
+    ["Disheartened", "false", "outline"],
+  ]);
+  await click(condition("Dazed"));
+  await click(condition("Angry"));
   expect(updates()).toEqual([
     { characterId: asta.id, patch: { conditions: { dazed: false } } },
     { characterId: asta.id, patch: { conditions: { angry: true } } },
   ]);
-  expect([labelled("Dazed")!.checked, labelled("Angry")!.checked]).toEqual([false, true]);
+  expect([pressed("Dazed"), pressed("Angry")]).toEqual(["false", "true"]);
+});
+
+test("a condition changed elsewhere shows on its button, and the next click sends the opposite of that saved value", async () => {
+  answerUpdates({ ...asta, conditions: { ...asta.conditions, scared: true } });
+  await mount([asta]);
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, scared: true } }, active: true }));
+  expect(CONDITION_NAMES.map(pressed)).toEqual(["false", "false", "true", "false", "true", "false"]);
+  await click(condition("Scared"));
+  expect(updates()).toEqual([{ characterId: asta.id, patch: { conditions: { scared: false } } }]);
 });
 
 test.each([
   ["HP −1", { hp: { current: 0, max: 14 } }],
   ["WP +1", { wp: { current: 11, max: 11 } }],
-] as const)("%s at its limit is marked disabled and sends nothing", async (name, pools) => {
+] as const)("%s at its limit is marked disabled, dimmed and sends nothing", async (name, pools) => {
   await mount([{ ...asta, ...pools }]);
-  expect(named(name)!.getAttribute("aria-disabled")).toBe("true");
+  expect([named(name)!.getAttribute("aria-disabled"), named(name)!.style.opacity, named(name)!.disabled]).toEqual(["true", "0.5", false]);
   await click(named(name));
   expect(updates()).toEqual([]);
 });
@@ -253,11 +376,103 @@ test("a second click before the answer sends nothing, and the answer shows in th
   await mount([asta]);
   await click(named("HP −1"));
   await click(named("HP −1"));
-  await click(labelled("Sickly"));
+  await click(condition("Sickly"));
   expect(updates().length).toBe(1);
-  expect([named("HP −1")!.getAttribute("aria-disabled"), reading("HP")]).toEqual(["true", "HP 9 / 14"]);
+  expect([named("HP −1")!.getAttribute("aria-disabled"), condition("Sickly")!.getAttribute("aria-disabled"), reading("HP")]).toEqual(["true", "true", "HP 9 / 14"]);
   await finish();
-  expect([named("HP −1")!.hasAttribute("aria-disabled"), reading("HP")]).toEqual([false, "HP 8 / 14"]);
+  expect([named("HP −1")!.hasAttribute("aria-disabled"), condition("Sickly")!.hasAttribute("aria-disabled"), reading("HP")]).toEqual([false, false, "HP 8 / 14"]);
+});
+
+test("a typed pool value and Enter send exactly that value once, and the blur that follows sends nothing", async () => {
+  answerUpdates(asta);
+  await mount([asta]);
+  await typeInto(labelled("HP"), "5");
+  expect(updates()).toEqual([]);
+  await keyDown(labelled("HP"), "Enter");
+  await leave(labelled("HP"));
+  expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { hp: { current: 5 } } }]);
+  expect([labelled("HP")!.value, reading("HP")]).toEqual(["5", "HP 5 / 14"]);
+});
+
+test.each([
+  ["HP", "40", { hp: { current: 14 } }],
+  ["HP", "-3", { hp: { current: 0 } }],
+  ["WP", "40", { wp: { current: 11 } }],
+] as const)("%s typed as %s is held to the pool's limits", async (pool, typed, patch) => {
+  await mount([{ ...asta, wp: { current: 4, max: 11 } }]);
+  await typeInto(labelled(pool), typed);
+  await keyDown(labelled(pool), "Enter");
+  expect(updates()).toStrictEqual([{ characterId: asta.id, patch }]);
+});
+
+test.each(["9", "", "1.5"])("a pool typed as %p sends nothing on Enter and shows the saved value again", async (typed) => {
+  await mount([asta]);
+  await typeInto(labelled("HP"), typed);
+  await keyDown(labelled("HP"), "Enter");
+  await leave(labelled("HP"));
+  expect([updates(), labelled("HP")!.value]).toEqual([[], "9"]);
+});
+
+test("leaving a pool field sets the typed value as Enter does", async () => {
+  await mount([asta]);
+  await typeInto(labelled("WP"), "5");
+  await leave(labelled("WP"));
+  expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { wp: { current: 5 } } }]);
+});
+
+test("Escape in a pool field takes the typed value back and sends nothing, then and on leaving", async () => {
+  await mount([asta]);
+  await typeInto(labelled("HP"), "5");
+  expect(labelled("HP")!.value).toBe("5");
+  await keyDown(labelled("HP"), "Escape");
+  expect(labelled("HP")!.value).toBe("9");
+  await leave(labelled("HP"));
+  expect(updates()).toEqual([]);
+});
+
+/** whether the sheet's own Escape handler keeps Radix from closing it */
+function escapeKeepsSheetOpen() {
+  const event = new Event("keydown", { cancelable: true });
+  ui.sheetEscape?.(event);
+  return event.defaultPrevented;
+}
+
+test("Escape leaves the sheet open only over a typed pool value that differs from the saved one", async () => {
+  await mount([asta]);
+  expect(ui.sheetEscape !== undefined).toBe(true);
+  labelled("HP")!.focus();
+  expect(escapeKeepsSheetOpen()).toBe(false);
+  await typeInto(labelled("HP"), "5");
+  expect(escapeKeepsSheetOpen()).toBe(true);
+  named("HP −1")!.focus();
+  expect(escapeKeepsSheetOpen()).toBe(false);
+  await typeInto(labelled("WP"), "11");
+  expect(escapeKeepsSheetOpen()).toBe(false);
+});
+
+test("a pushed value shows in a pool field at once, and a typed value stays until it is set", async () => {
+  await mount([asta]);
+  await typeInto(labelled("HP"), "7");
+  act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 3, max: 14 }, wp: { current: 4, max: 11 } }, active: true }));
+  expect([labelled("HP")!.value, labelled("WP")!.value, reading("HP")]).toEqual(["7", "4", "HP 3 / 14"]);
+  await keyDown(labelled("HP"), "Enter");
+  expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { hp: { current: 7 } } }]);
+});
+
+test("a typed pool value is sent while another quick change or a roll is on its way", async () => {
+  const finishUpdate = holdAnswer("char.update", asta);
+  const finishRoll = holdAnswer("roll", { value: 14, rolls: [7], keptIndex: 0, outcome: "success" });
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  await click(named("HP −1"));
+  await typeInto(labelled("WP"), "5");
+  await keyDown(labelled("WP"), "Enter");
+  expect(updates()).toStrictEqual([
+    { characterId: asta.id, patch: { hp: { current: 8 } } },
+    { characterId: asta.id, patch: { wp: { current: 5 } } },
+  ]);
+  await finishUpdate();
+  await finishRoll();
 });
 
 test.each([
@@ -413,11 +628,14 @@ const rollButtons = () => Array.from(rollSection()?.querySelectorAll<HTMLButtonE
 const skillRows = () => Array.from(rollSection()?.querySelectorAll("li span") ?? []).map((span) => span.textContent);
 const rollNames = () => rollButtons().map((button) => button.getAttribute("aria-label"));
 const rolls = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "roll");
-const rollAlert = () => rollSection()?.querySelector('[role="alert"]')?.textContent;
-const rollStatus = () => rollSection()?.querySelector('[role="status"]')?.textContent;
+const alerts = () => Array.from(valueField()?.querySelectorAll('[role="alert"]') ?? [], (alert) => alert.textContent!);
+const rollAlert = () => alerts().find((text) => text.startsWith("Not rolled"));
+const rollStatus = () => valueField()?.querySelector('[role="status"]')?.textContent;
 const checkedMode = () => ["No boon or bane", "Boon", "Bane"].filter((text) => labelled(text)?.checked);
-/** what the server answers a skill roll with; the sheet reads only the outcome */
-const checkResult = (outcome: CheckOutcome): CheckResult => ({ value: 14, rolls: [7], keptIndex: 0, outcome });
+/** the die a roll with this outcome keeps against a value of 14 */
+const DIE = { success: 7, failure: 17, dragon: 1, demon: 20 };
+/** what the server answers a skill roll with */
+const checkResult = (outcome: CheckOutcome): CheckResult => ({ value: 14, rolls: [DIE[outcome]], keptIndex: 0, outcome });
 const answerRolls = (outcome: CheckOutcome) => (sdk.answers.roll = async () => checkResult(outcome));
 /** the text of what a Roll button points to with aria-describedby */
 const describedBy = (button: HTMLButtonElement) => document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent;
@@ -451,7 +669,38 @@ test("Roll sends only the skill's index, no value, name or mode, then says what 
   await mount([withSkills(sneaking, awareness)]);
   await click(named("Roll Awareness (9)"));
   expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 1 }]);
-  expect(rollStatus()).toBe("Rolled Awareness: Failure.");
+  expect(rollStatus()).toBe("Rolled Awareness (14): 17 · Failure");
+});
+
+test("the result names the skill, the value the server rolled against, the die and the outcome", async () => {
+  sdk.answers.roll = async () => ({ value: 14, rolls: [17], keptIndex: 0, outcome: "failure" });
+  await mount([asta]);
+  expect(rollStatus()).toBe("");
+  await click(named("Roll Sneaking (14)"));
+  expect(rollStatus()).toBe("Rolled Sneaking (14): 17 · Failure");
+});
+
+test("the result shows the value from the server's answer, not the one on the sheet", async () => {
+  sdk.answers.roll = async () => ({ value: 13, rolls: [5], keptIndex: 0, outcome: "success" });
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect(rollStatus()).toBe("Rolled Sneaking (13): 5 · Success");
+});
+
+test("with a bane the result shows the die that was kept, not the first one", async () => {
+  sdk.answers.roll = async () => ({ value: 14, mode: "bane", rolls: [3, 17], keptIndex: 1, outcome: "failure" });
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect(rollStatus()).toBe("Rolled Sneaking (14): 17 · Failure");
+});
+
+test("the result stands in a frame of the host's card, and without a result the status is there, empty and unframed", async () => {
+  answerRolls("success");
+  await mount([asta]);
+  const frame = () => valueField()!.querySelector('[role="status"]')!.parentElement!;
+  expect([rollStatus(), frame().className, frame().style.padding]).toEqual(["", "", ""]);
+  await click(named("Roll Sneaking (14)"));
+  expect([frame().className, frame().style.padding]).toEqual(["rounded-md border bg-card", "8px 10px"]);
 });
 
 test.each([
@@ -464,17 +713,26 @@ test.each([
   expect(checkedMode()).toEqual([text]);
   await click(named("Roll Sneaking (14)"));
   expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 0, mode }]);
-  expect([checkedMode(), rollStatus()]).toEqual([["No boon or bane"], "Rolled Sneaking: Success."]);
+  expect([checkedMode(), rollStatus()]).toEqual([["No boon or bane"], "Rolled Sneaking (14): 7 · Success"]);
 });
 
 test.each([
-  ["dragon", "Rolled Sneaking: Dragon. Sneaking is marked for advancement."],
-  ["demon", "Rolled Sneaking: Demon. Sneaking is marked for advancement."],
-] as const)("a %s says the skill is marked for advancement", async (outcome, status) => {
+  ["dragon", "Rolled Sneaking (14): 1 · Dragon · ◆ marked for advancement"],
+  ["demon", "Rolled Sneaking (14): 20 · Demon · ◆ marked for advancement"],
+] as const)("a %s says the skill is marked for advancement, with the diamond hidden from a screen reader", async (outcome, status) => {
   answerRolls(outcome);
   await mount([withSkills(awareness, sneaking)]);
   await click(named("Roll Sneaking (14)"));
   expect([rolls(), rollStatus()]).toEqual([[{ kind: "skill", skillIndex: 1 }], status]);
+  const hidden = Array.from(valueField()!.querySelectorAll('[role="status"] [aria-hidden="true"]'), (element) => element.textContent);
+  expect(hidden).toEqual(["◆"]);
+});
+
+test.each(["success", "failure"] as const)("a %s is not marked for advancement", async (outcome) => {
+  answerRolls(outcome);
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect([rollStatus()?.includes("◆"), rollStatus()?.includes("marked for advancement")]).toEqual([false, false]);
 });
 
 test("a skill name is shown trimmed, and a blank one as an unnamed skill that rolls as a check", async () => {
@@ -485,9 +743,9 @@ test("a skill name is shown trimmed, and a blank one as an unnamed skill that ro
   ]);
   answerRolls("success");
   await click(named("Roll Sneaking (14)"));
-  expect(rollStatus()).toBe("Rolled Sneaking: Success.");
+  expect(rollStatus()).toBe("Rolled Sneaking (14): 7 · Success");
   await click(named("Roll unnamed skill (9)"));
-  expect(rollStatus()).toBe("Rolled a check: Success.");
+  expect(rollStatus()).toBe("Rolled a check (14): 7 · Success");
   answerRolls("dragon");
   await click(named("Roll unnamed skill (9)"));
   expect(rolls()).toStrictEqual([
@@ -495,7 +753,7 @@ test("a skill name is shown trimmed, and a blank one as an unnamed skill that ro
     { kind: "skill", skillIndex: 1 },
     { kind: "skill", skillIndex: 1 },
   ]);
-  expect(rollStatus()).toBe("Rolled a check: Dragon. The skill is marked for advancement.");
+  expect(rollStatus()).toBe("Rolled a check (14): 1 · Dragon · ◆ marked for advancement");
 });
 
 test("a skill marked for advancement says so in its row, and a push marks or clears it without reloading", async () => {
@@ -516,7 +774,7 @@ test("a second Roll before the answer sends nothing; the buttons are marked disa
   const button = named("Roll Sneaking (14)")!;
   expect([rolls().length, button.getAttribute("aria-disabled"), button.disabled, hasFocus(button), button.style.opacity]).toEqual([1, "true", false, true, ""]);
   await finish();
-  expect([button.hasAttribute("aria-disabled"), rollStatus()]).toEqual([false, "Rolled Sneaking: Success."]);
+  expect([button.hasAttribute("aria-disabled"), rollStatus()]).toEqual([false, "Rolled Sneaking (14): 7 · Success"]);
 });
 
 test("a roll on its way does not hold up a quick change, and a quick change on its way does not hold up a roll", async () => {
@@ -533,16 +791,16 @@ test("a roll on its way does not hold up a quick change, and a quick change on i
   await finishUpdate();
 });
 
-test("a refused roll clears the last Rolled line, shows the server's sentence with its code as an alert in the section and keeps the choice", async () => {
+test("a refused roll clears the last Rolled line, shows the server's sentence with its code as an alert in the value field and keeps the choice", async () => {
   let refuse = false;
   sdk.answers.roll = () => (refuse ? Promise.reject(new Error(NO_WRITE)) : Promise.resolve(checkResult("failure")));
   await mount([asta]);
   await click(named("Roll Sneaking (14)"));
-  expect(rollStatus()).toBe("Rolled Sneaking: Failure.");
+  expect(rollStatus()).toBe("Rolled Sneaking (14): 17 · Failure");
   refuse = true;
   await click(labelled("Bane"));
   await click(named("Roll Sneaking (14)"));
-  expect([rollAlert(), checkedMode(), rollStatus()]).toEqual([`Not rolled: ${NO_WRITE}`, ["Bane"], ""]);
+  expect([alerts(), checkedMode(), rollStatus()]).toEqual([[`Not rolled: ${NO_WRITE}`], ["Bane"], ""]);
   expect(sheetText()).not.toContain("Not saved");
 });
 
@@ -550,7 +808,18 @@ test("a refused quick change shows no Not rolled line", async () => {
   sdk.answers["char.update"] = () => Promise.reject(new Error("Character not found."));
   await mount([asta]);
   await click(named("HP +1"));
-  expect([alertText(), sheetText().includes("Not rolled")]).toEqual(["Not saved: Character not found.", false]);
+  expect([alerts(), sheetText().includes("Not rolled")]).toEqual([["Not saved: Character not found."], false]);
+});
+
+test("a refused quick change and a refused roll each show their own alert, after the status in the value field", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("Character not found."));
+  sdk.answers.roll = () => Promise.reject(new Error(NO_WRITE));
+  await mount([asta]);
+  await click(named("HP +1"));
+  await click(named("Roll Sneaking (14)"));
+  expect(alerts()).toEqual(["Not saved: Character not found.", `Not rolled: ${NO_WRITE}`]);
+  expect(Array.from(valueField()!.children).map(partOf).slice(-3)).toEqual(["status", "P", "P"]);
+  expect(Array.from(sheet()!.querySelectorAll('[role="alert"]')).length).toBe(2);
 });
 
 test.each([
@@ -566,9 +835,16 @@ test.each([
   expect([title(), rollAlert()]).toEqual(["Brann", undefined]);
   refuse = false;
   await click(named("Roll Sneaking (14)"));
-  expect(rollStatus()).toBe("Rolled Sneaking: Success.");
+  expect(rollStatus()).toBe("Rolled Sneaking (14): 7 · Success");
   await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: asta.id }));
   expect([title(), rollStatus()]).toEqual(["Asta", ""]);
+});
+
+test("another character shown has no typed pool value of the one before", async () => {
+  await mount([asta, { ...brann, hp: { current: 2, max: 14 } }]);
+  await typeInto(labelled("HP"), "7");
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: brann.id }));
+  expect([title(), labelled("HP")!.value]).toEqual(["Brann", "2"]);
 });
 
 test.each([
@@ -601,12 +877,12 @@ test("a locked click after the channel closes leaves the status line as it was",
   answerRolls("success");
   await mount([withSkills(sneaking)]);
   await click(named("Roll Sneaking (14)"));
-  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking: Success.", 1]);
+  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking (14): 7 · Success", 1]);
   sdk.selectedChannelId = undefined;
   act(() => sdk.push({ type: "character", character: withSkills(sneaking), active: true }));
   expect(named("Roll Sneaking (14)")?.getAttribute("aria-disabled")).toBe("true");
   await click(named("Roll Sneaking (14)"));
-  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking: Success.", 1]);
+  expect([rollStatus(), rolls().length]).toEqual(["Rolled Sneaking (14): 7 · Success", 1]);
 });
 
 test("the plugin registers the voice sheet beside camera and screen share", () => {
@@ -620,13 +896,17 @@ test("the plugin registers the check card under the component name the server se
 const NO_PUSH = "ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.";
 const PUSH_TAKEN = "ROLL_PUSH_TAKEN: That condition is already active. Choose another one.";
 const ALL_ACTIVE = "All conditions are active, so this roll cannot be pushed.";
+const NO_DEMON_PUSH = "A Demon cannot be pushed.";
+const PUSH_PROMPT = "Push the roll and take a condition:";
 
-const pushGroup = () => rollSection()?.querySelector('[role="group"]') ?? undefined;
+const pushGroup = () => valueField()?.querySelector('[role="group"]') ?? undefined;
 const hasPushGroup = () => pushGroup() !== undefined;
-/** the visible line the group is named by */
+/** the visible sentence the group is named by */
 const pushLabel = () => document.getElementById(pushGroup()?.getAttribute("aria-labelledby") ?? "")?.textContent;
-const conditionChoice = () => labelled("Condition to take");
-const conditionOptions = () => Array.from(conditionChoice()?.options ?? []).map((option) => [option.textContent, option.value, option.disabled]);
+const pushButtons = () => Array.from(pushGroup()?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+const pushNames = () => pushButtons().map((button) => button.textContent);
+/** the offer's button for a condition */
+const pushWith = (name: string) => pushButtons().find((button) => button.textContent === name);
 const pushes = () => rolls().filter((payload) => (payload as { kind: string }).kind === "push");
 /** skill rolls fail, pushes show `outcome` */
 const answerFailThenPush = (outcome: CheckOutcome) =>
@@ -638,41 +918,31 @@ async function failSneaking(character: CharacterView = asta, outcome: CheckOutco
   await click(named("Roll Sneaking (14)"));
 }
 
-test("after a failed roll the section offers a push: a group named by its line, an empty choice, the conditions not active in order, and a locked Push", async () => {
+test("after a failed roll the result offers a push: a group named by its sentence with one outline button per condition not active, in order and named as shown", async () => {
   answerRolls("failure");
   await mount([asta]);
   expect(hasPushGroup()).toBe(false);
   await click(named("Roll Sneaking (14)"));
-  expect([pushLabel(), conditionChoice()?.value]).toEqual(["Push Sneaking: take a condition", ""]);
+  expect([pushLabel(), sheetText().includes(NO_DEMON_PUSH)]).toEqual([PUSH_PROMPT, false]);
   // Asta is dazed already.
-  expect(conditionOptions()).toEqual([
-    ["Choose a condition", "", true],
-    ["Exhausted", "exhausted", false],
-    ["Sickly", "sickly", false],
-    ["Angry", "angry", false],
-    ["Scared", "scared", false],
-    ["Disheartened", "disheartened", false],
+  expect(pushButtons().map((button) => [button.textContent, button.dataset.variant, button.getAttribute("aria-label"), button.hasAttribute("aria-disabled")])).toEqual([
+    ["Exhausted", "outline", null, false],
+    ["Sickly", "outline", null, false],
+    ["Angry", "outline", null, false],
+    ["Scared", "outline", null, false],
+    ["Disheartened", "outline", null, false],
   ]);
-  const button = named("Push Sneaking")!;
-  expect([button.textContent, button.dataset.variant, button.getAttribute("aria-disabled"), button.disabled, button.style.opacity]).toEqual([
-    "Push",
-    "outline",
-    "true",
-    false,
-    "0.5",
-  ]);
-  await click(button);
-  expect(pushes()).toEqual([]);
+  const frame = valueField()!.querySelector('[role="status"]')!.parentElement!;
+  expect(frame.querySelector('[role="group"]') !== null).toBe(true);
 });
 
-test("Push sends exactly the chosen condition, a second click before the answer sends nothing, and the answer says what was pushed and ends the offer", async () => {
+test("a condition button sends exactly the push with it, a second click before the answer sends nothing, and the answer says what was pushed and ends the offer", async () => {
   await failSneaking();
-  await choose(conditionChoice()!, "angry");
-  expect([named("Push Sneaking")!.hasAttribute("aria-disabled"), named("Push Sneaking")!.style.opacity]).toEqual([false, ""]);
-  const finish = holdAnswer("roll", checkResult("success"));
-  await press(named("Push Sneaking"));
-  await click(named("Push Sneaking"));
-  const button = named("Push Sneaking")!;
+  const finish = holdAnswer("roll", { value: 14, rolls: [4], keptIndex: 0, outcome: "success" });
+  await press(pushWith("Angry"));
+  await click(pushWith("Angry"));
+  await click(pushWith("Scared"));
+  const button = pushWith("Angry")!;
   expect([rolls(), button.getAttribute("aria-disabled"), button.disabled, hasFocus(button), button.style.opacity]).toStrictEqual([
     [{ kind: "skill", skillIndex: 0 }, { kind: "push", condition: "angry" }],
     "true",
@@ -681,41 +951,55 @@ test("Push sends exactly the chosen condition, a second click before the answer 
     "",
   ]);
   await finish();
-  expect([rollStatus(), hasPushGroup(), sheetText().includes(ALL_ACTIVE)]).toEqual(["Pushed Sneaking, took Angry: Success.", false, false]);
+  expect([rollStatus(), hasPushGroup(), sheetText().includes(ALL_ACTIVE)]).toEqual(["Pushed Sneaking, took Angry: 4 · Success", false, false]);
 });
 
 test.each([
-  ["failure", "Pushed Sneaking, took Angry: Failure."],
-  ["dragon", "Pushed Sneaking, took Angry: Dragon. Sneaking is marked for advancement."],
-  ["demon", "Pushed Sneaking, took Angry: Demon. Sneaking is marked for advancement."],
-] as const)("a pushed %s says so, and a pushed roll is not offered again", async (outcome, status) => {
+  ["failure", "Pushed Sneaking, took Angry: 17 · Failure"],
+  ["dragon", "Pushed Sneaking, took Angry: 1 · Dragon · ◆ marked for advancement"],
+  ["demon", "Pushed Sneaking, took Angry: 20 · Demon · ◆ marked for advancement"],
+] as const)("a pushed %s says so, and a pushed roll is not offered again nor called a Demon that cannot be pushed", async (outcome, status) => {
   await failSneaking(asta, outcome);
-  await choose(conditionChoice()!, "angry");
-  await click(named("Push Sneaking"));
-  expect([rollStatus(), hasPushGroup()]).toEqual([status, false]);
+  await click(pushWith("Angry"));
+  expect([rollStatus(), hasPushGroup(), sheetText().includes(NO_DEMON_PUSH)]).toEqual([status, false, false]);
 });
 
 test("a skill without a name is pushed as a check", async () => {
   answerFailThenPush("success");
   await mount([withSkills({ ...sneaking, name: "  " })]);
   await click(named("Roll unnamed skill (14)"));
-  expect([pushLabel(), named("Push a check") !== undefined]).toEqual(["Push a check: take a condition", true]);
-  await choose(conditionChoice()!, "scared");
-  await click(named("Push a check"));
-  expect(rollStatus()).toBe("Pushed a check, took Scared: Success.");
+  expect(pushLabel()).toBe(PUSH_PROMPT);
+  await click(pushWith("Scared"));
+  expect([pushes(), rollStatus()]).toEqual([[{ kind: "push", condition: "scared" }], "Pushed a check, took Scared: 7 · Success"]);
 });
 
-test.each(["success", "dragon", "demon"] as const)("after a %s there is no push to offer", async (outcome) => {
+test.each([
+  ["success", false],
+  ["dragon", false],
+  ["demon", true],
+] as const)("after a %s there is no push to offer, and only a Demon is said to be one that cannot be pushed (%p)", async (outcome, saysDemon) => {
   answerRolls(outcome);
   await mount([asta]);
   await click(named("Roll Sneaking (14)"));
-  expect([hasPushGroup(), named("Push Sneaking") === undefined, sheetText().includes(ALL_ACTIVE)]).toEqual([false, true, false]);
+  expect([hasPushGroup(), pushButtons().length, sheetText().includes(ALL_ACTIVE), valueField()!.textContent!.includes(NO_DEMON_PUSH)]).toEqual([false, 0, false, saysDemon]);
+});
+
+test("the next Roll takes the Demon sentence away at once", async () => {
+  answerRolls("demon");
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect(sheetText().includes(NO_DEMON_PUSH)).toBe(true);
+  const finish = holdAnswer("roll", checkResult("success"));
+  await click(named("Roll Sneaking (14)"));
+  expect(sheetText().includes(NO_DEMON_PUSH)).toBe(false);
+  await finish();
+  expect([sheetText().includes(NO_DEMON_PUSH), rollStatus()]).toEqual([false, "Rolled Sneaking (14): 7 · Success"]);
 });
 
 test("with all six conditions active a failed roll says it cannot be pushed instead of offering it", async () => {
   const conditions = { exhausted: true, sickly: true, dazed: true, angry: true, scared: true, disheartened: true };
   await failSneaking({ ...asta, conditions });
-  expect([hasPushGroup(), named("Push Sneaking") === undefined, rollSection()?.textContent?.includes(ALL_ACTIVE)]).toEqual([false, true, true]);
+  expect([hasPushGroup(), pushButtons().length, valueField()?.textContent?.includes(ALL_ACTIVE)]).toEqual([false, 0, true]);
 });
 
 test("the next Roll ends the offer at once, and a success leaves none", async () => {
@@ -724,14 +1008,13 @@ test("the next Roll ends the offer at once, and a success leaves none", async ()
   await click(named("Roll Sneaking (14)"));
   expect(hasPushGroup()).toBe(false);
   await finish();
-  expect([hasPushGroup(), rollStatus()]).toEqual([false, "Rolled Sneaking: Success."]);
+  expect([hasPushGroup(), rollStatus()]).toEqual([false, "Rolled Sneaking (14): 7 · Success"]);
 });
 
-test("a second failed roll offers the push afresh, with no condition chosen", async () => {
+test("a second failed roll offers the push afresh", async () => {
   await failSneaking();
-  await choose(conditionChoice()!, "angry");
   await click(named("Roll Sneaking (14)"));
-  expect([hasPushGroup(), conditionChoice()?.value]).toEqual([true, ""]);
+  expect([hasPushGroup(), pushNames().length, rolls().length]).toEqual([true, 5, 2]);
 });
 
 test.each([
@@ -751,8 +1034,7 @@ test.each([
 test("a push refused with ROLL_NO_PUSH ends the offer and says why", async () => {
   await failSneaking();
   sdk.answers.roll = () => Promise.reject(new Error(NO_PUSH));
-  await choose(conditionChoice()!, "angry");
-  await click(named("Push Sneaking"));
+  await click(pushWith("Angry"));
   expect([hasPushGroup(), rollAlert(), rollStatus()]).toEqual([false, `Not rolled: ${NO_PUSH}`, ""]);
 });
 
@@ -760,8 +1042,7 @@ test("a push refused with ROLL_NO_PUSH in German ends the offer too, as it arriv
   const german = "ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.";
   await failSneaking();
   sdk.answers.roll = () => Promise.reject(new Error(german));
-  await choose(conditionChoice()!, "angry");
-  await click(named("Push Sneaking"));
+  await click(pushWith("Angry"));
   expect([hasPushGroup(), rollAlert()]).toEqual([false, `Not rolled: ${german}`]);
 });
 
@@ -774,35 +1055,29 @@ test.each([
 ])("a push refused with another sentence (%s) keeps the offer and says why below it", async (message) => {
   await failSneaking();
   sdk.answers.roll = () => Promise.reject(new Error(message));
-  await choose(conditionChoice()!, "angry");
-  await click(named("Push Sneaking"));
-  const alert = rollSection()!.querySelector('[role="alert"]')!;
+  await click(pushWith("Angry"));
+  const alert = valueField()!.querySelector('[role="alert"]')!;
   expect([hasPushGroup(), rollAlert(), Boolean(pushGroup()!.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual([
     true,
     `Not rolled: ${message}`,
     true,
   ]);
   sdk.answers.roll = async () => checkResult("failure");
-  await click(named("Push Sneaking"));
-  expect([pushes().length, rollAlert(), rollStatus()]).toEqual([2, undefined, "Pushed Sneaking, took Angry: Failure."]);
+  await click(pushWith("Angry"));
+  expect([pushes().length, rollAlert(), rollStatus()]).toEqual([2, undefined, "Pushed Sneaking, took Angry: 17 · Failure"]);
 });
 
-test("a character push that makes the chosen condition active takes it out of the choice, which is empty again; another one keeps the choice", async () => {
+test("a character push that makes a condition active takes its button out of the offer, and the others still push", async () => {
   await failSneaking();
-  await choose(conditionChoice()!, "angry");
   act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, scared: true } }, active: true }));
-  expect([conditionChoice()!.value, conditionOptions().map(([text]) => text)]).toEqual(["angry", ["Choose a condition", "Exhausted", "Sickly", "Angry", "Disheartened"]]);
+  expect(pushNames()).toEqual(["Exhausted", "Sickly", "Angry", "Disheartened"]);
   act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, scared: true, angry: true } }, active: true }));
-  expect([conditionChoice()!.value, conditionOptions().map(([text]) => text), named("Push Sneaking")!.getAttribute("aria-disabled")]).toEqual([
-    "",
-    ["Choose a condition", "Exhausted", "Sickly", "Disheartened"],
-    "true",
-  ]);
-  await click(named("Push Sneaking"));
-  expect(pushes()).toEqual([]);
+  expect([pushNames(), pushWith("Angry") === undefined]).toEqual([["Exhausted", "Sickly", "Disheartened"], true]);
+  await click(pushWith("Sickly"));
+  expect(pushes()).toEqual([{ kind: "push", condition: "sickly" }]);
 });
 
-test("with the offer shown, its choice and Push button follow the Roll buttons", async () => {
+test("with the offer shown, its condition buttons stand in the value field, after the toggles and before the rolls", async () => {
   sdk.hotkeysEnabled = true;
   answerRolls("failure");
   await mount([asta, brann]);
@@ -814,12 +1089,14 @@ test("with the offer shown, its choice and Push button follow the Roll buttons",
   expect(usable.map(nameOf)).toEqual([
     "Active character",
     "HP −1",
+    "HP",
     "HP +1",
     "WP −1",
+    "WP",
     "WP +1",
+    ...CONDITION_NAMES,
     "Exhausted",
     "Sickly",
-    "Dazed",
     "Angry",
     "Scared",
     "Disheartened",
@@ -827,18 +1104,14 @@ test("with the offer shown, its choice and Push button follow the Roll buttons",
     "Boon",
     "Bane",
     "Roll Sneaking (14)",
-    "Condition to take",
-    "Push Sneaking",
     "Not bound",
   ]);
-  expect(describedBy(named("Push Sneaking")!)).toBe("Rolls go to: #General");
 });
 
-test("after a push the condition's quick change shows the value the character push brings", async () => {
+test("after a push the condition's toggle shows the value the character push brings", async () => {
   await failSneaking();
-  await choose(conditionChoice()!, "angry");
-  await click(named("Push Sneaking"));
-  expect(labelled("Angry")!.checked).toBe(false);
+  await click(pushWith("Angry"));
+  expect(pressed("Angry")).toBe("false");
   act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, angry: true } }, active: true }));
-  expect([labelled("Angry")!.checked, labelled("Dazed")!.checked, rollStatus()]).toEqual([true, true, "Pushed Sneaking, took Angry: Success."]);
+  expect([pressed("Angry"), pressed("Dazed"), rollStatus()]).toEqual(["true", "true", "Pushed Sneaking, took Angry: 7 · Success"]);
 });

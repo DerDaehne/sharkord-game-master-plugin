@@ -398,7 +398,7 @@ test("the voice sheet's last roll result follows a change of language", async ()
 
   act(() => setUserData({ language: "de" }));
 
-  expect([before, statusTexts(voice.querySelector("[data-sheet]")!)]).toEqual([["Rolled Sneaking: Success."], ["Sneaking gewürfelt: Erfolg."]]);
+  expect([before, statusTexts(voice.querySelector("[data-sheet]")!)]).toEqual([["Rolled Sneaking (14): 7 · Success"], ["Sneaking (14) gewürfelt: 7 · Erfolg"]]);
 });
 
 /** What the page asked the server to adopt as the user's language, oldest first. */
