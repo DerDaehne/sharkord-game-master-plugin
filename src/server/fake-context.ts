@@ -26,6 +26,10 @@ export type FakeOptions = {
   voice?: Map<number, number[]>;
   /** each storage read and write waits a moment, so concurrent requests interleave */
   slowStorage?: boolean;
+  /** direct message conversations between users: hidden from the plugin, and closed to its messages */
+  dms?: number[];
+  /** channels no user may see or write in */
+  hiddenChannels?: number[];
 };
 
 const DEFAULT_LIST_LIMIT = 100;
@@ -43,6 +47,8 @@ export function fakeContext(options: FakeOptions) {
   const errors: string[] = [];
   const settings = { gmRole: options.gmRole };
   const voice = options.voice ?? new Map<number, number[]>();
+  const dms = options.dms ?? [];
+  const hiddenChannels = options.hiddenChannels ?? [];
   const permissions = new Map<string, PermissionDefinition>();
   /** what each registered command and action asked the host to check, by "command:name" or "action:name" */
   const policies = new Map<string, Policy>();
@@ -116,7 +122,7 @@ export function fakeContext(options: FakeOptions) {
     permissions: {
       register: declare,
       userCan: async () => true,
-      userCanInChannel: async () => true,
+      userCanInChannel: async (_userId: number, channelId: number) => !hiddenChannels.includes(channelId),
     },
     ui: { enable: () => {}, disable: () => {} },
     logger: { log: () => {}, debug: () => {}, error: (message: string) => errors.push(message) },
@@ -128,6 +134,12 @@ export function fakeContext(options: FakeOptions) {
     },
     channels: {
       list: async () => [{ id: 1, type: "TEXT" }, ...[...voice.keys(), 99].map((id) => ({ id, type: "VOICE" }))],
+      // ponytail: every id that is not a direct message is a text channel; add a channel list to the options when a test needs a deleted one.
+      get: async (channelId: number, { userId }: { userId?: number } = {}) => {
+        if (dms.includes(channelId)) return undefined;
+        if (userId !== undefined && hiddenChannels.includes(channelId)) return undefined;
+        return { id: channelId, type: "TEXT" };
+      },
     },
     voice: {
       getState: (channelId: number) => {
@@ -152,6 +164,7 @@ export function fakeContext(options: FakeOptions) {
     },
     messages: {
       send: async (channelId: number, content: string, options: { parentMessageId?: number; components?: unknown } = {}) => {
+        if (dms.includes(channelId)) throw new Error("Plugins can only send to their own direct messages.");
         const messageId = ++lastMessageId;
         messageLog.set(messageId, { channelId, content, components: options.components ?? null, pinned: false, edits: 0, parentMessageId: options.parentMessageId });
         return { messageId };

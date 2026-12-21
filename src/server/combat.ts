@@ -73,6 +73,10 @@ class CombatCommand {
     const sub = this.readSubcommand(args);
     if (invoker.channelId === undefined) fail("COMBAT_NO_CHANNEL", "No channel is open. Open a text channel and try again.");
     const channelId = invoker.channelId!;
+    // The host hides direct messages from a plugin and refuses its messages there, so the tracker could not be posted.
+    if (!(await this.ctx.channels.get(channelId))) {
+      fail("COMBAT_IN_DM", "A combat cannot run in a direct message. Open a text channel and try again.");
+    }
     return this.queue.run(channelId, () => this[sub](channelId, invoker, args));
   };
 

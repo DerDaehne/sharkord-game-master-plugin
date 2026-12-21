@@ -234,7 +234,7 @@ function readPayload(payload: unknown): RollPayload {
 }
 
 async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string, rollDie: RollDie): Promise<RollResult> {
-  const channelId = openChannel(invoker);
+  const channelId = await openChannel(ctx, invoker);
   const result = roll(notation, rollDie);
   await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker), result), {
     parentMessageId: invoker.parentMessageId,
@@ -246,7 +246,7 @@ async function postRoll(ctx: Context, invoker: TInvokerContext, notation: string
 
 /** `taken`: the condition a push took, which the message names. */
 async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, label }: Check, rollDie: RollDie, taken?: ConditionKey): Promise<CheckResult> {
-  const channelId = openChannel(invoker);
+  const channelId = await openChannel(ctx, invoker);
   const result = rollCheck(value, mode, rollDie);
   await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker), result, label, taken), {
     parentMessageId: invoker.parentMessageId,
@@ -256,9 +256,17 @@ async function postCheck(ctx: Context, invoker: TInvokerContext, { value, mode, 
   return result;
 }
 
-function openChannel(invoker: TInvokerContext): number {
+/**
+ * Every roll into a channel asks here before a die falls or anything is saved.
+ * The host hides direct messages from a plugin and refuses its messages there; asked without the
+ * caller's id, so a channel the caller cannot see is not taken for one.
+ */
+async function openChannel(ctx: Context, invoker: TInvokerContext): Promise<number> {
   if (invoker.channelId === undefined) {
     throw new Error("ROLL_NO_CHANNEL: No channel is open. Open a text channel and roll again.");
+  }
+  if (!(await ctx.channels.get(invoker.channelId))) {
+    throw new Error("ROLL_IN_DM: Dice cannot be rolled into a direct message. Open a text channel and roll again.");
   }
   return invoker.channelId;
 }
@@ -266,7 +274,7 @@ function openChannel(invoker: TInvokerContext): number {
 // The host checks this before a command runs, but lets an action through with the right to view
 // the channel alone, and the plugin's messages.send asks no rights at all.
 async function assertCanWrite(ctx: Context, invoker: TInvokerContext) {
-  const channelId = openChannel(invoker);
+  const channelId = await openChannel(ctx, invoker);
   const canWrite =
     (await ctx.permissions.userCan(invoker.userId, Permission.SEND_MESSAGES)) &&
     (await ctx.permissions.userCanInChannel(invoker.userId, channelId, ChannelPermission.SEND_MESSAGES));
