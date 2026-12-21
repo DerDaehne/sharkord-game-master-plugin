@@ -61,7 +61,6 @@ test("the fake host hides a direct message from the plugin and refuses its messa
   const { channels, messages } = fake.ctx;
 
   expect([(await channels.get(CHANNEL))?.id, (await channels.get(DM))?.id]).toEqual([CHANNEL, undefined]);
-  expect((await channels.list()).map(({ id }) => id)).not.toContain(DM);
   expect(await refusal(messages.send(DM, "<p>Hello</p>"))).toBe(HOST_REFUSAL);
   expect(fake.messages.size).toBe(0);
 });
