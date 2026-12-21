@@ -175,6 +175,12 @@ function partOf(child: Element): string {
   return toggles.length > 0 ? toggles.join(" ") : child.tagName;
 }
 
+test("the value field is a region named by its heading, \"Quick changes\"", async () => {
+  await mount([asta]);
+  const name = document.getElementById(valueField()!.getAttribute("aria-labelledby") ?? "");
+  expect([name?.tagName, name?.textContent]).toEqual(["H2", "Quick changes"]);
+});
+
 test("the value field follows the header and the choice and holds the HP row and bar, the WP row and bar, the six conditions and the status in this order", async () => {
   await mount([asta, brann]);
   const first = (child: Element) => child.querySelector("h2, label")?.textContent;
