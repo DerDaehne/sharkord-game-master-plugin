@@ -1698,6 +1698,31 @@ test("a refused save scrolls the fixed place off the focused push button, but no
   expect([alerts(), rollPlace().scrollTop]).toEqual([["Not saved: The plugin is not running."], 56]);
 });
 
+test("an error over the focused push button scrolls the fixed place once, on from where it stands, and nothing around it", async () => {
+  const intoView: string[] = [];
+  const original = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = function () {
+    intoView.push(this.tagName);
+  };
+  try {
+    await failSneaking();
+    sdk.answers.roll = () => Promise.reject(new Error(NO_WRITE));
+    rollPlace().scrollTop = 10;
+    await withEdges(128, 72, async () => {
+      await press(pushWith("Disheartened"));
+      expect([rollPlace().scrollTop, valueField()!.scrollTop, sheet()!.scrollTop, intoView]).toEqual([66, 0, 0, []]);
+      rollPlace().scrollTop = 5;
+      act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, angry: true } }, active: true }));
+      holdAnswer("char.update", asta);
+      await click(named("HP +1"));
+      await click(pushWith("Disheartened"));
+    });
+    expect([rollPlace().scrollTop, hasFocus(pushWith("Disheartened"))]).toEqual([5, true]);
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original;
+  }
+});
+
 test.each(ROLL_CASES)("with $name the status, the offer, the sentences and every alert stand in the fixed place", async ({ reach, status, offers = 0, says, alerts: alertCount = 0 }) => {
   await reach();
   const place = rollPlace();
