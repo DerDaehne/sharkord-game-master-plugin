@@ -393,7 +393,7 @@ test("the voice sheet's last roll result follows a change of language", async ()
   const voice = render(<VoiceSheet />);
   await act(async () => sdk.resolveList([asta]));
   await click(voice.querySelector("button"));
-  await click(Array.from(voice.querySelectorAll("[data-sheet] li button")).find((button) => button.textContent === "Roll"));
+  await click(Array.from(voice.querySelectorAll("[data-sheet] li button")).find((button) => button.getAttribute("aria-label")?.startsWith("Roll ")));
   const before = statusTexts(voice.querySelector("[data-sheet]")!);
 
   act(() => setUserData({ language: "de" }));

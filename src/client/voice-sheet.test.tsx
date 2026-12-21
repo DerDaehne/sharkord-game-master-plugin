@@ -17,7 +17,7 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { VoiceSheet } = await import("./voice-sheet");
-const { commitPool } = await import("./sheet/controls");
+const { commitPool, wpCostOf } = await import("./sheet/controls");
 const { DragonbanePage } = await import("./dragonbane-page");
 const { components, messageComponents } = await import("./index");
 const { CheckRoll } = await import("./dice-roll");
@@ -147,23 +147,38 @@ test("the button names the sheet, says it opens a dialog and toggles it, reporti
   expect([button.getAttribute("aria-expanded"), isOpen()]).toEqual(["false", false]);
 });
 
-test("with an active character the sheet shows its name, the quick changes, then the whole sheet read-only", async () => {
+test("with an active character the sheet shows its name, the quick changes, the skills and the abilities, and names the page for the rest as text", async () => {
   await mount([asta]);
   expect(title()).toBe("Asta");
-  expect(headings()).toEqual([
+  expect(headings()).toEqual(["Asta", "Quick changes", "Skills", "Abilities"]);
+  const subheadings = Array.from(sheet()!.querySelectorAll("h3"), (heading) => heading.textContent);
+  expect(subheadings).toEqual(["Core skills", "Innate abilities", "Heroic abilities"]);
+  expect([reading("HP"), reading("WP")]).toEqual(["HP 9 / 14", "WP 11 / 11"]);
+  const pointer = Array.from(sheet()!.querySelectorAll("p")).find((line) => line.textContent === "Edit the whole sheet on the Dragonbane page.");
+  const fields = Array.from(sheet()!.querySelectorAll("input, select, textarea"), (field) => sheet()!.querySelector(`label[for="${field.id}"]`)?.textContent);
+  expect([pointer?.closest("button") === null, fields]).toEqual([true, ["HP", "WP"]]);
+});
+
+const order = () =>
+  Array.from(sheet()!.children, (child) => {
+    if (child.querySelector('[role="radiogroup"]')) return "choice of the next roll";
+    return child.querySelector("h2, label")?.textContent ?? child.textContent;
+  });
+
+test("below the value field come the choice of the next roll with the channel line, the skills, the abilities, the page sentence and the hotkey", async () => {
+  await mount([asta, brann]);
+  expect(order()).toEqual([
     "Asta",
+    "Active character",
     "Quick changes",
-    "Roll a skill",
-    "Character",
-    "Attributes and conditions",
-    "Hit points and willpower",
+    "choice of the next roll",
     "Skills",
     "Abilities",
-    "Equipment",
-    "Notes",
+    "Edit the whole sheet on the Dragonbane page.",
+    "Turn on hotkeys in your settings to bind a key to this sheet.",
   ]);
-  expect([reading("HP"), reading("WP")]).toEqual(["HP 9 / 14", "WP 11 / 11"]);
-  expect(sheetText()).toContain("Edit the whole sheet on the Dragonbane page.");
+  const setup = Array.from(sheet()!.children).find((child) => child.querySelector('[role="radiogroup"]'))!;
+  expect(setup.lastElementChild?.textContent).toBe("Rolls go to: #General");
 });
 
 /** what a direct child of the value field is */
@@ -258,27 +273,12 @@ test("each pool has a bar named in full with its limits and value, and a pushed 
   ]);
 });
 
-test("the read-only sheet shows each ability's name, kind and WP cost, locked, without Add or Remove", async () => {
-  await mount([asta]);
-  const section = Array.from(sheet()!.querySelectorAll("section")).find((candidate) => candidate.querySelector("h2")?.textContent === "Abilities")!;
-  const fields = Array.from(section.querySelectorAll<HTMLInputElement & HTMLSelectElement>("input, select"));
-
-  expect(fields.map((field) => [field.tagName === "SELECT" ? field.selectedOptions[0]?.textContent : field.value, field.readOnly || field.disabled])).toEqual([
-    ["Night eyes", true],
-    ["Innate", true],
-    ["", true],
-    ["Steady hand", true],
-    ["Heroic", true],
-    ["3", true],
-  ]);
-  expect(section.querySelectorAll("button").length).toBe(0);
-});
-
-test("only the choice, the quick changes, the rolls and the key picker can be used; the whole sheet below is locked", async () => {
+test("only the choice, the value field, the choice of the next roll, the skill rows, the Use buttons and the key picker can be used, none of them locked", async () => {
   sdk.hotkeysEnabled = true;
   await mount([asta, brann]);
   const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
   const usable = controls.filter((control) => !control.disabled && !control.readOnly);
+  expect(usable.length).toBe(controls.length);
   const nameOf = (control: HTMLElement) =>
     control.getAttribute("aria-label") ?? sheet()!.querySelector(`label[for="${control.id}"]`)?.textContent ?? control.textContent;
   expect(usable.map(nameOf)).toEqual([
@@ -299,11 +299,11 @@ test("only the choice, the quick changes, the rolls and the key picker can be us
     "Boon",
     "Bane",
     "Roll Sneaking (14)",
+    "Use Steady hand (3 WP)",
     "Not bound",
   ]);
   const hp = labelled("HP")!;
   expect([hp.type, hp.min, hp.max, hp.value, labelled("WP")!.max, labelled("WP")!.value]).toEqual(["number", "0", "14", "9", "11", "11"]);
-  expect(controls.length).toBeGreaterThan(usable.length + 20);
   const buttons = Array.from(sheet()!.querySelectorAll("button")).map((button) => button.textContent!);
   expect(buttons.filter((text) => text.startsWith("Add") || text === "Remove")).toEqual([]);
   expect(sheetText()).not.toContain("You have unsaved changes");
@@ -572,6 +572,123 @@ test.each([
   expect(commitPool(text, saved, max)).toBe(value);
 });
 
+test.each([
+  ["3", 3],
+  [" 3 ", 3],
+  ["12", 12],
+  ["007", 7],
+  ["123456789012345", 123456789012345],
+  ["", "passive"],
+  ["  ", "passive"],
+  ["0", "passive"],
+  ["00", "passive"],
+  ["variabel", "variabel"],
+  [" variabel ", "variabel"],
+  ["3 WP", "3 WP"],
+  ["+3", "+3"],
+  ["1.5", "1.5"],
+  ["-1", "-1"],
+  ["３", "３"],
+  ["99999999999999999999", "99999999999999999999"],
+])("the WP cost text %p asks for %p", (text, cost) => {
+  expect(wpCostOf(text)).toBe(cost);
+});
+
+const abilities = (...list: CharacterView["abilities"]) => ({ ...asta, abilities: list });
+const steady = { name: "Steady hand", kind: "heroic" as const, wpCost: "3" };
+const useButton = () => named("Use Steady hand (3 WP)");
+const abilityRows = () =>
+  Array.from(sectionNamed("Abilities")?.querySelectorAll("li") ?? [], (row) => Array.from(row.querySelectorAll("span, button"), (part) => part.textContent));
+
+test("each ability shows its name, its kind and its cost: Use with whole WP, passive for none or 0, the text for a word", async () => {
+  const words = [
+    { name: "Night eyes", kind: "innate" as const, wpCost: "" },
+    { name: "Iron grip", kind: "innate" as const, wpCost: "0" },
+    steady,
+    { name: "Wild magic", kind: "heroic" as const, wpCost: " variabel " },
+  ];
+  await mount([abilities(...words)]);
+  const groups = Array.from(sectionNamed("Abilities")!.querySelectorAll("h3"), (heading) => heading.textContent);
+  expect(groups).toEqual(["Innate abilities", "Heroic abilities"]);
+  expect(abilityRows().map((parts) => [parts[1], parts[2], parts.at(-1)])).toEqual([
+    ["Night eyes", "Innate", "passive"],
+    ["Iron grip", "Innate", "passive"],
+    ["Steady hand", "Heroic", "Use · 3 WP"],
+    ["Wild magic", "Heroic", "variabel"],
+  ]);
+  const badges = Array.from(sectionNamed("Abilities")!.querySelectorAll("[data-badge]"), (badge) => badge.textContent);
+  const buttons = Array.from(sectionNamed("Abilities")!.querySelectorAll("button"), (button) => [button.getAttribute("aria-label"), button.dataset.variant]);
+  expect([badges, buttons]).toEqual([["passive", "passive"], [["Use Steady hand (3 WP)", "outline"]]]);
+});
+
+test("an ability kind without entries has no heading, and without abilities there is no Abilities section", async () => {
+  await mount([abilities(steady)]);
+  expect(Array.from(sectionNamed("Abilities")!.querySelectorAll("h3"), (heading) => heading.textContent)).toEqual(["Heroic abilities"]);
+  act(() => sdk.push({ type: "character", character: abilities(), active: true }));
+  expect([sectionNamed("Abilities") === undefined, headings()]).toEqual([true, ["Asta", "Quick changes", "Skills"]]);
+});
+
+test("Use spends the ability's cost from the saved WP in one update, and the WP region says the new value", async () => {
+  answerUpdates(asta);
+  await mount([asta]);
+  await click(useButton());
+  expect(updates()).toEqual([{ characterId: asta.id, patch: { wp: { current: 8 } } }]);
+  expect(reading("WP")).toBe("WP 8 / 11");
+});
+
+test("Use spends from the WP saved last, also after a change from elsewhere", async () => {
+  await mount([asta]);
+  act(() => sdk.push({ type: "character", character: { ...asta, wp: { current: 6, max: 11 } }, active: true }));
+  await click(useButton());
+  expect(updates()).toEqual([{ characterId: asta.id, patch: { wp: { current: 3 } } }]);
+});
+
+test("with fewer WP than the cost Use is dimmed and marked disabled, says how many are missing and sends nothing", async () => {
+  await mount([{ ...asta, wp: { current: 2, max: 11 } }]);
+  const button = useButton()!;
+  expect([button.getAttribute("aria-disabled"), button.style.opacity, button.disabled, button.title, describedBy(button)]).toEqual([
+    "true",
+    "0.5",
+    false,
+    "1 more WP needed",
+    "1 more WP needed",
+  ]);
+  await press(button);
+  expect([updates(), hasFocus(button)]).toEqual([[], true]);
+});
+
+test("with exactly the cost in WP Use spends all of them, and has no description", async () => {
+  answerUpdates(asta);
+  await mount([{ ...asta, wp: { current: 3, max: 11 } }]);
+  expect([useButton()!.hasAttribute("aria-describedby"), useButton()!.title, useButton()!.hasAttribute("aria-disabled")]).toEqual([false, "", false]);
+  await click(useButton());
+  expect(updates()).toEqual([{ characterId: asta.id, patch: { wp: { current: 0 } } }]);
+});
+
+test("a second Use before the answer sends nothing, and the button is marked disabled meanwhile, not dimmed", async () => {
+  const finish = holdAnswer("char.update", { ...asta, wp: { current: 8, max: 11 } });
+  await mount([asta]);
+  await click(useButton());
+  await click(useButton());
+  expect([updates().length, useButton()!.getAttribute("aria-disabled"), useButton()!.style.opacity]).toEqual([1, "true", ""]);
+  await finish();
+});
+
+test("a refused Use shows the server's message as Not saved", async () => {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("Character not found."));
+  await mount([asta]);
+  await click(useButton());
+  expect(alerts()).toEqual(["Not saved: Character not found."]);
+});
+
+test("Use needs no open channel and does not point to the channel line", async () => {
+  sdk.selectedChannelId = undefined;
+  await mount([asta]);
+  expect([useButton()!.hasAttribute("aria-describedby"), useButton()!.hasAttribute("aria-disabled")]).toEqual([false, false]);
+  await click(useButton());
+  expect([updates().length, rolls().length]).toEqual([1, 0]);
+});
+
 test("without characters the sheet points to the page and has no quick changes", async () => {
   await mount([]);
   expect(title()).toBe("Character sheet");
@@ -691,35 +808,126 @@ const sneaking = asta.skills[0]!;
 const awareness = { ...sneaking, name: "Awareness", attribute: "INT" as const, value: 9 };
 const withSkills = (...skills: CharacterView["skills"]) => ({ ...asta, skills });
 
-const rollSection = () =>
-  Array.from(sheet()?.querySelectorAll("section") ?? []).find((section) => section.querySelector("h2")?.textContent === "Roll a skill");
+const sectionNamed = (name: string) => Array.from(sheet()?.querySelectorAll("section") ?? []).find((section) => section.querySelector("h2")?.textContent === name);
+const rollSection = () => sectionNamed("Skills");
 const rollButtons = () => Array.from(rollSection()?.querySelectorAll<HTMLButtonElement>("li button") ?? []);
-const skillRows = () => Array.from(rollSection()?.querySelectorAll("li span") ?? []).map((span) => span.textContent);
+/** a row's texts, the empty dot left out: name, mark, its screen reader text and value */
+const skillRows = () =>
+  rollButtons().map((button) =>
+    Array.from(button.querySelectorAll("span"))
+      .filter((span) => span.children.length === 0 && span.textContent !== "")
+      .map((span) => span.textContent)
+      .join(" "),
+  );
 const rollNames = () => rollButtons().map((button) => button.getAttribute("aria-label"));
 const rolls = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "roll");
 const alerts = () => Array.from(valueField()?.querySelectorAll('[role="alert"]') ?? [], (alert) => alert.textContent!);
 const rollAlert = () => alerts().find((text) => text.startsWith("Not rolled"));
 const rollStatus = () => valueField()?.querySelector('[role="status"]')?.textContent;
-const checkedMode = () => ["No boon or bane", "Boon", "Bane"].filter((text) => labelled(text)?.checked);
+const modes = () => Array.from(sheet()?.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]') ?? []);
+const modeOption = (text: string) => modes().find((radio) => radio.textContent === text);
+const checkedMode = () => modes().filter((radio) => radio.getAttribute("aria-checked") === "true").map((radio) => radio.textContent);
 /** the die a roll with this outcome keeps against a value of 14 */
 const DIE = { success: 7, failure: 17, dragon: 1, demon: 20 };
 /** what the server answers a skill roll with */
 const checkResult = (outcome: CheckOutcome): CheckResult => ({ value: 14, rolls: [DIE[outcome]], keptIndex: 0, outcome });
 const answerRolls = (outcome: CheckOutcome) => (sdk.answers.roll = async () => checkResult(outcome));
-/** the text of what a Roll button points to with aria-describedby */
-const describedBy = (button: HTMLButtonElement) => document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent;
+/** the texts a button points to with aria-describedby, joined by " / " */
+const describedBy = (button: HTMLButtonElement) =>
+  (button.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" / ");
 
-test("the roll section lists each skill in saved order with its value and a Roll button named after both, below a boon or bane choice", async () => {
+test("each skill is a full-width row in saved order with its name and value, named Roll after both", async () => {
   await mount([withSkills(sneaking, awareness)]);
-  const legend = rollSection()?.querySelector("fieldset legend")?.textContent;
-  const radios = Array.from(rollSection()?.querySelectorAll<HTMLInputElement>('fieldset input[type="radio"]') ?? []);
-  expect([legend, radios.length, new Set(radios.map((radio) => radio.name)).size, checkedMode()]).toEqual(["Next roll", 3, 1, ["No boon or bane"]]);
   expect(skillRows()).toEqual(["Sneaking 14", "Awareness 9"]);
   expect(rollNames()).toEqual(["Roll Sneaking (14)", "Roll Awareness (9)"]);
-  expect(rollButtons().map((button) => [button.textContent, button.dataset.variant])).toEqual([
-    ["Roll", "outline"],
-    ["Roll", "outline"],
+  expect(rollButtons().map((button) => [button.dataset.variant, button.style.width, button.style.justifyContent])).toEqual([
+    ["ghost", "100%", "space-between"],
+    ["ghost", "100%", "space-between"],
   ]);
+});
+
+const dotOf = (button: HTMLButtonElement) => button.querySelector('span[aria-hidden="true"]')?.className;
+
+test("a trained skill shows a dot before its name, an untrained one an empty place", async () => {
+  await mount([withSkills({ ...sneaking, trained: true }, { ...awareness, trained: false })]);
+  expect(rollButtons().map(dotOf)).toEqual(["bg-primary", ""]);
+});
+
+test("the choice of the next roll is a radio group named by its visible line, with three options and none chosen", async () => {
+  await mount([asta]);
+  const group = sheet()!.querySelector('[role="radiogroup"]')!;
+  const name = document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent;
+  const options = modes().map((radio) => [radio.textContent, radio.getAttribute("aria-checked"), radio.dataset.state, radio.tabIndex]);
+  expect([name, options]).toEqual([
+    "Next roll",
+    [
+      ["No boon or bane", "true", "active", 0],
+      ["Boon", "false", "inactive", -1],
+      ["Bane", "false", "inactive", -1],
+    ],
+  ]);
+});
+
+const tabbable = () => modes().filter((radio) => radio.tabIndex === 0).map((radio) => radio.textContent);
+
+test("the arrow keys move the choice of the next roll and its focus, round from either end, and only the chosen option is reached by Tab", async () => {
+  await mount([asta]);
+  await focus(modeOption("No boon or bane"));
+  await keyDown(modeOption("No boon or bane"), "ArrowRight");
+  expect([checkedMode(), tabbable(), hasFocus(modeOption("Boon"))]).toEqual([["Boon"], ["Boon"], true]);
+  await keyDown(modeOption("Boon"), "ArrowDown");
+  expect([checkedMode(), hasFocus(modeOption("Bane"))]).toEqual([["Bane"], true]);
+  await keyDown(modeOption("Bane"), "ArrowRight");
+  expect([checkedMode(), hasFocus(modeOption("No boon or bane"))]).toEqual([["No boon or bane"], true]);
+  await keyDown(modeOption("No boon or bane"), "ArrowLeft");
+  expect([checkedMode(), tabbable(), hasFocus(modeOption("Bane"))]).toEqual([["Bane"], ["Bane"], true]);
+  await keyDown(modeOption("Bane"), "ArrowUp");
+  expect(checkedMode()).toEqual(["Boon"]);
+});
+
+test("Space chooses the focused option of the next roll, and another key changes nothing", async () => {
+  await mount([asta]);
+  modeOption("Bane")!.focus();
+  await keyDown(modeOption("Bane"), "a");
+  expect(checkedMode()).toEqual(["No boon or bane"]);
+  await keyDown(modeOption("Bane"), " ");
+  expect([checkedMode(), tabbable()]).toEqual([["Bane"], ["Bane"]]);
+});
+
+test("the skills stand under Core, Weapon and Secondary skills, each group in saved order", async () => {
+  const bows = { ...sneaking, name: "Bows", attribute: "AGL" as const, value: 12 };
+  const juggling = { ...sneaking, name: "Juggling", value: 8 };
+  await mount([withSkills(bows, sneaking, juggling)]);
+  const groups = Array.from(rollSection()!.querySelectorAll("h3"), (heading) => [
+    heading.textContent,
+    Array.from(heading.nextElementSibling!.querySelectorAll("button"), (button) => button.getAttribute("aria-label")),
+  ]);
+  expect(groups).toEqual([
+    ["Core skills", ["Roll Sneaking (14)"]],
+    ["Weapon skills", ["Roll Bows (12)"]],
+    ["Secondary skills", ["Roll Juggling (8)"]],
+  ]);
+});
+
+test("a click on a skill row sends the skill's index in the whole list, not in its group", async () => {
+  answerRolls("success");
+  const bows = { ...sneaking, name: "Bows", attribute: "AGL" as const, value: 12 };
+  const juggling = { ...sneaking, name: "Juggling", value: 8 };
+  await mount([withSkills(bows, sneaking, juggling)]);
+  await click(named("Roll Sneaking (14)"));
+  await click(named("Roll Juggling (8)"));
+  expect(rolls()).toStrictEqual([
+    { kind: "skill", skillIndex: 1 },
+    { kind: "skill", skillIndex: 2 },
+  ]);
+});
+
+test("a group without skills has no heading", async () => {
+  await mount([withSkills({ ...sneaking, name: "Juggling" })]);
+  expect(Array.from(rollSection()!.querySelectorAll("h3"), (heading) => heading.textContent)).toEqual(["Secondary skills"]);
 });
 
 test("without skills the roll section points to the page and has no Roll button", async () => {
@@ -778,7 +986,7 @@ test.each([
 ] as const)("with %s chosen Roll sends mode %s, and after the roll the choice is back to none", async (text, mode) => {
   answerRolls("success");
   await mount([asta]);
-  await click(labelled(text));
+  await click(modeOption(text));
   expect(checkedMode()).toEqual([text]);
   await click(named("Roll Sneaking (14)"));
   expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 0, mode }]);
@@ -825,14 +1033,21 @@ test("a skill name is shown trimmed, and a blank one as an unnamed skill that ro
   expect(rollStatus()).toBe("Rolled a check (14): 1 · Dragon · ◆ marked for advancement");
 });
 
-test("a skill marked for advancement says so in its row, and a push marks or clears it without reloading", async () => {
+test("a skill marked for advancement shows the diamond in its row and says so in its description, and a push marks or clears it without reloading", async () => {
   await mount([withSkills(sneaking, { ...awareness, advancement: true })]);
-  expect([skillRows(), rollNames()]).toEqual([
-    ["Sneaking 14", "Awareness 9 · marked for advancement"],
+  const diamonds = () => rollButtons().map((button) => button.querySelector('[aria-hidden="true"].text-amber-500')?.textContent);
+  expect([skillRows(), rollNames(), diamonds()]).toEqual([
+    ["Sneaking 14", "Awareness ◆ marked for advancement 9"],
     ["Roll Sneaking (14)", "Roll Awareness (9)"],
+    [undefined, "◆"],
   ]);
+  expect(rollButtons().map(describedBy)).toEqual(["Rolls go to: #General", "Rolls go to: #General / marked for advancement"]);
   act(() => sdk.push({ type: "character", character: withSkills({ ...sneaking, advancement: true }, awareness), active: true }));
-  expect(skillRows()).toEqual(["Sneaking 14 · marked for advancement", "Awareness 9"]);
+  expect([skillRows(), diamonds()]).toEqual([
+    ["Sneaking ◆ marked for advancement 14", "Awareness 9"],
+    ["◆", undefined],
+  ]);
+  expect(rollButtons().map(describedBy)).toEqual(["Rolls go to: #General / marked for advancement", "Rolls go to: #General"]);
 });
 
 test("a second Roll before the answer sends nothing; the buttons are marked disabled, keep the focus and are not dimmed", async () => {
@@ -867,7 +1082,7 @@ test("a refused roll clears the last Rolled line, shows the server's sentence wi
   await click(named("Roll Sneaking (14)"));
   expect(rollStatus()).toBe("Rolled Sneaking (14): 17 · Failure");
   refuse = true;
-  await click(labelled("Bane"));
+  await click(modeOption("Bane"));
   await click(named("Roll Sneaking (14)"));
   expect([alerts(), checkedMode(), rollStatus()]).toEqual([[`Not rolled: ${NO_WRITE}`], ["Bane"], ""]);
   expect(sheetText()).not.toContain("Not saved");
@@ -924,7 +1139,7 @@ test.each([
   sdk.selectedChannelId = channelId;
   await mount([withSkills(sneaking, awareness)]);
   expect(rollButtons().map(describedBy)).toEqual([line, line]);
-  expect(rollSection()?.textContent?.includes(line)).toBe(true);
+  expect(sheetText().includes(line)).toBe(true);
   await click(named("Roll Sneaking (14)"));
   expect(rolls().length).toBe(1);
 });
@@ -1180,6 +1395,7 @@ test("with the offer shown, its condition buttons stand in the value field, afte
     "Boon",
     "Bane",
     "Roll Sneaking (14)",
+    "Use Steady hand (3 WP)",
     "Not bound",
   ]);
 });

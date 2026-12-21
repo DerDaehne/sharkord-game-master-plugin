@@ -1,13 +1,16 @@
 import { ChannelType } from "@sharkord/plugin-sdk";
 // Deep imports, as on the pages: the ui barrel breaks the type check.
 import { createCallAction, useHotkey, useHotkeyBinding, useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import {
+  ABILITY_KINDS,
   CONDITION_ATTRIBUTE,
   isNoPush,
+  type Ability,
   type CharacterPatch,
   type CharacterView,
   type CheckMode,
@@ -21,9 +24,9 @@ import type { Texts } from "../texts";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
 import { useLanguage, useTexts } from "./language";
 import { useActionErrors } from "./patch-editor";
-import { CharacterSheet } from "./sheet/blocks";
-import { commitPool, Meter, ToggleButton } from "./sheet/controls";
-import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle, Section } from "./sheet/fields";
+import { commitPool, Meter, SegmentedChoice, ToggleButton, wpCostOf, type SegmentOption } from "./sheet/controls";
+import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
+import { groupSkills } from "./sheet/view";
 
 export const HOTKEY_ID = "toggle-character-sheet";
 
@@ -58,6 +61,16 @@ const valueFieldStyle: CSSProperties = {
 const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
+const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6 };
+const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 };
+const subheadingStyle: CSSProperties = { fontSize: 13, fontWeight: 500, margin: "4px 0 0" };
+const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 };
+const tabularStyle: CSSProperties = { fontVariantNumeric: "tabular-nums" };
+const ellipsisStyle: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" };
+const skillRowStyle: CSSProperties = { width: "100%", justifyContent: "space-between" };
+const rowSideStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 6, minWidth: 0 };
+const dotStyle: CSSProperties = { width: 6, height: 6, borderRadius: "50%", flexShrink: 0 };
+const abilityRowStyle: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingLeft: 12, fontSize: 14 };
 /** On a pool field whose typed text differs from the saved value. */
 const DRAFT_ATTRIBUTE = "data-draft";
 
@@ -192,12 +205,15 @@ type ActiveProps = {
 function ActiveCharacter({ character, ...changes }: ActiveProps) {
   const t = useTexts();
   const rolls = useSkillRolls();
+  const targetId = useId();
   return (
     <>
       <ValueField character={character} rolls={rolls} {...changes} />
-      <SkillRolls character={character} rolls={rolls} />
+      <RollSetup rolls={rolls} targetId={targetId} />
+      <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
+      <AbilityList abilities={character.abilities} wp={character.wp} busy={changes.busy} onChange={changes.onChange} />
+      {/* A sentence, not a button: a plugin cannot open its own page. */}
       <p style={mutedStyle}>{t.voice.editOnPage}</p>
-      <CharacterSheet character={character} readOnly onChange={() => {}} />
     </>
   );
 }
@@ -404,10 +420,6 @@ function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
   );
 }
 
-const MODES: (CheckMode | undefined)[] = [undefined, "boon", "bane"];
-const fieldsetStyle: CSSProperties = { border: 0, margin: 0, padding: 0, minWidth: 0, display: "flex", flexWrap: "wrap", gap: 12 };
-const radioStyle: CSSProperties = { ...nativeDarkStyle, width: 16, height: 16, margin: 0 };
-const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
 
 /** A roll's result; `condition` is the one a push took. */
 type RolledParts = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
@@ -450,27 +462,6 @@ function useSkillRolls() {
     setRolled({ name, value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome, condition });
   };
   return { mode, setMode, rolled, failed, error, busy, target, roll, push };
-}
-
-function SkillRolls({ character, rolls }: { character: CharacterView; rolls: SkillRollsState }) {
-  const t = useTexts();
-  const groupId = useId();
-  const targetId = useId();
-  return (
-    <Section title={t.voice.rollSkill} props={{ character, onChange: () => {} }}>
-      <p id={targetId} style={mutedStyle}>
-        {rolls.target ?? t.voice.noChannel}
-      </p>
-      <ModeChoice groupId={groupId} mode={rolls.mode} onChange={rolls.setMode} />
-      <SkillRollList
-        skills={character.skills}
-        targetId={targetId}
-        noChannel={rolls.target === undefined}
-        busy={rolls.busy}
-        onRoll={(skill, index) => void rolls.roll(skill, index)}
-      />
-    </Section>
-  );
 }
 
 /** "Rolled Sneaking (14): 17 · Failure": the value the server rolled against and the die it kept. */
@@ -537,61 +528,194 @@ function PushOffer({ conditions, busy, onPush }: PushOfferProps) {
   );
 }
 
-type ModeChoiceProps = { groupId: string; mode: CheckMode | undefined; onChange: (mode: CheckMode | undefined) => void };
+type ModeValue = CheckMode | "none";
 
-function ModeChoice({ groupId, mode, onChange }: ModeChoiceProps) {
+/** The boon or bane of the next roll, and where it goes. */
+function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetId: string }) {
   const t = useTexts().voice;
+  const labelId = useId();
+  const options: SegmentOption<ModeValue>[] = [
+    { value: "none", label: t.noMode },
+    { value: "boon", label: t.boon },
+    { value: "bane", label: t.bane },
+  ];
   return (
-    <fieldset style={fieldsetStyle}>
-      <legend className={LABEL_CLASS} style={{ padding: 0, marginBottom: 8 }}>
+    <div style={columnStyle}>
+      <span id={labelId} className={LABEL_CLASS}>
         {t.nextRoll}
-      </legend>
-      {MODES.map((value) => {
-        const id = `${groupId}${value ?? "none"}`;
-        return (
-          <span key={id} style={lineStyle}>
-            <input id={id} type="radio" name={groupId} checked={mode === value} style={radioStyle} onChange={() => onChange(value)} />
-            <label htmlFor={id} className={LABEL_CLASS}>
-              {value ? t[value] : t.noMode}
-            </label>
-          </span>
-        );
-      })}
-    </fieldset>
+      </span>
+      <SegmentedChoice
+        options={options}
+        value={rolls.mode ?? "none"}
+        labelledBy={labelId}
+        onChange={(mode) => rolls.setMode(mode === "none" ? undefined : mode)}
+      />
+      <p id={targetId} style={mutedStyle}>
+        {rolls.target ?? t.noChannel}
+      </p>
+    </div>
   );
 }
 
-type SkillRollListProps = { skills: Skill[]; targetId: string; noChannel: boolean; busy: boolean; onRoll: (skill: Skill, index: number) => void };
-
-function SkillRollList({ skills, targetId, noChannel, busy, onRoll }: SkillRollListProps) {
-  const t = useTexts().voice;
-  if (skills.length === 0) return <p style={{ margin: 0 }}>{t.noSkills}</p>;
+/** A heading's frame for a list under the value field. */
+function ListSection({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
   return (
-    <ul style={listStyle}>
-      {skills.map((skill, index) => {
-        const name = skill.name.trim();
-        return (
-          <li key={index} style={lineStyle}>
-            <span style={{ flex: 1 }}>
-              {name || t.unnamedSkill} {skill.value}
-              {skill.advancement && t.markedSuffix}
-            </span>
-            {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={t.rollNamed(name || t.unnamedSkillLower, skill.value)}
-              aria-describedby={targetId}
-              aria-disabled={noChannel || busy || undefined}
-              style={noChannel ? lockedStyle : undefined}
-              onClick={() => onRoll(skill, index)}
-            >
-              {t.roll}
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+    <section aria-labelledby={headingId} style={columnStyle}>
+      <h2 id={headingId} style={headingStyle}>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+type SkillListProps = { skills: Skill[]; rolls: SkillRollsState; targetId: string };
+
+// Only groups with skills: the flyout has no room for empty ones.
+function SkillList({ skills, rolls, targetId }: SkillListProps) {
+  const texts = useTexts();
+  const t = texts.view;
+  const groups = groupSkills(skills);
+  const titles = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
+  return (
+    <ListSection title={texts.sheet.skills}>
+      {skills.length === 0 && <p style={{ margin: 0 }}>{texts.voice.noSkills}</p>}
+      {(["core", "weapon", "secondary"] as const)
+        .filter((group) => groups[group].length > 0)
+        .map((group) => (
+          <Fragment key={group}>
+            <h3 style={subheadingStyle}>{titles[group]}</h3>
+            <ul style={listStyle}>
+              {groups[group].map(({ skill, index }) => (
+                <SkillRow key={index} skill={skill} index={index} rolls={rolls} targetId={targetId} />
+              ))}
+            </ul>
+          </Fragment>
+        ))}
+    </ListSection>
+  );
+}
+
+type SkillRowProps = { skill: Skill; index: number; rolls: SkillRollsState; targetId: string };
+
+/** The whole row rolls the skill; it is named as before, and the mark is part of its description. */
+function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
+  const t = useTexts();
+  const markId = useId();
+  const name = skill.name.trim();
+  const noChannel = rolls.target === undefined;
+  return (
+    <li>
+      {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={t.voice.rollNamed(name || t.voice.unnamedSkillLower, skill.value)}
+        aria-describedby={skill.advancement ? `${targetId} ${markId}` : targetId}
+        aria-disabled={noChannel || rolls.busy || undefined}
+        style={noChannel ? { ...skillRowStyle, ...lockedStyle } : skillRowStyle}
+        onClick={() => void rolls.roll(skill, index)}
+      >
+        <span style={rowSideStyle}>
+          <span aria-hidden="true" className={skill.trained ? "bg-primary" : undefined} style={dotStyle} />
+          <span style={ellipsisStyle}>{name || t.voice.unnamedSkill}</span>
+        </span>
+        <span style={rowSideStyle}>
+          {skill.advancement && (
+            <>
+              <span aria-hidden="true" className="text-amber-500">
+                ◆
+              </span>
+              <span id={markId} className="sr-only">
+                {t.view.marked}
+              </span>
+            </>
+          )}
+          <span style={tabularStyle}>{skill.value}</span>
+        </span>
+      </Button>
+    </li>
+  );
+}
+
+type AbilityListProps = { abilities: Ability[]; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+// Using an ability posts nothing and needs no channel: it only spends the WP.
+function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
+  const texts = useTexts();
+  const t = texts.view;
+  if (abilities.length === 0) return null;
+  const titles = { innate: t.innateAbilities, heroic: t.heroicAbilities };
+  return (
+    <ListSection title={texts.sheet.abilities}>
+      {ABILITY_KINDS.filter((kind) => abilities.some((ability) => ability.kind === kind)).map((kind) => (
+        <Fragment key={kind}>
+          <h3 style={subheadingStyle}>{titles[kind]}</h3>
+          <ul style={listStyle}>
+            {abilities
+              .filter((ability) => ability.kind === kind)
+              .map((ability, index) => (
+                <AbilityRow key={index} ability={ability} wp={wp} busy={busy} onChange={onChange} />
+              ))}
+          </ul>
+        </Fragment>
+      ))}
+    </ListSection>
+  );
+}
+
+type AbilityCostProps = { ability: Ability; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+function AbilityRow({ ability, ...cost }: AbilityCostProps) {
+  const t = useTexts();
+  return (
+    <li style={abilityRowStyle}>
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        <span style={{ fontWeight: 500 }}>{ability.name}</span> <span style={mutedStyle}>{t.abilityKinds[ability.kind]}</span>
+      </span>
+      <AbilityCost ability={ability} {...cost} />
+    </li>
+  );
+}
+
+function AbilityCost({ ability, wp, busy, onChange }: AbilityCostProps) {
+  const t = useTexts();
+  const cost = wpCostOf(ability.wpCost);
+  if (cost === "passive") return <Badge variant="outline">{t.view.passive}</Badge>;
+  // A word such as "variable": the table settles how much, so there is nothing to spend here.
+  if (typeof cost === "string") return <span style={{ ...mutedStyle, whiteSpace: "nowrap" }}>{cost}</span>;
+  return <UseButton name={ability.name} cost={cost} wp={wp} busy={busy} onChange={onChange} />;
+}
+
+type UseButtonProps = { name: string; cost: number; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+// Spends from the saved WP, as −1 does; with too few it says how many are missing, also to touch and screen readers.
+function UseButton({ name, cost, wp, busy, onChange }: UseButtonProps) {
+  const t = useTexts();
+  const needId = useId();
+  const missing = cost - wp.current;
+  const short = missing > 0;
+  return (
+    <span>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={t.voice.useNamed(name.trim(), `${cost} ${t.pools.wp}`)}
+        aria-describedby={short ? needId : undefined}
+        aria-disabled={short || busy || undefined}
+        title={short ? t.voice.moreWpNeeded(missing) : undefined}
+        style={short ? lockedStyle : undefined}
+        onClick={() => short || onChange({ wp: { current: wp.current - cost } })}
+      >
+        {t.voice.use} · {cost} {t.pools.wp}
+      </Button>
+      {short && (
+        <span id={needId} className="sr-only">
+          {t.voice.moreWpNeeded(missing)}
+        </span>
+      )}
+    </span>
   );
 }
 
