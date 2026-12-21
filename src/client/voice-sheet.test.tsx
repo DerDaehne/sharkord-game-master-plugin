@@ -426,6 +426,24 @@ test("leaving a pool field sets the typed value as Enter does", async () => {
   expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { wp: { current: 5 } } }]);
 });
 
+const wheel = (target: HTMLElement | undefined) => act(async () => target!.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true })));
+
+test("the wheel over a focused pool field takes the focus from it, so it scrolls the sheet, and sends nothing", async () => {
+  await mount([asta]);
+  await focus(labelled("HP"));
+  expect(hasFocus(labelled("HP"))).toBe(true);
+  await wheel(labelled("HP"));
+  expect([hasFocus(labelled("HP")), updates(), labelled("HP")!.value]).toEqual([false, [], "9"]);
+});
+
+test("the wheel over a pool field with a typed value sets that value once, as leaving does", async () => {
+  await mount([asta]);
+  await typeInto(labelled("WP"), "5");
+  await wheel(labelled("WP"));
+  expect(hasFocus(labelled("WP"))).toBe(false);
+  expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { wp: { current: 5 } } }]);
+});
+
 test("Escape in a pool field takes the typed value back and sends nothing, then and on leaving", async () => {
   await mount([asta]);
   await typeInto(labelled("HP"), "5");

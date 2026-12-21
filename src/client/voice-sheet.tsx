@@ -366,6 +366,8 @@ function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (curren
       onChange={(event) => setDraft(event.currentTarget.value)}
       onBlur={commit}
       onKeyDown={onKeyDown}
+      // A focused number field steps its value on the wheel; without the focus the wheel scrolls the sheet.
+      onWheel={(event) => event.currentTarget.blur()}
     />
   );
 }
