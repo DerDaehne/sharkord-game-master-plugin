@@ -28,7 +28,7 @@ const en = [
   'The "your turn" notification needs plugin notifications switched on in your client.',
   "In a voice channel, the character sheet button at the bottom of the left sidebar, beside camera and screen share, opens your active character: HP, WP and conditions change with one click.",
   "In the sheet, Roll beside a skill rolls a check into the channel you have open; choose Boon or Bane first if one applies; a Dragon or Demon marks the skill for advancement.",
-  "After a failed roll in the sheet, Push rolls it once more and gives your character a condition you choose.",
+  "After a failed roll in the sheet, a condition button below the result rolls it once more and gives your character that condition.",
   "On the sheet, Abilities lists your innate and heroic abilities with their WP cost; using one spends no WP by itself, so use WP −1 in the voice sheet.",
   "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
 ];
@@ -49,7 +49,7 @@ const de = [
   "Die Benachrichtigung „Du bist dran“ braucht eingeschaltete Plugin-Benachrichtigungen in deinem Client.",
   "Im Voice-Kanal öffnet der Knopf für den Charakterbogen unten in der linken Seitenleiste, neben Kamera und Bildschirmfreigabe, deinen aktiven Charakter: TP, WP und Zustände ändern sich mit einem Klick.",
   "Im Bogen würfelt „Würfeln“ neben einer Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
-  "Nach einem misslungenen Wurf im Bogen würfelt „Strapazieren“ ihn noch einmal und gibt deinem Charakter einen Zustand deiner Wahl.",
+  "Nach einem misslungenen Wurf im Bogen würfelt ein Zustandsknopf unter dem Ergebnis ihn einmal neu und gibt deinem Charakter diesen Zustand.",
   "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; eine zu nutzen zieht von selbst keine WP ab, das machst du mit „WP −1“ im Charakterbogen am Voice-Kanal.",
   "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
 ];
