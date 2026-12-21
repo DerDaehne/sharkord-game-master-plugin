@@ -598,6 +598,62 @@ test("a delete here that fails because the character went elsewhere meanwhile sa
   expect([statusTexts(), hasFocus(statuses()[0])]).toEqual([["Character deleted. It no longer exists; choose another one or create a new one."], true]);
 });
 
+/** Holds every delete back; the returned function answers the one of that character. */
+function holdDeletes() {
+  const finish = new Map<string, () => void>();
+  sdk.answers["char.delete"] = (payload) => new Promise((resolve) => finish.set((payload as { characterId: string }).characterId, () => resolve({})));
+  return (character: CharacterView) => act(async () => finish.get(character.id)!());
+}
+
+test("while a delete here waits for its answer, another character's deletion elsewhere is reported and holds the focus", async () => {
+  holdDeletes();
+  await mount([asta, brann, kira]);
+  await deleteShown();
+  await choose("Brann");
+  act(() => sdk.push({ type: "characterDeleted", characterId: brann.id }));
+
+  expect([statusTexts(), hasFocus(statuses()[0])]).toEqual([["Character deleted. It no longer exists; choose another one or create a new one."], true]);
+});
+
+test("of two deletes here under way, the first one's answer does not make the second read as one from elsewhere", async () => {
+  const answer = holdDeletes();
+  await mount([asta, brann, kira]);
+  await deleteShown();
+  await choose("Brann");
+  await deleteShown();
+  await answer(asta);
+  act(() => sdk.push({ type: "characterDeleted", characterId: brann.id }));
+  const beforeSecond = statusTexts();
+  await answer(brann);
+
+  expect([beforeSecond, heading(), hasFocus(status("Brann deleted."))]).toEqual([["Asta deleted."], "Kira", true]);
+});
+
+test("a character chosen while a delete here waits for its answer stays shown", async () => {
+  const answer = holdDeletes();
+  await mount([asta, brann, kira]);
+  await deleteShown();
+  await choose("Kira");
+  await answer(asta);
+
+  expect([heading(), statusTexts()]).toEqual(["Kira", ["", "Asta deleted."]]);
+});
+
+test("deleting the only character drops the message about its creation before the answer", async () => {
+  const answer = holdDeletes();
+  sdk.answers["char.create"] = async () => kira;
+  await mount([]);
+  typeInto(field("New character's name"), "Kira");
+  await press(button("Create character"));
+  const created = statusTexts();
+  await deleteShown();
+  act(() => sdk.push({ type: "characterDeleted", characterId: kira.id }));
+  const beforeAnswer = statusTexts();
+  await answer(kira);
+
+  expect([created, beforeAnswer, statusTexts(), hasFocus(statuses()[0])]).toEqual([["", "Kira created."], [], ["Kira deleted."], true]);
+});
+
 test("after a rejected delete, a deletion elsewhere is still reported", async () => {
   reject("char.delete", "The server did not answer.");
   await mount([asta, brann]);

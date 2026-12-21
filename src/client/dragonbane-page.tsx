@@ -79,8 +79,14 @@ export function DragonbanePage() {
     setSelectedId(character.id);
     announce((texts) => texts.page.created(character.name));
   };
-  const deleted = (name: string) => {
-    setSelectedId(undefined);
+  const deleting = (id: string) => {
+    clearNotice();
+    setDeletingId(id);
+  };
+  // Until the answer the user may have chosen another character, or started to delete that one too.
+  const deleteAnswered = (id: string) => setDeletingId((current) => (current === id ? undefined : current));
+  const deleted = ({ id, name }: CharacterView) => {
+    setSelectedId((current) => (current === id ? undefined : current));
     announce((texts) => texts.page.deleted(name));
   };
 
@@ -109,7 +115,7 @@ export function DragonbanePage() {
       characters={characters}
       selected={selected}
       noticeLine={noticeLine}
-      handlers={{ select, created, announce, deleting: setDeletingId, deleted }}
+      handlers={{ select, created, announce, deleting, deleteAnswered, deleted }}
     />
   );
 }
@@ -118,9 +124,10 @@ type Handlers = {
   select: (id: string) => void;
   created: (character: CharacterView) => void;
   announce: (notice: Notice) => void;
-  /** the character whose delete is under way here, or nothing once it is answered */
-  deleting: (id: string | undefined) => void;
-  deleted: (name: string) => void;
+  /** a delete made here starts, and is answered with success or not */
+  deleting: (id: string) => void;
+  deleteAnswered: (id: string) => void;
+  deleted: (character: CharacterView) => void;
 };
 
 type WorkspaceProps = { lang: string; characters: CharacterView[]; selected?: CharacterView; noticeLine: ReactNode; handlers: Handlers };
@@ -445,8 +452,8 @@ function useCharacterActions(character: CharacterView, handlers: Handlers) {
   };
   const remove = async () => {
     handlers.deleting(character.id);
-    if (await run(() => characterActions.remove(character.id).then(() => true))) handlers.deleted(character.name);
-    handlers.deleting(undefined);
+    if (await run(() => characterActions.remove(character.id).then(() => true))) handlers.deleted(character);
+    handlers.deleteAnswered(character.id);
   };
   return { headingRef, busy, formError, activate, remove };
 }
