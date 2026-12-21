@@ -196,6 +196,7 @@ test.each([
   ["00", "passive", true],
   ["variabel", "variabel", true],
   ["2 per round", "2 per round", true],
+  ["99999999999999999999", "99999999999999999999", true],
 ])("an ability costing %p reads %p", (wpCost, text, muted) => {
   expect(abilityCost(en, wpCost)).toEqual({ text, muted });
 });

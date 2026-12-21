@@ -6,7 +6,7 @@ import { ATTRIBUTE_KEYS, type Ability, type Character, type DamageBonus, type Ge
 import type { Texts } from "../../texts";
 import { useTexts } from "../language";
 import { CONDITION_OF } from "./blocks";
-import { Meter } from "./controls";
+import { Meter, wpCostOf } from "./controls";
 
 // Classes from the host's ui sources only; sizes and tabular numbers the host's CSS may lack are inline.
 const MUTED_XS = "text-xs text-muted-foreground";
@@ -435,13 +435,11 @@ function SkillLine({ skill, index }: IndexedSkill) {
   );
 }
 
-/** What an ability costs, whitespace ignored: "3 WP" for a whole number from 1, "passive" for nothing or 0, else the text as typed. */
+/** An ability's cost as the sheet shows it: "3 WP" for points to spend, else muted, "passive" in the user's language or the text as typed. */
 export function abilityCost(t: Texts, wpCost: string): { text: string; muted: boolean } {
-  const cost = wpCost.trim();
-  const points = /^\d+$/.test(cost) ? Number(cost) : undefined;
-  if (cost === "" || points === 0) return { text: t.view.passive, muted: true };
-  if (points !== undefined) return { text: `${points} ${t.pools.wp}`, muted: false };
-  return { text: cost, muted: true };
+  const cost = wpCostOf(wpCost);
+  if (typeof cost === "number") return { text: `${cost} ${t.pools.wp}`, muted: false };
+  return { text: cost === "passive" ? t.view.passive : cost, muted: true };
 }
 
 function AbilitiesSection({ abilities }: { abilities: readonly Ability[] }) {
