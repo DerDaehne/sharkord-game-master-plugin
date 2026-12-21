@@ -132,6 +132,8 @@ export const ui = {
   sheetEscape: undefined as ((event: Event) => void) | undefined,
   /** `close` of the last rendered SheetContent, which its X button runs */
   sheetClose: undefined as (() => void) | undefined,
+  /** the event the last opened SheetContent passed to onOpenAutoFocus; unless prevented, Radix focuses the first control after it */
+  openAutoFocus: undefined as Event | undefined,
   /** the event the last closed dialog or sheet content passed to onCloseAutoFocus */
   closeAutoFocus: undefined as Event | undefined,
 };
@@ -153,7 +155,8 @@ function useCloseAutoFocus(onCloseAutoFocus: unknown) {
 // Radix calls onOpenAutoFocus once the content is there. Its fallback, the first control in the content, is left out.
 function useOpenAutoFocus(onOpenAutoFocus: unknown) {
   useEffect(() => {
-    (onOpenAutoFocus as ((event: Event) => void) | undefined)?.(new Event("open-auto-focus", { cancelable: true }));
+    ui.openAutoFocus = new Event("open-auto-focus", { cancelable: true });
+    (onOpenAutoFocus as ((event: Event) => void) | undefined)?.(ui.openAutoFocus);
   }, []);
 }
 

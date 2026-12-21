@@ -49,6 +49,7 @@ beforeEach(() => {
   ui.sheetInteractOutside = undefined;
   ui.sheetEscape = undefined;
   ui.sheetClose = undefined;
+  ui.openAutoFocus = undefined;
   ui.closeAutoFocus = undefined;
   container = document.createElement("div");
   document.body.append(container);
@@ -843,7 +844,7 @@ test.each([
 
 test("the sheet opens with the focus on itself and no outline, not on the language switch, so an arrow key scrolls instead of changing the language", async () => {
   await mount([asta]);
-  expect([hasFocus(sheet()), sheet()!.style.outlineStyle]).toEqual([true, "none"]);
+  expect([ui.openAutoFocus?.defaultPrevented, hasFocus(sheet()), sheet()!.style.outlineStyle]).toEqual([true, true, "none"]);
 });
 
 test("closing with the focus in the sheet hands it back to the button", async () => {
