@@ -2,13 +2,14 @@ import "../test-dom";
 import { afterEach, expect, mock, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ReactNode } from "react";
-import { act } from "react";
+import { act, useState, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import { ATTRIBUTE_KEYS, type CharacterPatch, type CharacterView } from "../../contract";
+import { ATTRIBUTE_KEYS, type Ability, type CharacterPatch, type CharacterView, type Skill } from "../../contract";
+import { HEROIC_ABILITIES, normalizeName, SKILLS } from "../../content";
 import { TEXT_LIMITS } from "../../text-limits.fixture";
+import type { Language } from "../../texts";
 import { sampleCharacter } from "../sample-character";
-import { installSdkMock } from "../sdk-mock";
+import { installSdkMock, resetUserData, setUserData } from "../sdk-mock";
 import type { SheetBlockProps } from "./fields";
 
 // The blocks read the user's language through the SDK, which only exists in the running client.
@@ -24,6 +25,7 @@ afterEach(() => {
   root = undefined;
   document.body.innerHTML = "";
   globalThis.ResizeObserver = NoOpResizeObserver;
+  resetUserData();
 });
 
 /** Makes every observed element report this width, as a container of that width would. */
@@ -182,7 +184,7 @@ test("changing a pool's max sends only that value in merge form", () => {
 
 test("renaming a skill sends the whole list with that entry changed", () => {
   const patches: CharacterPatch[] = [];
-  const character = sampleCharacter();
+  const character = sampleCharacter({ skills: [{ ...sampleCharacter().skills[0]!, name: "Tracking" }] });
   const container = render(<SheetSkills character={character} onChange={(patch) => patches.push(patch)} />);
   typeInto(byLabel(container, "Skill"), "Hiding");
   expect(patches).toEqual([{ skills: [{ ...character.skills[0]!, name: "Hiding" }] }]);
@@ -615,4 +617,236 @@ test("every text field of the form carries the greatest length the server takes 
 
   expect(shown).toEqual(TEXT_LIMITS.map(({ path, max }) => ({ path, isThatField: true, maxlength: String(max) })));
   expect(container.querySelectorAll('input[type="text"], textarea').length).toBe(17);
+});
+
+/** Draws a block in the language on a character that takes every change, as the edit form does. */
+function renderLive(Block: (props: SheetBlockProps) => ReactNode, language: Language, lists: Partial<CharacterView>) {
+  setUserData({ language });
+  let latest = sampleCharacter(lists);
+  function Live() {
+    const [character, setCharacter] = useState(latest);
+    latest = character;
+    return <Block character={character} onChange={(patch) => setCharacter((current) => ({ ...current, ...patch }) as CharacterView)} />;
+  }
+  const container = render(<Live />);
+  return { container, current: () => latest };
+}
+
+const newSkill = (name: string, attribute: Skill["attribute"] = "STR"): Skill => ({ name, attribute, value: 0, trained: false, advancement: false });
+const heroicNamed = (name: string, wpCost = ""): Ability => ({ name, kind: "heroic", wpCost });
+const nameField = (container: HTMLElement, list: "skills" | "abilities", index: number) =>
+  controls(container).find((control) => control.id.endsWith(`${list}[${index}].name`))!;
+/** The options of the list linked to a field; undefined for a field without one. */
+function optionsOf(input: HTMLElement) {
+  const listId = input.getAttribute("list");
+  return listId === null ? undefined : Array.from(document.getElementById(listId)!.querySelectorAll("option"));
+}
+const offered = (input: HTMLElement) => optionsOf(input)?.map((option) => option.value);
+/** Types the text one character at a time over what the field holds, and says after each what `read` finds. */
+function typeEach<T>(input: HTMLInputElement, text: string, read: () => T): T[] {
+  return Array.from(text, (_, index) => {
+    typeInto(input, text.slice(0, index + 1));
+    return read();
+  });
+}
+
+test.each([
+  ["en", ["Acrobatics", "Awareness", "Axes", "Bartering"], ["Staves", "Swimming", "Swords"]],
+  ["de", ["Akrobatik", "Armbrüste", "Ausweichen", "Äxte"], ["Überzeugen", "Wahrnehmung", "Wildnisleben"]],
+] as const)("a skill's name offers all 30 catalog names in the reader's language (%s) in alphabetical order", (language, first, last) => {
+  const { container } = renderLive(SheetSkills, language, { skills: [newSkill("")] });
+  const names = offered(nameField(container, "skills", 0))!;
+  expect([names.length, names.slice(0, 4), names.slice(-3)]).toEqual([30, [...first], [...last]]);
+  expect(names.toSorted()).toEqual(SKILLS.map(({ name }) => name[language]).toSorted());
+});
+
+test.each([
+  ["en", ["Assassin", "Backstabbing", "Battle Cry"], ["Twin Shot", "Veteran", "Weasel"]],
+  ["de", ["Adlerauge", "Beidhändiger Kampf", "Berserker"], ["Willensstark", "Wuchtschlag", "Wurfarm"]],
+] as const)("a heroic ability's name offers all 44 catalog names in the reader's language (%s) in alphabetical order", (language, first, last) => {
+  const { container } = renderLive(SheetAbilities, language, { abilities: [heroicNamed("")] });
+  const names = offered(nameField(container, "abilities", 0))!;
+  expect([names.length, names.slice(0, 3), names.slice(-3)]).toEqual([44, [...first], [...last]]);
+  expect(names.toSorted()).toEqual(HEROIC_ABILITIES.map(({ name }) => name[language]).toSorted());
+});
+
+test("a suggestion carries only its value, which Firefox would hide behind a label", () => {
+  const { container } = renderLive(SheetSkills, "de", { skills: [newSkill("")] });
+  const [first] = optionsOf(nameField(container, "skills", 0))!;
+  expect([first!.getAttributeNames(), first!.textContent]).toEqual([["value"], ""]);
+});
+
+test("names of other rows are not offered, in whichever language they are written; the row's own name is", () => {
+  const skills = [newSkill("Swimming"), newSkill("  heimlichkeit "), newSkill("Reiten"), newSkill("Kochen")];
+  const { container } = renderLive(SheetSkills, "de", { skills });
+  const missing = (index: number) => {
+    // a row with a name German does not know is offered the English names
+    const names = offered(nameField(container, "skills", index))!;
+    const missed = SKILLS.filter(({ name }) => !names.includes(name.de) && !names.includes(name.en));
+    return missed.map(({ name }) => name.de).toSorted();
+  };
+  expect([0, 1, 2, 3].map(missing)).toEqual([
+    ["Heimlichkeit", "Reiten"],
+    ["Reiten", "Schwimmen"],
+    ["Heimlichkeit", "Schwimmen"],
+    ["Heimlichkeit", "Reiten", "Schwimmen"],
+  ]);
+});
+
+test("abilities named in other rows are not offered, in whichever language they are written", () => {
+  const { container } = renderLive(SheetAbilities, "de", { abilities: [heroicNamed("Eagle Eye"), heroicNamed("")] });
+  const names = offered(nameField(container, "abilities", 1))!;
+  expect([names.length, names.includes("Adlerauge")]).toEqual([43, false]);
+});
+
+test("only the names of skills and heroic abilities have a suggestion list, each its own", () => {
+  const { container } = renderLive(CharacterSheet, "en", { skills: [newSkill("a"), newSkill("b")], abilities: [innate!, heroic!, heroic!] });
+  const linked = controls(container).filter((control) => control.hasAttribute("list"));
+  const paths = linked.map((control) => control.id.slice(control.id.search(/(skills|abilities)\[/)));
+  expect(paths).toEqual(["skills[0].name", "skills[1].name", "abilities[1].name", "abilities[2].name"]);
+  expect(new Set(linked.map((control) => control.getAttribute("list"))).size).toBe(4);
+  expect(container.querySelectorAll("datalist").length).toBe(4);
+});
+
+test("a field with suggestions draws the browser's list dark, another text field is left as it was", () => {
+  const { container } = renderLive(SheetAbilities, "en", { abilities: [heroicNamed("")] });
+  const shown = Array.from(container.querySelectorAll("input"), (input) => input.style.colorScheme);
+  expect(shown).toEqual(["dark", ""]);
+});
+
+test("no catalog name is longer than its field takes", () => {
+  const { container } = renderLive(CharacterSheet, "en", { abilities: [heroicNamed("")] });
+  const lengths = [nameField(container, "skills", 0), nameField(container, "abilities", 0)].map((input) => input.getAttribute("maxlength"));
+  const names = [...SKILLS, ...HEROIC_ABILITIES].flatMap(({ name }) => [name.en, name.de]);
+  expect(lengths).toEqual(["40", "40"]);
+  expect(names.filter((name) => name.length > 40)).toEqual([]);
+});
+
+test.each([
+  ["de", "", "Schwimmen", "Swimming"],
+  ["de", "Schw", "Schwimmen", "Swimming"],
+  ["de", "sCHw", "Schwimmen", "Swimming"],
+  ["de", "fischen jag", "Jagen & Fischen", "Hunting & Fishing"],
+  ["de", "Swo", "Swords", "Schwerter"],
+  ["de", "hunt fish", "Hunting & Fishing", "Jagen & Fischen"],
+  ["en", "", "Swimming", "Schwimmen"],
+  ["en", "Sw", "Swimming", "Schwimmen"],
+  ["en", "Schw", "Schwerter", "Swords"],
+] as const)("a reader of %s who typed %p is offered %s and not %s", (language, typed, present, absent) => {
+  const { container } = renderLive(SheetSkills, language, { skills: [newSkill("")] });
+  const input = nameField(container, "skills", 0);
+  typeInto(input, typed);
+  const names = offered(input)!;
+  expect([names.length, names.includes(present), names.includes(absent)]).toEqual([30, true, false]);
+});
+
+test("an ability's name falls back to the other language too", () => {
+  const { container } = renderLive(SheetAbilities, "de", { abilities: [heroicNamed("")] });
+  const input = nameField(container, "abilities", 0);
+  typeInto(input, "Eagle");
+  expect([offered(input)!.includes("Eagle Eye"), offered(input)!.includes("Adlerauge")]).toEqual([true, false]);
+});
+
+test.each([
+  ["de", "Schwimmen", "AGL"],
+  ["de", "Swimming", "AGL"],
+  ["en", "Heilkunde", "INT"],
+  ["en", "Persuasion", "CHA"],
+  ["de", "  jagen  UND fischen ", "AGL"],
+  ["de", "Speere", "STR"],
+  ["de", "Schwimme", "STR"],
+  ["de", "Kochen", "STR"],
+] as const)("a new skill named at once by a reader of %s as %p has the attribute %s", (language, name, attribute) => {
+  const { container, current } = renderLive(SheetSkills, language, { skills: [newSkill("")] });
+  typeInto(nameField(container, "skills", 0), name);
+  expect(current().skills).toEqual([newSkill(name, attribute)]);
+});
+
+test("a name typed one character at a time sets the attribute with its last one", () => {
+  const { container, current } = renderLive(SheetSkills, "de", { skills: [newSkill("")] });
+  const seen = typeEach(nameField(container, "skills", 0), "Schwimmen", () => current().skills[0]!.attribute);
+  expect(seen).toEqual(["STR", "STR", "STR", "STR", "STR", "STR", "STR", "STR", "AGL"]);
+});
+
+test("a catalog name typed over another takes the attribute back at once and sets its own at the end", () => {
+  const { container, current } = renderLive(SheetSkills, "de", { skills: [newSkill("Schwimmen", "AGL")] });
+  const seen = typeEach(nameField(container, "skills", 0), "Heilkunde", () => current().skills[0]!.attribute);
+  expect(seen).toEqual(["STR", "STR", "STR", "STR", "STR", "STR", "STR", "STR", "INT"]);
+});
+
+test("no catalog name begins another entry's name, so typing one never passes through another", () => {
+  const clashes = [SKILLS, HEROIC_ABILITIES].flatMap((entries) => {
+    const names = entries.flatMap(({ key, name }) => [name.en, name.de].map((text) => ({ key, text: normalizeName(text) })));
+    return names.flatMap((a) => names.filter((b) => a.key !== b.key && b.text.startsWith(a.text)).map((b) => `${a.text} < ${b.text}`));
+  });
+  expect(clashes).toEqual([]);
+});
+
+test.each([
+  ["another catalog name", "Schwimmen", "AGL", "Heilkunde", "INT"],
+  ["an own name", "Schwimmen", "AGL", "Kochen", "STR"],
+  ["nothing", "Schwimmen", "AGL", "", "STR"],
+  ["the catalog name with something added", "Heimlichkeit", "AGL", "Heimlichkeit (Stadt)", "AGL"],
+  ["the catalog name cut short", "Heimlichkeit", "AGL", "Heimlichkei", "STR"],
+  ["the same skill in the other language", "Schwimmen", "AGL", "Swimming", "AGL"],
+] as const)("a skill renamed to %s: %s (%s) becomes %p with %s", (_, before, attribute, after, expected) => {
+  const { container, current } = renderLive(SheetSkills, "de", { skills: [newSkill(before, attribute)] });
+  typeInto(nameField(container, "skills", 0), after);
+  expect(current().skills).toEqual([newSkill(after, expected)]);
+});
+
+test.each([
+  ["Schwimmen", "Heilkunde"],
+  ["Schwimmen", "Kochen"],
+  ["Schwimmen", ""],
+  ["Schwimmen", "Schwimmen im Meer"],
+  ["Kochen", "Heilkunde"],
+  ["", "Heilkunde"],
+])("an attribute the player chose stays when %p is renamed to %p", (before, after) => {
+  const { container, current } = renderLive(SheetSkills, "de", { skills: [newSkill(before, "WIL")] });
+  typeInto(nameField(container, "skills", 0), after);
+  expect(current().skills).toEqual([newSkill(after, "WIL")]);
+});
+
+test.each([
+  ["de", "Adlerauge", "2"],
+  ["de", "Eagle Eye", "2"],
+  ["de", "Willensstark", ""],
+  ["de", "Katzengleich", "variabel"],
+  ["en", "Katzengleich", "variable"],
+  ["de", "Adleraug", ""],
+] as const)("a new heroic ability named by a reader of %s as %s costs %p", (language, name, wpCost) => {
+  const { container, current } = renderLive(SheetAbilities, language, { abilities: [heroicNamed("")] });
+  typeInto(nameField(container, "abilities", 0), name);
+  expect(current().abilities).toEqual([heroicNamed(name, wpCost)]);
+});
+
+test.each([
+  ["Adlerauge", "2", "Meuchler", "3"],
+  ["Adlerauge", "2", "Willensstark", ""],
+  ["Willensstark", "", "Adlerauge", "2"],
+  ["Katzengleich", "variabel", "Adlerauge", "2"],
+  ["Katzengleich", "variable", "Adlerauge", "2"],
+  ["Katzengleich", "variable", "Eigenes", ""],
+  ["Adlerauge", "2", "Adlerauge (nachts)", "2"],
+  ["Adlerauge", "5", "Meuchler", "5"],
+  ["Adlerauge", "5", "", "5"],
+  ["Willensstark", "1", "Meuchler", "1"],
+  ["", "je nach Ziel", "Meuchler", "je nach Ziel"],
+] as const)("a heroic ability renamed from %p (%p) to %p costs %p", (before, wpCost, after, expected) => {
+  const { container, current } = renderLive(SheetAbilities, "de", { abilities: [heroicNamed(before, wpCost)] });
+  typeInto(nameField(container, "abilities", 0), after);
+  expect(current().abilities).toEqual([heroicNamed(after, expected)]);
+});
+
+test("an innate ability with a heroic ability's name keeps its kind and its empty cost", () => {
+  const { container, current } = renderLive(SheetAbilities, "de", { abilities: [{ name: "", kind: "innate", wpCost: "" }] });
+  typeInto(nameField(container, "abilities", 0), "Adlerauge");
+  expect(current().abilities).toEqual([{ name: "Adlerauge", kind: "innate", wpCost: "" }]);
+});
+
+test("a name already used in another row still fills when it is typed", () => {
+  const { container, current } = renderLive(SheetSkills, "de", { skills: [newSkill("Schwimmen", "AGL"), newSkill("")] });
+  typeInto(nameField(container, "skills", 1), "Schwimmen");
+  expect(current().skills[1]).toEqual(newSkill("Schwimmen", "AGL"));
 });

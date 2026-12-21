@@ -138,22 +138,45 @@ function Field({ path, label, locked, grow, children }: FieldProps) {
 
 type TextFieldProps = { path: string; label: string; value: string; maxLength: number; onChange: (value: string) => void };
 
-export function TextField({ path, label, value, maxLength, onChange, width = 160 }: TextFieldProps & { width?: number }) {
+type SingleLineProps = TextFieldProps & {
+  width?: number;
+  /** offered by the browser while typing; any other text stays as good */
+  suggestions?: readonly string[];
+};
+
+export function TextField({ path, label, value, maxLength, onChange, width = 160, suggestions }: SingleLineProps) {
   const fillsCell = useContext(LayoutContext) === "table";
   return (
     <Field path={path} label={label} grow={fillsCell}>
       {(control) => (
-        <input
-          {...control}
-          type="text"
-          value={value}
-          maxLength={maxLength}
-          className={INPUT_CLASS}
-          style={{ ...control.style, width: fillsCell ? "100%" : width, maxWidth: "100%" }}
-          onChange={(event) => onChange(event.currentTarget.value)}
-        />
+        <>
+          <input
+            {...control}
+            type="text"
+            value={value}
+            maxLength={maxLength}
+            list={suggestions && suggestionsId(control.id)}
+            className={INPUT_CLASS}
+            style={{ ...(suggestions && nativeDarkStyle), ...control.style, width: fillsCell ? "100%" : width, maxWidth: "100%" }}
+            onChange={(event) => onChange(event.currentTarget.value)}
+          />
+          {suggestions && <Suggestions id={suggestionsId(control.id)} names={suggestions} />}
+        </>
       )}
     </Field>
+  );
+}
+
+const suggestionsId = (controlId: string) => `${controlId}-suggestions`;
+
+// No label or text on an option: Firefox shows a label instead of the value.
+function Suggestions({ id, names }: { id: string; names: readonly string[] }) {
+  return (
+    <datalist id={id}>
+      {names.map((name) => (
+        <option key={name} value={name} />
+      ))}
+    </datalist>
   );
 }
 

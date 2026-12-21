@@ -383,6 +383,35 @@ test("the game master edits a character's abilities in its sheet and saves the w
   expect(sheetText()).not.toContain("You have unsaved changes");
 });
 
+test("a skill the game master names from the catalog fills its attribute, and Save sends the list with nothing else", async () => {
+  sdk.answers["char.update"] = async () => brann;
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  await editSheet();
+  await click(button("Add skill"));
+  const inputs = Array.from(container.querySelectorAll<HTMLInputElement>("[data-sheet] input")).filter((input) => /skills\[\d\]\.name$/.test(input.id));
+  const names = Array.from(document.getElementById(inputs[1]!.getAttribute("list")!)!.querySelectorAll("option"), (option) => option.value);
+  // the first row holds Sneaking
+  expect([inputs.length, names.length, names.includes("Healing"), names.includes("Sneaking")]).toEqual([2, 29, true, false]);
+  typeInto(inputs[1]!, "Healing");
+  await click(button("Save"));
+  const healing = { name: "Healing", attribute: "INT", value: 0, trained: false, advancement: false };
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: brann.id, patch: { skills: [...brann.skills, healing] } });
+});
+
+test("a skill with a name of the game master's own is saved without a warning", async () => {
+  const cooking = { name: "Cooking", attribute: "STR", value: 0, trained: false, advancement: false } as const;
+  sdk.answers["char.update"] = async () => ({ ...brann, skills: [cooking] });
+  await mount([{ ...brann, skills: [{ ...cooking, name: "Baking" }] }]);
+  await click(button("Brann"));
+  await editSheet();
+  typeInto(field("Skill"), "Cooking");
+  expect(container.querySelectorAll('[role="alert"], [aria-invalid]').length).toBe(0);
+  await click(button("Save"));
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: brann.id, patch: { skills: [cooking] } });
+  expect(container.querySelectorAll('[role="alert"], [aria-invalid]').length).toBe(0);
+});
+
 test("the party table keeps its columns and shows no abilities", async () => {
   await mount([asta, brann]);
   const headers = Array.from(container.querySelectorAll("thead th"), (header) => header.textContent);

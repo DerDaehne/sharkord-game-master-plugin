@@ -111,6 +111,7 @@ export const de = {
     ability: "Fähigkeit",
     kind: "Art",
     wpCost: "WP-Kosten",
+    variableCost: "variabel",
     removeAbility: (row: number) => `Fähigkeit ${row} entfernen`,
     addAbility: "Fähigkeit hinzufügen",
     equipment: "Ausrüstung",

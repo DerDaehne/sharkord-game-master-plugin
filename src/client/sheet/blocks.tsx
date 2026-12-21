@@ -12,8 +12,10 @@ import {
   type Weapon,
 } from "../../contract";
 import type { CSSProperties, ReactNode } from "react";
-import type { Texts } from "../../texts";
-import { useTexts } from "../language";
+import { findHeroic, findSkill, HEROIC_ABILITIES, SKILLS, type HeroicEntry, type SkillEntry } from "../../content";
+import { LANGUAGES, TEXTS, type Language, type Texts } from "../../texts";
+import { useLanguage, useTexts } from "../language";
+import { followName, suggestedNames, type Following } from "./catalog-name";
 import {
   CheckField,
   ControlText,
@@ -150,7 +152,16 @@ export function SheetPools(props: SheetBlockProps) {
   );
 }
 
+/** What a name field takes from its row: the names to offer, and a change that may bring other values along. */
+type NameField = { suggestions?: string[]; onChange: (name: string) => void };
+
 const NEW_SKILL: Skill = { name: "", attribute: "STR", value: 0, trained: false, advancement: false };
+const SKILL_CATALOG = { entries: SKILLS, find: findSkill };
+const SKILL_ATTRIBUTE: Following<SkillEntry, AttributeKey> = {
+  find: findSkill,
+  valuesOf: ({ attribute }) => [attribute],
+  initial: NEW_SKILL.attribute,
+};
 // Track widths in px, wide enough for each column's control and header in every language.
 const skillColumns = (t: Texts["sheet"]) => [
   { header: t.skill, width: 112, grow: true },
@@ -161,9 +172,9 @@ const skillColumns = (t: Texts["sheet"]) => [
 ];
 
 /** One field per column of skillColumns; the attribute's value shows beside its select. */
-function skillCells(t: Texts, skill: Skill, index: number, attributeValue: number, change: (part: Partial<Skill>) => void) {
+function skillCells(t: Texts, skill: Skill, index: number, attributeValue: number, name: NameField, change: (part: Partial<Skill>) => void) {
   return [
-    <TextField path={`skills[${index}].name`} label={t.sheet.skill} value={skill.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <TextField path={`skills[${index}].name`} label={t.sheet.skill} value={skill.name} maxLength={40} {...name} />,
     <>
       <SelectField
         path={`skills[${index}].attribute`}
@@ -190,11 +201,15 @@ function skillCells(t: Texts, skill: Skill, index: number, attributeValue: numbe
 
 export function SheetSkills(props: SheetBlockProps) {
   const { character, onChange } = props;
-  const t = useTexts();
+  const { language, texts: t } = useLanguage();
   const skills = character.skills;
   const change = (index: number, part: Partial<Skill>) => onChange({ skills: skills.with(index, { ...skills[index]!, ...part }) });
+  const nameField = (skill: Skill, index: number): NameField => ({
+    suggestions: suggestedNames(SKILL_CATALOG, skills, index, language),
+    onChange: (name) => change(index, { name, attribute: followName(SKILL_ATTRIBUTE, skill.name, name, skill.attribute) }),
+  });
   const rows = skills.map((skill, index) => ({
-    cells: skillCells(t, skill, index, character.attributes[skill.attribute], (part) => change(index, part)),
+    cells: skillCells(t, skill, index, character.attributes[skill.attribute], nameField(skill, index), (part) => change(index, part)),
     removeLabel: t.sheet.removeSkill(index + 1),
     onRemove: () => onChange({ skills: skills.toSpliced(index, 1) }),
   }));
@@ -208,6 +223,21 @@ export function SheetSkills(props: SheetBlockProps) {
 
 // Heroic: innate abilities come with the kin, usually one, so an added entry is mostly a heroic one.
 const NEW_ABILITY: Ability = { name: "", kind: "heroic", wpCost: "" };
+const HEROIC_CATALOG = { entries: HEROIC_ABILITIES, find: findHeroic };
+
+/** An ability's WP cost as the sheet writes it; the word for a variable one counts in every language, as another reader may have filled it in. */
+function heroicCost(language: Language): Following<HeroicEntry, string> {
+  const word = (of: Language) => TEXTS[of].sheet.variableCost;
+  return {
+    find: findHeroic,
+    valuesOf: ({ wp }) => {
+      if (wp === "variable") return [word(language), ...LANGUAGES.map(word)];
+      return [wp === "none" ? "" : String(wp)];
+    },
+    initial: NEW_ABILITY.wpCost,
+  };
+}
+
 const abilityColumns = (t: Texts["sheet"]) => [
   { header: t.ability, width: 112, grow: true },
   // the select's longest option, the German "Angeborene Fähigkeit", measured 191 px wide; room for wider fonts
@@ -216,9 +246,9 @@ const abilityColumns = (t: Texts["sheet"]) => [
 ];
 
 /** One field per column of abilityColumns; the kind shows in the user's language and sends its key. */
-function abilityCells(t: Texts, ability: Ability, index: number, change: (part: Partial<Ability>) => void) {
+function abilityCells(t: Texts, ability: Ability, index: number, name: NameField, change: (part: Partial<Ability>) => void) {
   return [
-    <TextField path={`abilities[${index}].name`} label={t.sheet.ability} value={ability.name} maxLength={40} onChange={(name) => change({ name })} />,
+    <TextField path={`abilities[${index}].name`} label={t.sheet.ability} value={ability.name} maxLength={40} {...name} />,
     <SelectField
       path={`abilities[${index}].kind`}
       label={t.sheet.kind}
@@ -233,11 +263,19 @@ function abilityCells(t: Texts, ability: Ability, index: number, change: (part: 
 
 export function SheetAbilities(props: SheetBlockProps) {
   const { character, onChange } = props;
-  const t = useTexts();
+  const { language, texts: t } = useLanguage();
   const abilities = character.abilities;
   const change = (index: number, part: Partial<Ability>) => onChange({ abilities: abilities.with(index, { ...abilities[index]!, ...part }) });
+  const nameField = (ability: Ability, index: number): NameField => {
+    // no catalog knows the innate abilities
+    if (ability.kind !== "heroic") return { onChange: (name) => change(index, { name }) };
+    return {
+      suggestions: suggestedNames(HEROIC_CATALOG, abilities, index, language),
+      onChange: (name) => change(index, { name, wpCost: followName(heroicCost(language), ability.name, name, ability.wpCost) }),
+    };
+  };
   const rows = abilities.map((ability, index) => ({
-    cells: abilityCells(t, ability, index, (part) => change(index, part)),
+    cells: abilityCells(t, ability, index, nameField(ability, index), (part) => change(index, part)),
     removeLabel: t.sheet.removeAbility(index + 1),
     onRemove: () => onChange({ abilities: abilities.toSpliced(index, 1) }),
   }));

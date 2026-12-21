@@ -107,6 +107,8 @@ export const en = {
     ability: "Ability",
     kind: "Kind",
     wpCost: "WP cost",
+    /** filled in as the cost of an ability that has no fixed one */
+    variableCost: "variable",
     removeAbility: (row: number) => `Remove ability ${row}`,
     addAbility: "Add ability",
     equipment: "Equipment",
