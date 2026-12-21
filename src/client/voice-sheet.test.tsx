@@ -1162,6 +1162,25 @@ test("a click on a skill row sends the skill's index in the whole list, not in i
   ]);
 });
 
+test("the title Skills is for screen readers only and still names its section, while Abilities and the group headings show", async () => {
+  await mount([asta]);
+  const sections = Array.from(sheet()!.querySelectorAll("section"), (section) => {
+    const heading = document.getElementById(section.getAttribute("aria-labelledby") ?? "");
+    return [heading?.tagName, heading?.textContent, heading?.className];
+  });
+  expect(sections).toEqual([
+    ["H2", "Quick changes", "sr-only"],
+    ["H2", "Skills", "sr-only"],
+    ["H2", "Abilities", ""],
+  ]);
+  const groups = Array.from(sheet()!.querySelectorAll("h3"), (heading) => [heading.textContent, heading.className]);
+  expect(groups).toEqual([
+    ["Core skills", ""],
+    ["Innate abilities", ""],
+    ["Heroic abilities", ""],
+  ]);
+});
+
 test("a group without skills has no heading", async () => {
   await mount([withSkills({ ...sneaking, name: "Juggling" })]);
   expect(Array.from(rollSection()!.querySelectorAll("h3"), (heading) => heading.textContent)).toEqual(["Secondary skills"]);

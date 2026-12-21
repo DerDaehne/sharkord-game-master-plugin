@@ -641,12 +641,14 @@ function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetId: stri
   );
 }
 
+type ListSectionProps = { title: string; /** the title is for screen readers only */ titleHidden?: boolean; children: ReactNode };
+
 /** A heading's frame for a list under the value field. */
-function ListSection({ title, children }: { title: string; children: ReactNode }) {
+function ListSection({ title, titleHidden, children }: ListSectionProps) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} style={columnStyle}>
-      <h2 id={headingId} style={headingStyle}>
+      <h2 id={headingId} {...(titleHidden ? { className: "sr-only" } : { style: headingStyle })}>
         {title}
       </h2>
       {children}
@@ -663,7 +665,8 @@ function SkillList({ skills, rolls, targetId }: SkillListProps) {
   const groups = groupSkills(skills);
   const titles = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
   return (
-    <ListSection title={texts.sheet.skills}>
+    // The groups' headings already say what these are, so the title leaves its line to one more skill.
+    <ListSection title={texts.sheet.skills} titleHidden>
       {skills.length === 0 && <p style={{ margin: 0 }}>{texts.voice.noSkills}</p>}
       {(["core", "weapon", "secondary"] as const)
         .filter((group) => groups[group].length > 0)
