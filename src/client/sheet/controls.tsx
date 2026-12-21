@@ -17,3 +17,10 @@ export function Meter({ label, pool }: { label: string; pool: Pool }) {
     </div>
   );
 }
+
+/** The value a typed pool text sets, held to 0…max; undefined when it is no whole number or already the saved value. */
+export function commitPool(text: string, saved: number, max: number): number | undefined {
+  if (!/^-?\d+$/.test(text.trim())) return undefined;
+  const value = Math.min(max, Math.max(0, Number(text)));
+  return value === saved ? undefined : value;
+}

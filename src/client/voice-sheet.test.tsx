@@ -17,6 +17,7 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { VoiceSheet } = await import("./voice-sheet");
+const { commitPool } = await import("./sheet/controls");
 const { DragonbanePage } = await import("./dragonbane-page");
 const { components, messageComponents } = await import("./index");
 const { CheckRoll } = await import("./dice-roll");
@@ -267,6 +268,24 @@ test.each([
   await mount([asta]);
   await click(named("HP +1"));
   expect([alertText(), reading("HP")]).toEqual([shown, "HP 9 / 14"]);
+});
+
+test.each([
+  ["5", 9, 14, 5],
+  ["40", 9, 14, 14],
+  ["-3", 9, 14, 0],
+  [" 7 ", 9, 14, 7],
+  ["0", 9, 14, 0],
+  ["14", 9, 14, 14],
+  ["9", 9, 14, undefined],
+  ["40", 14, 14, undefined],
+  ["-3", 0, 14, undefined],
+  ["", 9, 14, undefined],
+  ["1.5", 9, 14, undefined],
+  ["1e1", 9, 14, undefined],
+  ["five", 9, 14, undefined],
+])("the pool text %p over a saved %p of %p sets %p", (text, saved, max, value) => {
+  expect(commitPool(text, saved, max)).toBe(value);
 });
 
 test("without characters the sheet points to the page and has no quick changes", async () => {
