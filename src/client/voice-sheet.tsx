@@ -306,7 +306,8 @@ type RollPlaceProps = RollResultProps & { saveError: string | undefined };
 function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
   const t = useTexts();
   const hasError = Boolean(saveError || rolls.error);
-  const empty = !rolls.rolled && !rolls.failed && !rolls.busy && !hasError;
+  // An offer without a result is one whose push is on its way or was refused, so it needs no check of its own.
+  const empty = !rolls.rolled && !rolls.busy && !hasError;
   return (
     <div style={rollPlaceStyle}>
       <RollResult conditions={conditions} rolls={rolls} />
