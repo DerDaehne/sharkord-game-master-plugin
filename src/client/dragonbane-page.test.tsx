@@ -1,5 +1,5 @@
 import "./test-dom";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -114,7 +114,7 @@ test("a character deleted elsewhere is reported instead of silently showing anot
   await mount([asta, brann]);
   expect(container.querySelector("h2")?.textContent).toBe("Asta");
   act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
-  expect(statuses().map((element) => element.textContent)).toEqual(["Character deleted. It no longer exists; pick another one from the list."]);
+  expect(statuses().map((element) => element.textContent)).toEqual(["Character deleted. It no longer exists; choose another one or create a new one."]);
   expect(container.querySelector("h2") === null).toBe(true);
 });
 
@@ -877,4 +877,92 @@ test("the save bar is not inset when less than 200 px of it would stay free, and
   expect(saveBarInset(298, 760, 768)).toBe(0);
   expect(saveBarInset(601, 1264, 1280)).toBe(0);
   expect(saveBarInset(600, 1264, 1280)).toBe(464);
+});
+
+test("the choice's label is for screen readers only, New character is a small outline button and Help a ghost one", async () => {
+  await mount([asta, brann]);
+  const label = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent === "Character")!;
+  const look = (text: string) => [button(text)?.dataset.variant, button(text)?.dataset.size];
+
+  expect([label.className, look("New character"), look("Help")]).toEqual(["sr-only", ["outline", "sm"], ["ghost", "default"]]);
+});
+
+describe("after the shown character was deleted elsewhere", () => {
+  async function mountAndDeleteAsta() {
+    await mount([asta, brann]);
+    act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  }
+
+  test("the page offers the choice, New character and Help in that order, and nothing that needs a character", async () => {
+    await mountAndDeleteAsta();
+
+    expect(controlNames(container.firstElementChild!)).toEqual(["Language", "Character", "New character", "Help"]);
+    expect([characterChoice()?.value, button("New character")?.getAttribute("aria-expanded"), container.querySelector("h2") === null]).toEqual(["", "false", true]);
+  });
+
+  test("its New character and Help look as in the header", async () => {
+    await mountAndDeleteAsta();
+    const look = (text: string) => [button(text)?.dataset.variant, button(text)?.dataset.size];
+
+    expect([look("New character"), look("Help")]).toEqual([["outline", "sm"], ["ghost", "default"]]);
+  });
+
+  test("New character opens the form with the focus in its name field, and creating shows the new character and announces it", async () => {
+    sdk.answers["char.create"] = async () => kira;
+    await mountAndDeleteAsta();
+    const toggle = button("New character")!;
+    await openNewCharacter();
+    const name = field("New character's name");
+    const opened = [toggle.getAttribute("aria-expanded"), toggle.getAttribute("aria-controls") === name.form!.id, hasFocus(name)];
+    typeInto(name, "Kira");
+    await press(button("Create character"));
+
+    expect([opened, heading(), hasFocus(status("Kira created."))]).toEqual([["true", true, true], "Kira", true]);
+  });
+
+  test("Escape closes the new character form and hands the focus to New character", async () => {
+    await mountAndDeleteAsta();
+    await openNewCharacter();
+    await act(async () => field("New character's name").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+
+    expect([hasField("New character's name"), button("New character")?.getAttribute("aria-expanded"), hasFocus(button("New character"))]).toEqual([false, "false", true]);
+  });
+
+  test("Help opens and closes the introduction", async () => {
+    await mountAndDeleteAsta();
+    const toggle = button("Help")!;
+    await click(toggle);
+    const opened = [toggle.getAttribute("aria-expanded"), paragraphsOf(helpSection()), toggle.getAttribute("aria-controls") === helpSection()?.id];
+    await click(toggle);
+
+    expect([opened, toggle.getAttribute("aria-expanded"), helpSection() === undefined]).toEqual([["true", HELP_LINES.en, true], "false", true]);
+  });
+
+  test("focus in the deleted character's sheet moves to the status line, and focus outside the page stays where it is", async () => {
+    await mount([asta, brann]);
+    button("Edit sheet")!.focus();
+    const premise = hasFocus(button("Edit sheet"));
+    act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+    const fromSheet = hasFocus(statuses()[0]);
+    unmountPage();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    await mount([asta, brann]);
+    outside.focus();
+    act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+
+    expect([premise, fromSheet, hasFocus(outside)]).toEqual([true, true, true]);
+  });
+
+  test("every class there occurs in the host's ui sources", async () => {
+    const uiDir = join(import.meta.dir, "../../.repos/sharkord/packages/ui/src");
+    const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
+    await mountAndDeleteAsta();
+    await openNewCharacter();
+    await click(button("Help"));
+    const seen = new Set<string>();
+    container.querySelectorAll("[class]").forEach((element) => element.classList.forEach((token) => seen.add(token)));
+
+    expect([seen.has("sr-only"), [...seen].filter((token) => !hostTokens.has(token))]).toEqual([true, []]);
+  });
 });

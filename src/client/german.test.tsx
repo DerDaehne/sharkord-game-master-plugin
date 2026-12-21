@@ -303,7 +303,8 @@ test("the empty Dragonbane page and its loading and failed states are German, an
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta, { ...brann, ownerUserId: 7, active: false }]));
   act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
-  expect(textsOf(page, '[role="status"]')).toEqual(["Charakter gelöscht. Es gibt ihn nicht mehr; wähle einen anderen aus der Liste."]);
+  expect(textsOf(page, '[role="status"]')).toEqual(["Charakter gelöscht. Es gibt ihn nicht mehr; wähle einen anderen oder lege einen neuen an."]);
+  expect([buttonNamed(page, "Neuer Charakter") !== undefined, buttonNamed(page, "Hilfe") !== undefined]).toEqual([true, true]);
   expect(englishLeft(page)).toEqual([]);
 });
 

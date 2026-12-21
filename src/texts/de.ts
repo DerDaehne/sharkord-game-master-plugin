@@ -37,7 +37,7 @@ export const de = {
     help: "Hilfe",
     noActive: "Kein aktiver Charakter. Öffne einen und wähle „Als aktiv setzen“.",
     deletedElsewhere: "Charakter gelöscht. Es gibt ihn nicht mehr.",
-    deletedElsewherePickAnother: "Charakter gelöscht. Es gibt ihn nicht mehr; wähle einen anderen aus der Liste.",
+    deletedElsewherePickAnother: "Charakter gelöscht. Es gibt ihn nicht mehr; wähle einen anderen oder lege einen neuen an.",
     firstCharacter: "Dein erster Charakter",
     firstCharacterIntro: "Diese Seite verwahrt deine Dragonbane-Charakterbögen. Fang mit einem Namen an; den Rest des Bogens füllst du danach aus.",
     character: "Charakter",

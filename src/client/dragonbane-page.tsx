@@ -121,7 +121,7 @@ type Handlers = {
 
 type WorkspaceProps = { lang: string; characters: CharacterView[]; selected?: CharacterView; noticeLine: ReactNode; handlers: Handlers };
 
-/** The shown character's sheet under a header with the choice of character; without a shown one, the choice alone. */
+/** The shown character's sheet under a header with the choice of character; without a shown one, the choice and what needs no character. */
 function Workspace({ lang, characters, selected, noticeLine, handlers }: WorkspaceProps) {
   const t = useTexts();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -144,13 +144,62 @@ function Workspace({ lang, characters, selected, noticeLine, handlers }: Workspa
           handlers={handlers}
         />
       ) : (
-        <>
-          {choice}
-          {noticeLine}
-          {hint}
-        </>
+        <ChooseOrCreate choice={choice} notice={noticeLine} hint={hint} onCreated={handlers.created} />
       )}
     </div>
+  );
+}
+
+type ChooseOrCreateProps = { choice: ReactNode; notice: ReactNode; hint: ReactNode; onCreated: (character: CharacterView) => void };
+
+/** After the shown character was deleted elsewhere: the choice, New character and Help as in the header, without a sheet. */
+function ChooseOrCreate({ choice, notice, hint, onCreated }: ChooseOrCreateProps) {
+  const newCharacter = useDisclosure();
+  const help = useDisclosure();
+  return (
+    <>
+      <div style={actionsStyle}>
+        {choice}
+        <NewCharacterButton disclosure={newCharacter} />
+        <HelpButton disclosure={help} />
+      </div>
+      <OpenedParts newCharacter={newCharacter} help={help} onCreated={onCreated} />
+      {notice}
+      {hint}
+    </>
+  );
+}
+
+type Disclosure = ReturnType<typeof useDisclosure>;
+
+function NewCharacterButton({ disclosure }: { disclosure: Disclosure }) {
+  const t = useTexts().page;
+  return (
+    <Button variant="outline" size="sm" {...disclosure.buttonProps}>
+      {t.newCharacter}
+    </Button>
+  );
+}
+
+function HelpButton({ disclosure }: { disclosure: Disclosure }) {
+  const t = useTexts().page;
+  return (
+    <Button variant="ghost" {...disclosure.buttonProps}>
+      {t.help}
+    </Button>
+  );
+}
+
+type OpenedPartsProps = { newCharacter: Disclosure; help: Disclosure; onCreated: (character: CharacterView) => void };
+
+/** The new character form and the help, each while its button has it open. */
+function OpenedParts({ newCharacter, help, onCreated }: OpenedPartsProps) {
+  const t = useTexts().page;
+  return (
+    <>
+      {newCharacter.open && <NewCharacterForm primary={false} onCreated={onCreated} disclosure={newCharacter} />}
+      {help.open && <HelpPanel id={help.id} heading={t.help} />}
+    </>
   );
 }
 
@@ -230,10 +279,10 @@ function useNotice(deletedElsewhere: boolean, anyCharacters: boolean) {
   const [notice, setNotice] = useState<{ text: Notice }>();
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const t = useTexts();
-  // Deleting a character or creating the first one removes the control that had the focus.
+  // Deleting a character, here or elsewhere, or creating the first one removes the control that had the focus.
   useEffect(() => {
-    if (notice && document.activeElement === document.body) noticeRef.current?.focus();
-  }, [notice]);
+    if ((notice || deletedElsewhere) && document.activeElement === document.body) noticeRef.current?.focus();
+  }, [notice, deletedElsewhere]);
 
   const gone = anyCharacters ? t.page.deletedElsewherePickAnother : t.page.deletedElsewhere;
   const noticeText = deletedElsewhere ? gone : notice?.text(t);
@@ -353,7 +402,6 @@ function CharacterEditor({ character, choice, notice, hint, page, handlers }: Ed
   const { headingRef, busy, formError, activate, remove } = useCharacterActions(character, handlers);
   const newCharacter = useDisclosure();
   const help = useDisclosure();
-  const t = useTexts();
   // The actions in reading order; what opens or reports sits below the header, so no action moves.
   const header = (controls: ReactNode) => (
     <>
@@ -361,18 +409,13 @@ function CharacterEditor({ character, choice, notice, hint, page, handlers }: Ed
         <Identity character={character} headingRef={headingRef} busy={busy} onActivate={activate} />
         <div style={actionsStyle}>
           {choice}
-          <Button variant="outline" size="sm" {...newCharacter.buttonProps}>
-            {t.page.newCharacter}
-          </Button>
+          <NewCharacterButton disclosure={newCharacter} />
           {controls}
-          <Button variant="ghost" {...help.buttonProps}>
-            {t.page.help}
-          </Button>
+          <HelpButton disclosure={help} />
           <DeleteMenu character={character} onConfirm={remove} />
         </div>
       </div>
-      {newCharacter.open && <NewCharacterForm primary={false} onCreated={handlers.created} disclosure={newCharacter} />}
-      {help.open && <HelpPanel id={help.id} heading={t.page.help} />}
+      <OpenedParts newCharacter={newCharacter} help={help} onCreated={handlers.created} />
       {notice}
       {formError && (
         <p role="alert" style={errorStyle}>

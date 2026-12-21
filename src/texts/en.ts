@@ -33,7 +33,7 @@ export const en = {
     help: "Help",
     noActive: "No active character. Open one and choose Set as active.",
     deletedElsewhere: "Character deleted. It no longer exists.",
-    deletedElsewherePickAnother: "Character deleted. It no longer exists; pick another one from the list.",
+    deletedElsewherePickAnother: "Character deleted. It no longer exists; choose another one or create a new one.",
     firstCharacter: "Your first character",
     firstCharacterIntro: "This page keeps your Dragonbane character sheets. Start with a name; you fill in the rest of the sheet afterwards.",
     character: "Character",
