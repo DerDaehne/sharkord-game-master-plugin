@@ -309,17 +309,32 @@ test("the message of a failed save goes once a save at the other switch succeeds
   expect([before, checkedIn(page), alertIn(page)]).toEqual([FAILED, "DE", undefined]);
 });
 
-test("of two choices under way the second stays shown when the first fails, and its success takes the message away", async () => {
-  const answers: { resolve: () => void; reject: (error: Error) => void }[] = [];
-  sdk.answerSave = () => new Promise<void>((resolve, reject) => answers.push({ resolve, reject }));
+/** Keeps every save waiting until the test settles it, oldest first. */
+function holdSaves() {
+  const held: { resolve: () => void; reject: (error: Error) => void }[] = [];
+  sdk.answerSave = () => new Promise<void>((resolve, reject) => held.push({ resolve, reject }));
+  return held;
+}
+
+test("with several choices under way the last one stays shown when an earlier one fails", async () => {
+  const held = holdSaves();
   const page = await mountPage();
   await click(optionIn(page, "Deutsch"));
   await click(optionIn(page, "English"));
   await click(optionIn(page, "Deutsch"));
-  await act(async () => answers[1]!.reject(new Error("Insufficient permissions")));
-  const afterFailure = [checkedIn(page), alertIn(page)];
-  await act(async () => answers[2]!.resolve());
-  expect([afterFailure, checkedIn(page), alertIn(page)]).toEqual([["DE", FAILED], "DE", undefined]);
+  await act(async () => held[1]!.reject(new Error("Insufficient permissions")));
+  expect([held.length, checkedIn(page), alertIn(page)]).toEqual([3, "DE", FAILED]);
+});
+
+test("the message of a failed save goes once a later choice made before it succeeds, even back to the language in effect", async () => {
+  const held = holdSaves();
+  const page = await mountPage();
+  await click(optionIn(page, "Deutsch"));
+  await click(optionIn(page, "English"));
+  await act(async () => held[0]!.reject(new Error("Insufficient permissions")));
+  const afterFailure = alertIn(page);
+  await act(async () => held[1]!.resolve());
+  expect([afterFailure, checkedIn(page), alertIn(page)]).toEqual([FAILED, "EN", undefined]);
 });
 
 test("while the user's data loads the switch is disabled, so no save can drop what is not loaded yet", async () => {
