@@ -95,6 +95,7 @@ test("rolling asks for the permission roll, the combat command for combat, and n
     ["action:roll", "roll", null],
     ["command:db-combat", "combat", null],
     ["command:help-gamemaster", null, null],
+    ["action:language.adopt", null, null],
   ]);
 });
 
