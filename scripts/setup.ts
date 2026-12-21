@@ -14,12 +14,12 @@ const SOURCES: Source[] = [
   {
     dir: ".repos/sharkord",
     url: "https://github.com/Sharkord/sharkord.git",
-    commit: "f794ac026f570b2c064ddfd92a6e977083e58c76",
+    commit: "0ab00eb30cfe7087b6c63fd7f96773974acac931",
   },
   {
     dir: ".repos/plugin-builder",
     url: "https://github.com/Sharkord/plugin-builder.git",
-    commit: "01ecf2936298aeffdc0af368b741e39e091149d4",
+    commit: "d89aff8b0865994e17f13f056e80c81733c49f44",
   },
 ];
 

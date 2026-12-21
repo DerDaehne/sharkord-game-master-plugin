@@ -58,9 +58,11 @@ with different languages see the same character.
 
 ## Requirements
 
-- A Sharkord server with the same plugin SDK version as the build (`sdkVersion`
+- A Sharkord server v0.0.35 (plugin SDK v3). The server must have the same
+  plugin SDK version as the build (`sdkVersion`
   in `dist/game-master/manifest.json`; the upload refuses another one with a
-  message naming both), with plugins switched on: Server Settings, General,
+  message naming both), so this build does not load on v0.0.34 or older. Plugins
+  must be switched on: Server Settings, General,
   "Plugins" switch, then "Save Changes". You need the "Manage plugins"
   permission to install the plugin (the server owner has it).
 - **Players need the "Use plugins" permission.** The server owner always has it,
@@ -310,8 +312,8 @@ and links them into `node_modules/`:
 
 | Package | Source | Pinned commit |
 | --- | --- | --- |
-| `@sharkord/plugin-sdk`, `@sharkord/ui` | [Sharkord/sharkord](https://github.com/Sharkord/sharkord) (`packages/plugin-sdk`, `packages/ui`) | `f794ac026f570b2c064ddfd92a6e977083e58c76` |
-| `@sharkord/plugin-builder` | [Sharkord/plugin-builder](https://github.com/Sharkord/plugin-builder) | `01ecf2936298aeffdc0af368b741e39e091149d4` |
+| `@sharkord/plugin-sdk`, `@sharkord/ui` | [Sharkord/sharkord](https://github.com/Sharkord/sharkord) (`packages/plugin-sdk`, `packages/ui`) | `0ab00eb30cfe7087b6c63fd7f96773974acac931` |
+| `@sharkord/plugin-builder` | [Sharkord/plugin-builder](https://github.com/Sharkord/plugin-builder) | `d89aff8b0865994e17f13f056e80c81733c49f44` |
 
 A plugin only loads on a server with the same SDK version, so the dev server
 runs from the same Sharkord checkout. Bump both pins in `scripts/setup.ts`

@@ -1,7 +1,6 @@
 // Builds the plugin into dist/<plugin id>/; with --install it also copies it
 // into the server's plugin folder from SHARKORD_PLUGINS_PATH (read from .env).
 import { build } from "@sharkord/plugin-builder";
-import { PLUGIN_SDK_VERSION } from "@sharkord/plugin-sdk";
 import { cp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 
@@ -15,7 +14,7 @@ if (install && !pluginsPath) {
   process.exit(1);
 }
 
-const result = await build({ sdkVersion: PLUGIN_SDK_VERSION });
+const result = await build();
 
 if (install && pluginsPath) {
   const target = join(pluginsPath, basename(result.outDir));

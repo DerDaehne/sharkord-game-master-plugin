@@ -3,6 +3,6 @@
   "name": "Game Master",
   "author": "Sharkord Game Master contributors",
   "description": "Character sheets, dice rolls and initiative for pen and paper sessions.",
-  "sdkVersion": 2,
+  "sdkVersion": 3,
   "version": "0.0.1"
 }
