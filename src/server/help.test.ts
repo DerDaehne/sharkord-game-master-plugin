@@ -58,7 +58,7 @@ test("the short answer fits the host's four-second toast and names the page, rol
   expect([HELP_SHORT.en.length <= SHORT_LIMIT, HELP_SHORT.de.length <= SHORT_LIMIT]).toEqual([true, true]);
 });
 
-test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark, the push and the abilities", () => {
+test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark, the push, the abilities and the cards", () => {
   expect(HELP_LINES.en).toEqual([
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
@@ -76,6 +76,7 @@ test("the full text explains the form, the page, roll with term, check with valu
     "In the sheet, a click on a skill rolls a check into the channel you have open; choose Boon or Bane first if one applies; a Dragon or Demon marks the skill for advancement.",
     "After a failed roll in the sheet, a condition button below the result rolls it once more and gives your character that condition.",
     "On the sheet, Abilities lists your innate and heroic abilities with their WP cost; Use beside one in the voice sheet spends its WP.",
+    "On the Dragonbane page a click on an entry opens its card beside the sheet, or in its place on a narrow page; in the voice sheet the arrow at the end of a row opens it.",
     "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
   ]);
 });
@@ -98,6 +99,7 @@ test("the German text says the same in as many lines, in the same order, with th
     "Im Bogen würfelt ein Klick auf eine Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
     "Nach einem misslungenen Wurf im Bogen würfelt ein Zustandsknopf unter dem Ergebnis ihn einmal neu und gibt deinem Charakter diesen Zustand.",
     "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; „Einsetzen“ neben einer davon im Charakterbogen am Voice-Kanal zieht ihre WP-Kosten ab.",
+    "Auf der Seite Dragonbane öffnet ein Klick auf einen Eintrag seine Karte neben dem Bogen, auf einer schmalen Seite an dessen Stelle; im Charakterbogen am Voice-Kanal öffnet sie der Pfeil am Ende einer Zeile.",
     "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
   ]);
   expect(HELP_LINES.de.length).toBe(HELP_LINES.en.length);

@@ -22,6 +22,9 @@ What works:
   with its kind and WP cost as the book gives it (a number, nothing, or a word
   such as "variable"); "Use" beside one in the character sheet beside the voice
   controls takes its WP off
+- a card for every skill, ability, weapon, armor and item on the sheet: its
+  values and, for the skills of the game, a short text in this project's own
+  words with the page in the German rulebook
 - `/roll` for dice, shown as a card in the channel
 - `/check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
@@ -264,6 +267,9 @@ up as described under Requirements, and the plugin switched on.
    what you type while a save is still running stays in the form as unsaved
    changes. "Done", in place of "Edit sheet" while nothing is changed, leads back
    without saving.
+   Click a skill, an ability, a weapon's name, the armor, the helmet or an item to
+   open its card in a column beside the sheet; a second click or Esc closes it. On
+   a narrow page the card takes the sheet's place, and "Back" or Esc leads back.
 4. Press "New character" in the header, enter a name and press "Create character"
    to make a second one; it opens at once. From two characters on, the header has
    a select to switch between them, the active one marked "Active". "Set as active"
@@ -324,11 +330,14 @@ up as described under Requirements, and the plugin switched on.
    the next roll ends the offer. Under "Abilities", an ability with a WP cost has
    "Use · 3 WP": press it to take the cost off your WP (no card, no channel
    needed); with too few WP it is locked and says how many are missing. "passive"
-   marks one without a cost. The whole sheet is edited on the "Dragonbane" page:
-   "Open the Dragonbane page" closes the panel and takes you there.
+   marks one without a cost. The arrow at the end of a skill's or an ability's row
+   opens its card in place of the list, with the same roll or "Use" as the row;
+   "Back" or Esc leads back to the list. The whole sheet is edited on the
+   "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
+   there.
    With several characters, "Active character" switches between them. The button,
-   Esc or the close button closes the panel; a click elsewhere leaves it open, so
-   you can still talk and type. With hotkeys turned on in your settings you can
+   Esc (with no card open) or the close button closes the panel; a click elsewhere
+   leaves it open, so you can still talk and type. With hotkeys turned on in your settings you can
    bind a key to "Toggle character sheet", in the panel or in Sharkord's hotkey
    settings.
 
@@ -357,7 +366,8 @@ up as described under Requirements, and the plugin switched on.
    points, willpower, conditions, movement and damage bonus, live as players
    change their sheets. Click a
    name to open the whole sheet in a panel, to read; "Edit sheet" below "Played
-   by" makes it a form to edit and save, as on the "Dragonbane" page. "Only my voice channel" narrows the list
+   by" makes it a form to edit and save, and a click on an entry opens its card,
+   as on the "Dragonbane" page. "Only my voice channel" narrows the list
    to the active characters of the people in your voice channel; after someone
    joins or leaves, press "Refresh". Players who open the page see "No access".
 5. When someone rolls with `secret` = Yes (you too), a "Secret rolls" button
