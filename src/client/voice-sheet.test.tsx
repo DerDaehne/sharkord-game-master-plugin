@@ -390,13 +390,16 @@ test("a second click before the answer sends nothing, and the answer shows in th
 });
 
 test("a typed pool value and Enter send exactly that value once, and the blur that follows sends nothing", async () => {
-  answerUpdates(asta);
+  // The answer is held across Enter and the blur: once it is in, the saved value alone would stop a second send.
+  const finish = holdAnswer("char.update", { ...asta, hp: { current: 5, max: 14 } });
   await mount([asta]);
   await typeInto(labelled("HP"), "5");
   expect(updates()).toEqual([]);
   await keyDown(labelled("HP"), "Enter");
   await leave(labelled("HP"));
   expect(updates()).toStrictEqual([{ characterId: asta.id, patch: { hp: { current: 5 } } }]);
+  await finish();
+  expect(updates().length).toBe(1);
   expect([labelled("HP")!.value, reading("HP")]).toEqual(["5", "HP 5 / 14"]);
 });
 
