@@ -69,22 +69,28 @@ test("a change of the setting holds for the next text without a reload", async (
   expect([languages.server(), await languages.ofCaller(CALLER)]).toEqual(["de", "de"]);
 });
 
-test("a caller whose stored language cannot be read still gets the refusal and the answer, in the server's language", async () => {
-  const fake = fakeContext({ users: [{ id: CALLER, roleIds: [2] }], gmRole: 0, language: "de" });
-  await onLoad(fake.ctx);
-  fake.userData.set(CALLER, { language: "en" });
-  fake.ctx.userData.get = async () => {
-    throw new Error("The database is closed.");
-  };
-  const run = (name: string, args: object) =>
-    fake.commands.get(name)!.executes({ userId: CALLER, source: "chat", locale: "en", channelId: 5 }, args).then(
-      (answer) => answer,
-      (error: Error) => error.message,
-    );
+test.each([
+  ["de", "en", "CHECK_BAD_VALUE: Der Wert muss eine ganze Zahl von 0 bis 20 sein. Fülle value aus, z. B. 12.", "Gewürfelt: 2d6 "],
+  ["en", "de", "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12.", "Rolled 2d6 = "],
+] as const)(
+  "on a server set to %s, a caller who chose %s and whose choice cannot be read gets refusal and answer in the server's language",
+  async (server, stored, refusal, answer) => {
+    const fake = fakeContext({ users: [{ id: CALLER, roleIds: [2] }], gmRole: 0, language: server });
+    await onLoad(fake.ctx);
+    fake.userData.set(CALLER, { language: stored });
+    fake.ctx.userData.get = async () => {
+      throw new Error("The database is closed.");
+    };
+    const run = (name: string, args: object) =>
+      fake.commands.get(name)!.executes({ userId: CALLER, source: "chat", locale: "en", channelId: 5 }, args).then(
+        (text) => text,
+        (error: Error) => error.message,
+      );
 
-  expect(await run("check", { value: "abc" })).toBe("CHECK_BAD_VALUE: Der Wert muss eine ganze Zahl von 0 bis 20 sein. Fülle value aus, z. B. 12.");
-  expect([String(await run("roll", { term: "2d6" })).slice(0, 15), fake.messages.size]).toEqual(["Gewürfelt: 2d6 ", 1]);
-});
+    expect(await run("check", { value: "abc" })).toBe(refusal);
+    expect([String(await run("roll", { term: "2d6" })).slice(0, answer.length), fake.messages.size]).toEqual([answer, 1]);
+  },
+);
 
 async function adoptionSetup() {
   const fake = fakeContext({ users: [{ id: CALLER, roleIds: [2] }], gmRole: 0 });
