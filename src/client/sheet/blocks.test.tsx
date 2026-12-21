@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { ATTRIBUTE_KEYS, type CharacterPatch, type CharacterView } from "../../contract";
+import { TEXT_LIMITS } from "../../text-limits.fixture";
 import { sampleCharacter } from "../sample-character";
 import { installSdkMock } from "../sdk-mock";
 import type { SheetBlockProps } from "./fields";
@@ -613,4 +614,37 @@ test("without abilities the section shows no table and no field, only its headin
     0,
     ["Abilities", "Add ability"],
   ]);
+});
+
+// Written out, not taken from the texts: the label a user finds each text field by.
+const LABEL_OF: Record<string, string> = {
+  name: "Name",
+  kin: "Kin",
+  profession: "Profession",
+  age: "Age",
+  weakness: "Weakness",
+  memento: "Memento",
+  "skills[0].name": "Skill",
+  "abilities[0].name": "Ability",
+  "abilities[0].wpCost": "WP cost",
+  "weapons[0].name": "Weapon",
+  "weapons[0].range": "Range",
+  "weapons[0].damage": "Damage",
+  "weapons[0].features": "Features",
+  "armor.name": "Armor",
+  "helmet.name": "Helmet",
+  "gear[0].name": "Item",
+  notes: "Notes",
+};
+
+test("every text field of the form carries the greatest length the server takes for it", () => {
+  const character = sampleCharacter({ abilities: [{ name: "Night eyes", kind: "innate", wpCost: "" }], helmet: { name: "Cap", rating: 1 } });
+  const container = render(<CharacterSheet character={character} onChange={() => {}} />);
+  const shown = TEXT_LIMITS.map(({ path }) => {
+    const control = byLabel(container, LABEL_OF[path]!);
+    return { path, isThatField: control.id.endsWith(path), maxlength: control.getAttribute("maxlength") };
+  });
+
+  expect(shown).toEqual(TEXT_LIMITS.map(({ path, max }) => ({ path, isThatField: true, maxlength: String(max) })));
+  expect(container.querySelectorAll('input[type="text"], textarea').length).toBe(17);
 });

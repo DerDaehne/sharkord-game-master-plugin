@@ -6,6 +6,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CharacterView } from "../contract";
 import { HELP_LINES } from "../help-text";
+import { TEXT_LIMITS } from "../text-limits.fixture";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, installUiMock, sdk } from "./sdk-mock";
 
@@ -593,4 +594,10 @@ test("Done stands first in the controls, where Edit sheet stood, and the row kee
   expect([row().firstElementChild?.textContent, row().style.minHeight]).toEqual(["Done", "36px"]);
   typeInto(field("HP current"), "4");
   expect([row().children.length, row().style.minHeight]).toEqual([1, "36px"]);
+});
+
+test("the new character's name field carries the greatest length the server takes for a name", async () => {
+  await mount([asta]);
+  const nameLimit = TEXT_LIMITS.find((limit) => limit.path === "name")!;
+  expect(field("New character's name").getAttribute("maxlength")).toBe(String(nameLimit.max));
 });

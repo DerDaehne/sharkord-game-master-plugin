@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { splitError } from "../client/character-list";
 import { CHARACTER_SCHEMA_VERSION, type Character } from "../contract";
+import { SINGLE_LINE_LIMITS, TEXT_LIMITS } from "../text-limits.fixture";
 import { applyPatch, CharacterError, newCharacter, publicState, readStoredCharacter } from "./character-schema";
 
 const ID = "7:3f1c2a9e-8b4d-4e21-9c6a-2d5f0b7e1a44";
@@ -242,4 +243,49 @@ test("the public state holds name, pools and only the active conditions in their
     wp: { current: 10, max: 10 },
     conditions: ["exhausted", "scared"],
   });
+});
+
+/** One valid entry for each list and slot that holds a text. */
+const entries: Record<string, object> = {
+  skills: skill,
+  abilities: ability,
+  weapons: weapon,
+  armor: { name: "Leather", rating: 1 },
+  helmet: { name: "Cap", rating: 1 },
+  gear: { name: "Rope", quantity: 1 },
+};
+
+/** The patch that sets the one text at a path like "name", "armor.name" or "skills[0].name". */
+function textPatch(path: string, value: string): Record<string, unknown> {
+  const [, key, inList, field] = /^(\w+)(\[0\])?(?:\.(\w+))?$/.exec(path)!;
+  if (field === undefined) return { [key!]: value };
+  const entry = { ...entries[key!], [field]: value };
+  return { [key!]: inList ? [entry] : entry };
+}
+
+test("the limits table holds the 16 single-line fields and the notes", () => {
+  expect(SINGLE_LINE_LIMITS.length).toBe(16);
+  expect(TEXT_LIMITS.map((limit) => limit.path)).toEqual([...SINGLE_LINE_LIMITS.map((limit) => limit.path), "notes"]);
+  expect(new Set(TEXT_LIMITS.map((limit) => limit.path)).size).toBe(17);
+});
+
+test.each(SINGLE_LINE_LIMITS)("$path refuses a line feed", ({ path }) => {
+  expect(rejection(() => applyPatch(base(), textPatch(path, "a\nb")))).toBe(`${path}: Contains characters that are not allowed.`);
+});
+
+test.each(SINGLE_LINE_LIMITS)("$path refuses a carriage return", ({ path }) => {
+  expect(rejection(() => applyPatch(base(), textPatch(path, "a\rb")))).toBe(`${path}: Contains characters that are not allowed.`);
+});
+
+test("the notes take a line feed and refuse a carriage return", () => {
+  expect(applyPatch(base(), { notes: "a\nb" }).notes).toBe("a\nb");
+  expect(rejection(() => applyPatch(base(), { notes: "a\rb" }))).toBe("notes: Contains characters that are not allowed.");
+});
+
+test.each(TEXT_LIMITS)("$path takes a text of its greatest length and refuses one character more", ({ path, min, max }) => {
+  const longest = textPatch(path, text(max));
+  const allowed = min === 0 ? `at most ${max}` : `${min} to ${max}`;
+
+  expect(applyPatch(base(), longest)).toMatchObject(longest);
+  expect(rejection(() => applyPatch(base(), textPatch(path, text(max + 1))))).toBe(`${path}: Must be ${allowed} characters long.`);
 });
