@@ -17,7 +17,7 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { VoiceSheet } = await import("./voice-sheet");
-const { commitPool, wpCostOf } = await import("./sheet/controls");
+const { commitPool, SegmentedChoice, wpCostOf } = await import("./sheet/controls");
 const { DragonbanePage } = await import("./dragonbane-page");
 const { components, messageComponents } = await import("./index");
 const { CheckRoll } = await import("./dice-roll");
@@ -129,7 +129,12 @@ function typeInto(input: HTMLInputElement | undefined, value: string) {
   });
 }
 const focus = (target: HTMLElement | undefined) => act(async () => target!.focus());
-const keyDown = (target: HTMLElement | undefined, key: string) => act(async () => target!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+/** presses the key and says whether the browser's own reaction to it, such as scrolling, was prevented */
+const keyDown = async (target: HTMLElement | undefined, key: string) => {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  await act(async () => target!.dispatchEvent(event));
+  return event.defaultPrevented;
+};
 const leave = (target: HTMLElement | undefined) => act(async () => target!.blur());
 
 test("the button names the sheet, says it opens a dialog and toggles it, reporting whether it is open", async () => {
@@ -587,6 +592,8 @@ test.each([
   ["3 WP", "3 WP"],
   ["+3", "+3"],
   ["1.5", "1.5"],
+  ["1e3", "1e3"],
+  ["0x1F", "0x1F"],
   ["-1", "-1"],
   ["３", "３"],
   ["99999999999999999999", "99999999999999999999"],
@@ -616,9 +623,15 @@ test("each ability shows its name, its kind and its cost: Use with whole WP, pas
     ["Steady hand", "Heroic", "Use · 3 WP"],
     ["Wild magic", "Heroic", "variabel"],
   ]);
-  const badges = Array.from(sectionNamed("Abilities")!.querySelectorAll("[data-badge]"), (badge) => badge.textContent);
+  const badges = Array.from(sectionNamed("Abilities")!.querySelectorAll("[data-badge]"), (badge) => [badge.textContent, badge.getAttribute("data-variant")]);
   const buttons = Array.from(sectionNamed("Abilities")!.querySelectorAll("button"), (button) => [button.getAttribute("aria-label"), button.dataset.variant]);
-  expect([badges, buttons]).toEqual([["passive", "passive"], [["Use Steady hand (3 WP)", "outline"]]]);
+  expect([badges, buttons]).toEqual([
+    [
+      ["passive", "outline"],
+      ["passive", "outline"],
+    ],
+    [["Use Steady hand (3 WP)", "outline"]],
+  ]);
 });
 
 test("an ability kind without entries has no heading, and without abilities there is no Abilities section", async () => {
@@ -856,6 +869,15 @@ test("a trained skill shows a dot before its name, an untrained one an empty pla
   expect(rollButtons().map(dotOf)).toEqual(["bg-primary", ""]);
 });
 
+test("Boon taken back to No boon or bane rolls without a mode", async () => {
+  answerRolls("success");
+  await mount([asta]);
+  await click(modeOption("Boon"));
+  await click(modeOption("No boon or bane"));
+  await click(named("Roll Sneaking (14)"));
+  expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 0 }]);
+});
+
 test("the choice of the next roll is a radio group named by its visible line, with three options and none chosen", async () => {
   await mount([asta]);
   const group = sheet()!.querySelector('[role="radiogroup"]')!;
@@ -895,6 +917,34 @@ test("Space chooses the focused option of the next roll, and another key changes
   expect(checkedMode()).toEqual(["No boon or bane"]);
   await keyDown(modeOption("Bane"), " ");
   expect([checkedMode(), tabbable()]).toEqual([["Bane"], ["Bane"]]);
+});
+
+test.each([
+  ["ArrowRight", true],
+  ["ArrowLeft", true],
+  ["ArrowDown", true],
+  ["ArrowUp", true],
+  [" ", true],
+  ["a", false],
+  ["Tab", false],
+])("the key %p on the choice of the next roll keeps the browser from reacting to it: %p", async (key, prevented) => {
+  await mount([asta]);
+  expect(await keyDown(modeOption("Boon"), key)).toBe(prevented);
+});
+
+test("a segmented choice with a value that is no option shows none as chosen and leaves the first one reachable by Tab", () => {
+  const options = [
+    { value: "a", label: "A" },
+    { value: "b", label: "B" },
+    { value: "c", label: "C" },
+  ];
+  render(<SegmentedChoice label="Letters" options={options} value="z" onChange={() => {}} />);
+  const shown = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]'), (radio) => [radio.tabIndex, radio.getAttribute("aria-checked"), radio.dataset.state]);
+  expect(shown).toEqual([
+    [0, "false", "inactive"],
+    [-1, "false", "inactive"],
+    [-1, "false", "inactive"],
+  ]);
 });
 
 test("the skills stand under Core, Weapon and Secondary skills, each group in saved order", async () => {

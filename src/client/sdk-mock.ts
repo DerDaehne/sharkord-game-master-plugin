@@ -173,7 +173,7 @@ export function installUiMock() {
       variant === "destructive" ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
   }));
   mock.module("@sharkord/ui/src/components/input", () => ({ Input: plain("input") }));
-  mock.module("@sharkord/ui/src/components/badge", () => ({ Badge: plain("span", { "data-badge": true }) }));
+  mock.module("@sharkord/ui/src/components/badge", () => ({ Badge: ({ variant, ...props }: Props) => createElement("span", { ...props, "data-badge": true, "data-variant": variant ?? "default" }) }));
   // The menu is always open; an item's onSelect runs on click.
   mock.module("@sharkord/ui/src/components/dropdown-menu", () => ({
     DropdownMenu: passThrough,

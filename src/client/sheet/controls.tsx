@@ -75,8 +75,9 @@ type SegmentedChoiceProps<T extends string> = {
 /** One of a few options in the host's tab look, keyed as a radio group: only the chosen one is in the tab order, arrows move and choose, Space chooses. */
 export function SegmentedChoice<T extends string>({ options, value, onChange, label, labelledBy }: SegmentedChoiceProps<T>) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  // An unknown value leaves the first option reachable.
-  const chosen = Math.max(0, options.findIndex((option) => option.value === value));
+  const chosen = options.findIndex((option) => option.value === value);
+  // With an unknown value nothing is chosen, and Tab still reaches the first option.
+  const reachable = Math.max(0, chosen);
   const choose = (index: number) => {
     const next = (index + options.length) % options.length;
     onChange(options[next]!.value);
@@ -100,7 +101,7 @@ export function SegmentedChoice<T extends string>({ options, value, onChange, la
           role="radio"
           aria-checked={index === chosen}
           data-state={index === chosen ? "active" : "inactive"}
-          tabIndex={index === chosen ? 0 : -1}
+          tabIndex={index === reachable ? 0 : -1}
           aria-label={option.ariaLabel}
           lang={option.lang}
           className={SEGMENT_CLASS}
