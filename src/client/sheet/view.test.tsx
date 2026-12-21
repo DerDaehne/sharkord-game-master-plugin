@@ -1,5 +1,5 @@
 import "../test-dom";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
@@ -303,25 +303,57 @@ const TWO_COLUMNS: Layout = { sections: [[0, 600], [600, 1400], [0, 300], [300, 
 const rect = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/** The view with its section bar in a scroll container of its own; happy-dom lays nothing out, so the layout is given. */
-function renderInScroller(layout: Layout) {
+const realGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+const scrollendSupport = Object.getOwnPropertyDescriptor(globalThis, "onscrollend")!;
+const realRequestAnimationFrame = globalThis.requestAnimationFrame;
+const realCancelAnimationFrame = globalThis.cancelAnimationFrame;
+afterEach(() => {
+  HTMLElement.prototype.getBoundingClientRect = realGetBoundingClientRect;
+  Object.defineProperty(globalThis, "onscrollend", scrollendSupport);
+  globalThis.requestAnimationFrame = realRequestAnimationFrame;
+  globalThis.cancelAnimationFrame = realCancelAnimationFrame;
+  jest.useRealTimers();
+});
+
+/** The view with its section bar in a scroll container of its own; happy-dom lays nothing out, so the layout is given before the bar mounts. */
+function renderInScroller(layout: Layout, startTop = 0) {
   const scroller = document.createElement("div");
   document.body.append(scroller);
   const scrolls: ScrollToOptions[] = [];
   scroller.scrollTo = ((options: ScrollToOptions) => void scrolls.push(options)) as typeof scroller.scrollTo;
+  const listenerOptions: Record<string, unknown> = {};
+  const addEventListener = scroller.addEventListener.bind(scroller);
+  scroller.addEventListener = ((type: string, listener: EventListener, options?: unknown) => {
+    listenerOptions[type] = options;
+    addEventListener(type, listener, options as AddEventListenerOptions);
+  }) as typeof scroller.addEventListener;
+  Object.defineProperty(scroller, "clientHeight", { value: layout.clientHeight });
+  Object.defineProperty(scroller, "scrollHeight", { value: layout.scrollHeight });
+  scroller.scrollTop = startTop;
+  const geometry = { reads: 0 };
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const laidOut = layoutRect(this, scroller, layout);
+    if (laidOut) geometry.reads++;
+    return laidOut ?? realGetBoundingClientRect.call(this);
+  };
   const root = createRoot(scroller);
   roots.push(root);
   act(() => root.render(<SheetView character={sampleCharacter()} sectionBar={{ current: scroller }} />));
-  const nav = scroller.querySelector("nav")!;
-  Object.defineProperty(scroller, "clientHeight", { value: layout.clientHeight });
-  Object.defineProperty(scroller, "scrollHeight", { value: layout.scrollHeight });
-  scroller.getBoundingClientRect = () => rect(SCROLLER_TOP, layout.clientHeight);
-  nav.getBoundingClientRect = () => rect(SCROLLER_TOP, BAR_HEIGHT);
-  Array.from(nav.nextElementSibling!.children).forEach((section, index) => {
-    const [top, bottom] = layout.sections[index]!;
-    section.getBoundingClientRect = () => rect(SCROLLER_TOP + top - scroller.scrollTop, bottom - top);
-  });
-  return { scroller, nav, scrolls };
+  const unmount = () => {
+    act(() => root.unmount());
+    roots = roots.filter((candidate) => candidate !== root);
+  };
+  return { scroller, nav: scroller.querySelector("nav")!, scrolls, listenerOptions, geometry, unmount };
+}
+
+/** Where the layout puts the scroller, its bar and the flow's sections, in window coordinates. */
+function layoutRect(element: HTMLElement, scroller: HTMLElement, layout: Layout): DOMRect | undefined {
+  if (element === scroller) return rect(SCROLLER_TOP, layout.clientHeight);
+  if (element.tagName === "NAV" && element.parentElement === scroller) return rect(SCROLLER_TOP, BAR_HEIGHT);
+  const flow = element.parentElement;
+  if (element.tagName !== "SECTION" || flow?.previousElementSibling?.tagName !== "NAV") return undefined;
+  const [top, bottom] = layout.sections[Array.from(flow.children).indexOf(element)]!;
+  return rect(SCROLLER_TOP + top - scroller.scrollTop, bottom - top);
 }
 
 async function scrollTo(scroller: HTMLElement, top: number, event = "scroll") {
@@ -422,7 +454,8 @@ test("during a jump and where it comes to rest the jumped-to section stays curre
   expect(currentNames(nav)).toEqual(["Skills"]);
 });
 
-test("without a scrollend event a jump comes to rest only 100 ms after its last scroll event", async () => {
+test("where the browser has no scrollend, a jump comes to rest only 100 ms after its last scroll event", async () => {
+  withoutScrollend();
   const { scroller, nav } = renderInScroller(TWO_COLUMNS);
   await pressSection(nav, "Notes");
   const seen: string[][] = [];
@@ -440,6 +473,141 @@ test("without a scrollend event a jump comes to rest only 100 ms after its last 
   // the rule alone names Stats at each of those positions
   expect(seen).toEqual(Array(5).fill(["Notes"]));
   expect(currentNames(nav)).toEqual(["Skills"]);
+});
+
+/** Takes the browser's scrollend support away until the test ends. */
+function withoutScrollend() {
+  delete (globalThis as { onscrollend?: unknown }).onscrollend;
+  expect("onscrollend" in window).toBe(false);
+}
+
+/** Animation frames that run only when the test says so, counted while they wait. */
+function manualFrames() {
+  let queue = new Map<number, FrameRequestCallback>();
+  let next = 1;
+  globalThis.requestAnimationFrame = (callback) => {
+    queue.set(next, callback);
+    return next++;
+  };
+  globalThis.cancelAnimationFrame = (id) => void queue.delete(id);
+  const run = () => {
+    const due = queue;
+    queue = new Map();
+    due.forEach((callback) => callback(0));
+  };
+  return { run, pending: () => queue.size };
+}
+
+/** A scroll event at a position, then the frame that follows it. */
+function scrollThenFrame(scroller: HTMLElement, frames: { run: () => void }, top: number, event = "scroll") {
+  scroller.scrollTop = top;
+  act(() => {
+    scroller.dispatchEvent(new Event(event));
+    frames.run();
+  });
+}
+const advance = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+
+describe("the section bar on slow frames, short jumps and its own upkeep", () => {
+  test("on slow frames a jump keeps its section current through every frame until scrollend, and the next scroll follows the rule", async () => {
+    expect("onscrollend" in window).toBe(true);
+    jest.useFakeTimers();
+    const frames = manualFrames();
+    const { scroller, nav } = renderInScroller(ONE_COLUMN);
+    await pressSection(nav, "Abilities");
+    const seen: string[][] = [];
+    for (const top of [300, 700, 1100, 1346]) {
+      advance(150);
+      scrollThenFrame(scroller, frames, top);
+      seen.push(currentNames(nav));
+    }
+    advance(150);
+    scrollThenFrame(scroller, frames, 1346, "scrollend");
+    seen.push(currentNames(nav));
+    scrollThenFrame(scroller, frames, 700);
+
+    // the rule alone names Stats at 300 and Skills at 700 and 1100
+    expect(seen).toEqual(Array(5).fill(["Abilities"]));
+    expect(currentNames(nav)).toEqual(["Skills"]);
+  });
+
+  test("where scrollend does not come, a jump comes to rest 1500 ms after its last scroll event, not 1499", async () => {
+    jest.useFakeTimers();
+    const frames = manualFrames();
+    const { scroller, nav } = renderInScroller(ONE_COLUMN);
+    await pressSection(nav, "Abilities");
+    scrollThenFrame(scroller, frames, 300);
+    advance(150);
+    scrollThenFrame(scroller, frames, 700);
+    advance(1499);
+    scrollThenFrame(scroller, frames, 1100);
+    const held = currentNames(nav);
+    advance(1500);
+    scrollThenFrame(scroller, frames, 700);
+
+    expect([held, currentNames(nav)]).toEqual([["Abilities"], ["Skills"]]);
+  });
+
+  test.each([
+    ["to where the container already is", 1346, "Abilities"],
+    ["to the last section from the end of the scroll range, which holds the target back", 2000, "Notes"],
+  ])("a jump %s is no flight: a scroll 50 ms later follows the rule", async (_, startTop, title) => {
+    jest.useFakeTimers();
+    const frames = manualFrames();
+    const { scroller, nav, scrolls } = renderInScroller(ONE_COLUMN);
+    scrollThenFrame(scroller, frames, startTop);
+    await pressSection(nav, title);
+    advance(50);
+    scrollThenFrame(scroller, frames, 700);
+
+    expect([scrolls.length, currentNames(nav)]).toEqual([1, ["Skills"]]);
+  });
+
+  test("a bar mounted in a container already scrolled shows the section there without a scroll event", () => {
+    const { nav } = renderInScroller(ONE_COLUMN, 700);
+
+    expect(currentNames(nav)).toEqual(["Skills"]);
+  });
+
+  test("the bar listens to scrolling passively and reads the layout once a frame, however many events the frame has", () => {
+    const frames = manualFrames();
+    const { scroller, listenerOptions, geometry } = renderInScroller(ONE_COLUMN);
+    frames.run();
+    geometry.reads = 0;
+    scrollThenFrame(scroller, frames, 700);
+    const oneEvent = geometry.reads;
+    geometry.reads = 0;
+    for (const top of [800, 900, 1000]) {
+      scroller.scrollTop = top;
+      scroller.dispatchEvent(new Event("scroll"));
+    }
+    const beforeFrame = [geometry.reads, frames.pending()];
+    act(() => frames.run());
+
+    expect([(listenerOptions.scroll as AddEventListenerOptions | undefined)?.passive, oneEvent > 0, beforeFrame, geometry.reads]).toEqual([true, true, [0, 1], oneEvent]);
+  });
+
+  test("once the bar is gone, a scroll reads no layout, asks for no frame and no timer of the bar runs", async () => {
+    jest.useFakeTimers();
+    const frames = manualFrames();
+    const { scroller, nav, geometry, unmount } = renderInScroller(ONE_COLUMN);
+    await pressSection(nav, "Abilities");
+    scrollThenFrame(scroller, frames, 300);
+    const timersDuringJump = jest.getTimerCount();
+    unmount();
+    const timersAfter = jest.getTimerCount();
+    geometry.reads = 0;
+    scroller.scrollTop = 700;
+    scroller.dispatchEvent(new Event("scroll"));
+
+    expect([timersDuringJump, timersAfter, frames.pending(), geometry.reads]).toEqual([1, 0, 0, 0]);
+  });
+
+  test("the bar's buttons are the small size", () => {
+    const { nav } = renderInScroller(ONE_COLUMN);
+
+    expect(Array.from(nav.querySelectorAll("button"), (button) => button.dataset.size)).toEqual(Array(5).fill("sm"));
+  });
 });
 
 /** A ResizeObserver that reports when the test says so. */

@@ -78,6 +78,8 @@ const BELOW_BAR = 8;
 const SPY_MARGIN = 24;
 /** A jump counts as finished this long after its last scroll event, where the browser sends no scrollend. */
 const SETTLE_MS = 100;
+/** Where the browser sends scrollend, a jump counts as finished this long after its last scroll event, should scrollend not come. */
+const SCROLLEND_SAFETY_MS = 1500;
 
 const orDash = (text: string) => (text.trim() === "" ? "—" : text);
 
@@ -197,11 +199,11 @@ function useSectionSpy(scroller: RefObject<HTMLElement | null>, bar: RefObject<H
     clearTimeout(settleTimer.current);
     if (inFlight()) jump.current = { restingTop: scroller.current?.scrollTop };
   };
-  // every scroll event of a jump moves its end on
+  // every scroll event of a jump moves its end on; on slow frames two events lie further apart than SETTLE_MS
   const holdUntilSettled = () => {
     clearTimeout(settleTimer.current);
     jump.current = {};
-    settleTimer.current = setTimeout(settle, SETTLE_MS);
+    settleTimer.current = setTimeout(settle, "onscrollend" in window ? SCROLLEND_SAFETY_MS : SETTLE_MS);
   };
   const update = () => {
     const container = scroller.current;
@@ -226,6 +228,9 @@ function useSectionSpy(scroller: RefObject<HTMLElement | null>, bar: RefObject<H
     section.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     setCurrent(index);
     holdUntilSettled();
+    // a jump that goes nowhere sends no scroll event and no scrollend: it is at rest at once
+    const reachable = Math.min(Math.max(top, 0), container.scrollHeight - container.clientHeight);
+    if (Math.abs(reachable - container.scrollTop) < 1) settle();
   };
   return { current, jumpTo };
 }

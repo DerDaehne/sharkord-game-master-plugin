@@ -169,8 +169,9 @@ function SheetContent({ onCloseAutoFocus, onInteractOutside, onEscapeKeyDown, si
 // render on plain elements in tests.
 export function installUiMock() {
   mock.module("@sharkord/ui/src/components/button", () => ({
-    // the variant stays readable as data-variant
-    Button: ({ variant, size: _size, ...props }: Props) => createElement("button", { ...props, "data-variant": variant ?? "default" }),
+    // the variant and the size stay readable as data-variant and data-size
+    Button: ({ variant, size, ...props }: Props) =>
+      createElement("button", { ...props, "data-variant": variant ?? "default", "data-size": size ?? "default" }),
     // the host's colour classes of the variant
     buttonVariants: ({ variant }: { variant?: string } = {}) =>
       variant === "destructive" ? "bg-destructive text-white" : "bg-primary text-primary-foreground",
