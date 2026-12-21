@@ -154,6 +154,7 @@ export const en = {
     allConditionsActive: "All conditions are active, so this roll cannot be pushed.",
     pushPrompt: "Push the roll and take a condition:",
     demonNoPush: "A Demon cannot be pushed.",
+    resultPlace: "The result of your roll shows here.",
     nextRoll: "Next roll",
     noSkills: "No skills yet. Add them on the Dragonbane page.",
     unnamedSkill: "Unnamed skill",

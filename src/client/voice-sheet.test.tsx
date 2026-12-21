@@ -1215,7 +1215,9 @@ test("a refused quick change and a refused roll each show their own alert, after
   await click(named("HP +1"));
   await click(named("Roll Sneaking (14)"));
   expect(alerts()).toEqual(["Not saved: Character not found.", `Not rolled: ${NO_WRITE}`]);
-  expect(Array.from(valueField()!.children).map(partOf).slice(-3)).toEqual(["status", "P", "P"]);
+  const status = valueField()!.querySelector('[role="status"]')!;
+  const follows = Array.from(valueField()!.querySelectorAll('[role="alert"]'), (alert) => Boolean(status.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING));
+  expect(follows).toEqual([true, true]);
   expect(Array.from(sheet()!.querySelectorAll('[role="alert"]')).length).toBe(2);
 });
 
@@ -1519,4 +1521,167 @@ test("after a push the condition's toggle shows the value the character push bri
   expect(pressed("Angry")).toBe("false");
   act(() => sdk.push({ type: "character", character: { ...asta, conditions: { ...asta.conditions, angry: true } }, active: true }));
   expect([pressed("Angry"), pressed("Dazed"), rollStatus()]).toEqual(["true", "true", "Pushed Sneaking, took Angry: 7 · Success"]);
+});
+
+const ALL_CONDITIONS = { exhausted: true, sickly: true, dazed: true, angry: true, scared: true, disheartened: true };
+const NO_CONDITIONS = { exhausted: false, sickly: false, dazed: false, angry: false, scared: false, disheartened: false };
+const RESULT_HINT = "The result of your roll shows here.";
+
+const rollSneaking = () => click(named("Roll Sneaking (14)"));
+async function rollAs(outcome: CheckOutcome, conditions = asta.conditions) {
+  answerRolls(outcome);
+  await mount([{ ...asta, conditions }]);
+  await rollSneaking();
+}
+async function refuseRoll() {
+  sdk.answers.roll = () => Promise.reject(new Error(NO_WRITE));
+  await rollSneaking();
+}
+async function refuseSave() {
+  sdk.answers["char.update"] = () => Promise.reject(new Error("Character not found."));
+  await click(named("HP +1"));
+}
+
+type RollCase = { name: string; reach: () => Promise<unknown>; status: string; offers?: number; says?: string; alerts?: number; hint?: boolean };
+
+/** every state the end of the value field can be in, each with what it shows there */
+const ROLL_CASES: RollCase[] = [
+  { name: "no roll", reach: () => mount([asta]), status: "", hint: true },
+  {
+    name: "no roll and no open channel",
+    reach: () => {
+      sdk.selectedChannelId = undefined;
+      return mount([asta]);
+    },
+    status: "",
+    hint: true,
+  },
+  {
+    name: "a first roll on its way",
+    reach: async () => {
+      holdAnswer("roll", checkResult("success"));
+      await mount([asta]);
+      await rollSneaking();
+    },
+    status: "",
+  },
+  { name: "a success", reach: () => rollAs("success"), status: "Rolled Sneaking (14): 7 · Success" },
+  { name: "a Dragon", reach: () => rollAs("dragon"), status: "Rolled Sneaking (14): 1 · Dragon · ◆ marked for advancement" },
+  { name: "a Demon", reach: () => rollAs("demon"), status: "Rolled Sneaking (14): 20 · Demon · ◆ marked for advancement", says: NO_DEMON_PUSH },
+  { name: "a failure with six free conditions", reach: () => rollAs("failure", NO_CONDITIONS), status: "Rolled Sneaking (14): 17 · Failure", offers: 6 },
+  { name: "a failure with one free condition", reach: () => rollAs("failure", { ...ALL_CONDITIONS, angry: false }), status: "Rolled Sneaking (14): 17 · Failure", offers: 1 },
+  { name: "a failure with no free condition", reach: () => rollAs("failure", ALL_CONDITIONS), status: "Rolled Sneaking (14): 17 · Failure", says: ALL_ACTIVE },
+  {
+    name: "a push on its way",
+    reach: async () => {
+      await failSneaking();
+      holdAnswer("roll", checkResult("success"));
+      await click(pushWith("Angry"));
+    },
+    status: "",
+    offers: 5,
+  },
+  {
+    name: "a pushed roll",
+    reach: async () => {
+      await failSneaking();
+      await click(pushWith("Angry"));
+    },
+    status: "Pushed Sneaking, took Angry: 7 · Success",
+  },
+  {
+    name: "a refused push",
+    reach: async () => {
+      await failSneaking();
+      sdk.answers.roll = () => Promise.reject(new Error(PUSH_TAKEN));
+      await click(pushWith("Angry"));
+    },
+    status: "",
+    offers: 5,
+    alerts: 1,
+  },
+  {
+    name: "a push refused because there is none",
+    reach: async () => {
+      await failSneaking();
+      sdk.answers.roll = () => Promise.reject(new Error(NO_PUSH));
+      await click(pushWith("Angry"));
+    },
+    status: "",
+    alerts: 1,
+  },
+  {
+    name: "a refused roll",
+    reach: async () => {
+      await mount([asta]);
+      await refuseRoll();
+    },
+    status: "",
+    alerts: 1,
+  },
+  {
+    name: "a refused save",
+    reach: async () => {
+      await mount([asta]);
+      await refuseSave();
+    },
+    status: "",
+    alerts: 1,
+  },
+  {
+    name: "a refused save and a refused roll",
+    reach: async () => {
+      await mount([asta]);
+      await refuseSave();
+      await refuseRoll();
+    },
+    status: "",
+    alerts: 2,
+  },
+];
+
+/** the last part of the value field, where rolls and errors show */
+const rollPlace = () => valueField()!.lastElementChild as HTMLElement;
+const errorWrap = () => rollPlace().querySelector('[role="alert"]')?.parentElement ?? undefined;
+
+test.each(ROLL_CASES)("with $name the value field ends in one place of the same fixed height, and its parts are the same", async ({ reach }) => {
+  await reach();
+  expect(Array.from(valueField()!.children).map(partOf)).toEqual([
+    "H2",
+    "row HP",
+    "bar Hit points",
+    "row WP",
+    "bar Willpower points",
+    CONDITION_NAMES.join(" "),
+    "status",
+  ]);
+  const { height, minHeight, maxHeight, overflowY, flexShrink } = rollPlace().style;
+  expect([height, minHeight, maxHeight, overflowY, flexShrink]).toEqual(["8.5rem", "", "", "auto", "0"]);
+});
+
+test.each(ROLL_CASES)("with $name the status, the offer, the sentences and every alert stand in the fixed place", async ({ reach, status, offers = 0, says, alerts: alertCount = 0 }) => {
+  await reach();
+  const place = rollPlace();
+  expect([place.querySelectorAll('[role="status"]').length, place.querySelector('[role="status"]')?.textContent]).toEqual([1, status]);
+  expect([pushButtons().length, place.querySelectorAll('[role="group"] button').length]).toEqual([offers, offers]);
+  expect([NO_DEMON_PUSH, ALL_ACTIVE].filter((sentence) => place.textContent!.includes(sentence))).toEqual(says ? [says] : []);
+  expect([sheet()!.querySelectorAll('[role="alert"]').length, place.querySelectorAll('[role="alert"]').length]).toEqual([alertCount, alertCount]);
+});
+
+test.each(ROLL_CASES)("with $name the errors, if any, stick to the bottom of the fixed place in one wrapper after the result", async ({ reach, alerts: alertCount = 0 }) => {
+  await reach();
+  const result = rollPlace().querySelector('[role="status"]')!.parentElement!;
+  const wrap = errorWrap();
+  expect([wrap !== undefined, result.nextElementSibling?.getAttribute("style")?.includes("sticky") ?? false]).toEqual([alertCount > 0, alertCount > 0]);
+  if (!wrap) return;
+  const { position, bottom, background } = wrap.style;
+  expect([position, bottom, background]).toEqual(["sticky", "0px", "var(--background)"]);
+  expect([wrap === rollPlace().lastElementChild, wrap.querySelectorAll('[role="alert"]').length]).toEqual([true, alertCount]);
+});
+
+test.each(ROLL_CASES)("with $name the empty place says that a result shows there only if nothing else does, and never as a status", async ({ reach, hint = false }) => {
+  await reach();
+  const hints = Array.from(sheet()!.querySelectorAll("p")).filter((line) => line.textContent === RESULT_HINT);
+  expect([hints.length, sheetText().includes(RESULT_HINT)]).toEqual([hint ? 1 : 0, hint]);
+  expect(hints.map((line) => [rollPlace().contains(line), line.closest('[role="status"], [role="alert"], [aria-live]') === null])).toEqual(hint ? [[true, true]] : []);
 });

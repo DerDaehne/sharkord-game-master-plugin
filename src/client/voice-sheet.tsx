@@ -63,6 +63,12 @@ const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
 const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6 };
+/** Holds one line of result and the offer to push with two rows of buttons. */
+const ROLL_PLACE_HEIGHT = "8.5rem";
+// Never follows its content: a height that did would move the rows below under the pointer, and the next click would roll another skill.
+const rollPlaceStyle: CSSProperties = { height: ROLL_PLACE_HEIGHT, overflowY: "auto", flexShrink: 0 };
+// In view even while the offer above it fills the place.
+const rollErrorsStyle: CSSProperties = { ...columnStyle, position: "sticky", bottom: 0, paddingTop: 6, background: "var(--background)" };
 const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 };
 const subheadingStyle: CSSProperties = { fontSize: 13, fontWeight: 500, margin: "4px 0 0" };
 const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 };
@@ -289,15 +295,34 @@ function ValueField({ character, busy, saveError, rolls, onChange, onSet }: Valu
         onSet={(current) => onSet({ wp: { current } })}
       />
       <ConditionToggles conditions={character.conditions} busy={busy} onChange={onChange} />
-      <RollResult conditions={character.conditions} rolls={rolls} />
-      <SaveError error={saveError} />
-      {/* the server's message as it came, behind the client's own prefix */}
-      {rolls.error && (
-        <p role="alert" style={errorStyle}>
-          {t.voice.notRolled(rolls.error)}
-        </p>
-      )}
+      <RollPlace conditions={character.conditions} saveError={saveError} rolls={rolls} />
     </section>
+  );
+}
+
+type RollPlaceProps = RollResultProps & { saveError: string | undefined };
+
+/** The end of the value field, always there and always as high: the last roll with its offer, and the errors. */
+function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
+  const t = useTexts();
+  const hasError = Boolean(saveError || rolls.error);
+  const empty = !rolls.rolled && !rolls.failed && !rolls.busy && !hasError;
+  return (
+    <div style={rollPlaceStyle}>
+      <RollResult conditions={conditions} rolls={rolls} />
+      {empty && <p style={mutedStyle}>{t.voice.resultPlace}</p>}
+      {hasError && (
+        <div style={rollErrorsStyle}>
+          <SaveError error={saveError} />
+          {/* the server's message as it came, behind the client's own prefix */}
+          {rolls.error && (
+            <p role="alert" style={errorStyle}>
+              {t.voice.notRolled(rolls.error)}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

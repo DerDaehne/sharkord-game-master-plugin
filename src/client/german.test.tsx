@@ -360,6 +360,12 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   expect(englishLeft(voice)).toEqual([]);
 });
 
+test("before the first roll the voice sheet says in German where its result will show, and no English text", async () => {
+  const voice = await openVoiceSheet([asta]);
+  expect(textsOf(voice.querySelector("[data-sheet] section")!, "p")).toEqual(["", "Hier erscheint das Ergebnis deines Wurfs."]);
+  expect(englishLeft(voice)).toEqual([]);
+});
+
 test("the voice sheet's skill groups, ability kinds and a Use short of WP read in German, and no English text", async () => {
   const bows = { name: "Bows", attribute: "AGL" as const, value: 12, trained: false, advancement: false };
   const juggling = { ...bows, name: "Juggling" };

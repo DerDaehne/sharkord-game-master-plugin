@@ -157,6 +157,7 @@ export const de = {
     allConditionsActive: "Alle Zustände sind aktiv, darum lässt sich dieser Wurf nicht strapazieren.",
     pushPrompt: "Strapaziere den Wurf und nimm einen Zustand:",
     demonNoPush: "Ein Dämon lässt sich nicht strapazieren.",
+    resultPlace: "Hier erscheint das Ergebnis deines Wurfs.",
     nextRoll: "Nächster Wurf",
     noSkills: "Noch keine Fertigkeiten. Trag sie auf der Seite Dragonbane ein.",
     unnamedSkill: "Unbenannte Fertigkeit",
