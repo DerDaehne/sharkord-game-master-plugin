@@ -106,8 +106,10 @@ async function commandTexts(language: Language): Promise<Record<string, string>>
     [`${name} description`, description],
     ...args.map((arg) => [`${name} ${arg.name} description`, arg.description]),
   ]);
+  const permissions = PLUGIN_PERMISSIONS.map(({ key, description }) => [`permission ${key} description`, description]);
   return {
     HELP_SHORT: HELP_SHORT[language],
+    ...Object.fromEntries(permissions),
     ...Object.fromEntries(HELP_LINES[language].map((line, index) => [`help line ${index + 1}`, line])),
     ...Object.fromEntries(registered),
     ...(await commandErrors(language)),
@@ -132,7 +134,7 @@ test.each(languages)("no command text in %s shows a command name followed by an 
   expect(Object.keys(texts)).toContain("COMBAT_SAME_NUMBER");
   expect(Object.keys(texts)).toContain("CHECK_BAD_MODE");
   expect(Object.keys(texts).filter((where) => where.startsWith("help line")).length).toBe(HELP_LINES.en.length);
-  expect(Object.keys(texts).filter((where) => where.endsWith(" description")).length).toBe(17);
+  expect(Object.keys(texts).filter((where) => where.endsWith(" description")).length).toBe(19);
   for (const [where, text] of Object.entries(texts)) {
     expect(`${where}: ${text}`).not.toMatch(inline);
     expect(`${where}: ${text}`).not.toMatch(OLD_NAME);
