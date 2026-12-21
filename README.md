@@ -259,8 +259,9 @@ up as described under Requirements, and the plugin switched on.
    form, and a bar "You have unsaved changes" with "Discard" and "Save" appears
    once you change something; press "Save". Save and Discard lead back to the
    read view, where "Saved" or "Changes discarded" shows beside "Edit sheet";
-   "Done", in place of "Edit sheet" while nothing is changed, leads back without
-   saving.
+   what you type while a save is still running stays in the form as unsaved
+   changes. "Done", in place of "Edit sheet" while nothing is changed, leads back
+   without saving.
 4. Press "New character" in the header, enter a name and press "Create character"
    to make a second one; it opens at once. From two characters on, the header has
    a select to switch between them, the active one marked "Active". "Set as active"
