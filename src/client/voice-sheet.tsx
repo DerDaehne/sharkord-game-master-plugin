@@ -40,7 +40,8 @@ const lockedStyle: CSSProperties = { opacity: 0.5 };
 // Stays at the top of the scrolling sheet and reaches both of its edges; on a low window it scrolls in itself, so the list below stays reachable.
 const valueFieldStyle: CSSProperties = {
   position: "sticky",
-  top: 0,
+  // A sticky part stops at the scrolling sheet's padding, where the rows below would show above it; this takes it to the edge.
+  top: -SHEET_PADDING,
   zIndex: 1,
   margin: `0 -${SHEET_PADDING}px`,
   padding: `4px ${SHEET_PADDING}px 12px`,
@@ -51,6 +52,8 @@ const valueFieldStyle: CSSProperties = {
   gap: 10,
   maxHeight: "60vh",
   overflowY: "auto",
+  // The sheet is a flex column: a part that scrolls in itself would otherwise shrink to nothing once the sheet is full.
+  flexShrink: 0,
 };
 const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };

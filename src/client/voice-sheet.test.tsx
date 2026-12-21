@@ -191,13 +191,14 @@ test("the value field follows the header and the choice and holds the HP row and
   expect(valueField()!.querySelector("h2")!.className).toBe("sr-only");
 });
 
-test("the value field sticks to the top of the scrolling sheet over both of its edges, on the sheet's background, and scrolls in itself on a low window", async () => {
+test("the value field sticks to the top of the scrolling sheet over both of its edges, on the sheet's background, and scrolls in itself on a low window without shrinking in the full sheet", async () => {
   await mount([asta]);
-  const { position, top, background, margin, padding, zIndex, maxHeight, overflowY } = valueField()!.style;
+  const { position, top, background, margin, padding, zIndex, maxHeight, overflowY, flexShrink } = valueField()!.style;
   expect([sheet()!.style.padding, sheet()!.style.overflowY]).toEqual(["16px", "auto"]);
+  expect(flexShrink).toBe("0");
   expect([position, top, background, margin, padding, zIndex, maxHeight, overflowY]).toEqual([
     "sticky",
-    "0px",
+    "-16px",
     "var(--background)",
     "0px -16px",
     "4px 16px 12px",
