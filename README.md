@@ -410,6 +410,8 @@ DEV_SLOT=1 nix develop -c bun run dev   # client on http://localhost:5174
 
 Each checkout keeps its own data and plugin folder, so `bun run install-plugin`
 needs no slot. Two slots in one checkout would share that data; do not do that.
+If the server log says `address already in use` for the voice port, any program's
+outgoing connection may be holding it: start again with another slot.
 
 Then, in the client at http://localhost:5173:
 
