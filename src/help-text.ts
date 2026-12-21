@@ -50,7 +50,7 @@ const de = [
   "Im Voice-Kanal öffnet der Knopf für den Charakterbogen unten in der linken Seitenleiste, neben Kamera und Bildschirmfreigabe, deinen aktiven Charakter: TP, WP und Zustände ändern sich mit einem Klick.",
   "Im Bogen würfelt ein Klick auf eine Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
   "Nach einem misslungenen Wurf im Bogen würfelt ein Zustandsknopf unter dem Ergebnis ihn einmal neu und gibt deinem Charakter diesen Zustand.",
-  "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; „Einsetzen“ daneben im Charakterbogen am Voice-Kanal zieht ihre WP ab.",
+  "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; „Einsetzen“ neben einer davon im Charakterbogen am Voice-Kanal zieht ihre WP-Kosten ab.",
   "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
 ];
 
