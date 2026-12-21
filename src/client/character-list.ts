@@ -20,6 +20,27 @@ export function withPatch<T extends CharacterPatch>(base: T, patch: CharacterPat
   return result as T;
 }
 
+/**
+ * What of `patch` a successful save of `sent` leaves unsaved: an entry goes only while it still holds the very value sent,
+ * MergedObjectKey objects per subfield; a list edited since stays whole.
+ */
+export function withoutSent(patch: CharacterPatch, sent: CharacterPatch): CharacterPatch {
+  const rest: Record<string, unknown> = {};
+  const sentValues: Record<string, unknown> = sent;
+  for (const [key, value] of Object.entries(patch)) {
+    const left = key in MERGED_OBJECTS ? changedSubfields(value, sentValues[key]) : value;
+    if (left !== undefined && !Object.is(left, sentValues[key])) rest[key] = left;
+  }
+  return rest as CharacterPatch;
+}
+
+/** The subfields of `value` that differ from `sent`'s; undefined when none does, so no empty object counts as a change. */
+function changedSubfields(value: unknown, sent: unknown): object | undefined {
+  const sentFields = (sent ?? {}) as Record<string, unknown>;
+  const changed = Object.entries(value as object).filter(([field, current]) => !Object.is(current, sentFields[field]));
+  return changed.length > 0 ? Object.fromEntries(changed) : undefined;
+}
+
 /** The own characters after one push; pushes about someone else's character (a game master gets those) change nothing. */
 export function applyPush(list: CharacterView[], push: GameMasterContract["push"], ownUserId: number | undefined): CharacterView[] {
   switch (push.type) {

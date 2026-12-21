@@ -1,12 +1,38 @@
 import { describe, expect, test } from "bun:test";
 import type { CharacterPatch } from "../contract";
-import { applyPush, errorField, splitError, withPatch } from "./character-list";
+import { applyPush, errorField, splitError, withoutSent, withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
 
 const OWN = 7;
 const first = sampleCharacter({ active: true });
 const second = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann" });
 const foreign = sampleCharacter({ id: "9:00000000-0000-4000-8000-000000000003", ownerUserId: 9, name: "Other" });
+
+describe("withoutSent", () => {
+  const abilities = sampleCharacter().abilities;
+
+  test("an entry that still has the sent value is dropped, one changed since or added since stays", () => {
+    const sent: CharacterPatch = { name: "Asta", kin: "Elf", abilities };
+    expect(withoutSent({ name: "Asta", kin: "Dwarf", abilities, notes: "" }, sent)).toEqual({ kin: "Dwarf", notes: "" });
+  });
+
+  test("a list edited since the save stays whole, also when its content equals the sent one", () => {
+    expect(withoutSent({ abilities: [...abilities] }, { abilities })).toEqual({ abilities });
+  });
+
+  test("a merged object loses only the subfields that still have the sent value", () => {
+    const sent: CharacterPatch = { hp: { current: 4 }, wp: { current: 3, max: 9 } };
+    expect(withoutSent({ hp: { current: 4, max: 15 }, wp: { current: 5, max: 9 }, coins: { gold: 1 } }, sent)).toEqual({
+      hp: { max: 15 },
+      wp: { current: 5 },
+      coins: { gold: 1 },
+    });
+  });
+
+  test("a merged object with nothing left is dropped, so nothing counts as unsaved", () => {
+    expect(withoutSent({ hp: { current: 4 }, conditions: { dazed: false } }, { hp: { current: 4 }, conditions: { dazed: false } })).toEqual({});
+  });
+});
 
 describe("splitError", () => {
   test("a field error goes to its field without the prefix and not to the form", () => {
