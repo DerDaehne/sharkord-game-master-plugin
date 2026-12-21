@@ -16,6 +16,7 @@ import { applyPatch, newCharacter, readStoredCharacter } from "./character-schem
 import { registerCharacters } from "./characters";
 import { registerCombat } from "./combat";
 import { fakeContext } from "./fake-context";
+import { PLUGIN_PERMISSIONS } from "./rights";
 import { registerRoll } from "./roll";
 import { createWriteQueue } from "./write-queue";
 
@@ -87,9 +88,9 @@ async function setup(rollDie: RollDie = () => 10) {
     { id: ALICE, roleIds: [2], name: "Alice" },
   ];
   const fake = fakeContext({ users, gmRole: 0, voice: new Map([[VOICE, [OWNER, ALICE]]]) });
-  const permissions = { userCan: async () => true, userCanInChannel: async () => true };
-  const ctx = { ...fake.ctx, permissions } as unknown as PluginContext<GameMasterContract>;
+  const { ctx } = fake;
   const queue = createWriteQueue();
+  ctx.permissions.register(PLUGIN_PERMISSIONS);
   const characters = await registerCharacters(ctx, queue);
   registerRoll(ctx, characters, rollDie);
   registerCombat(ctx, queue, characters.gmRoleId, () => 0);

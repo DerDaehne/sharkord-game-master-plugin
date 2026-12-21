@@ -5,6 +5,7 @@ import { registerCharacters } from "./characters";
 import { registerCombat, trackerText } from "./combat";
 import { MAX_NAME_LENGTH, type Combat } from "./combat-core";
 import { fakeContext } from "./fake-context";
+import { PLUGIN_PERMISSIONS } from "./rights";
 import { createWriteQueue } from "./write-queue";
 
 const GM_ROLE = 5;
@@ -30,6 +31,7 @@ async function setup(extraPlayers: number[] = []) {
   ];
   const voice = new Map([[VOICE, [GM_ID, PLAYER, PLAYER_B, ...extraPlayers]]]);
   const fake = fakeContext({ users, gmRole: GM_ROLE, voice });
+  fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const load = async () => {
     const { gmRoleId } = await registerCharacters(fake.ctx, createWriteQueue());
     registerCombat(fake.ctx, createWriteQueue(), gmRoleId, firstOption);

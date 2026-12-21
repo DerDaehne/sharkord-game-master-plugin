@@ -15,6 +15,7 @@ function fakeLoadContext() {
       register: (action: { name: string; executes: ActionHandler }) => actions.set(action.name, action.executes),
     },
     commands: { register: () => {} },
+    permissions: { register: () => {} },
     settings: { register: async () => ({ get: () => 0 }) },
     events: { on: () => () => {} },
     ui: {
@@ -59,6 +60,60 @@ test("onLoad registers the help-gamemaster command", async () => {
   expect(fake.commands.has("help-gamemaster")).toBe(true);
 });
 
+test("onLoad declares the permissions roll and combat for everyone, once and before any command or action", async () => {
+  const fake = fakeContext({ users: [], gmRole: 0 });
+
+  await onLoad(fake.ctx);
+
+  const declared = [...fake.permissions.values()].map(({ key, name, defaultAccess }) => ({ key, name, defaultAccess }));
+  expect(declared).toEqual([
+    { key: "roll", name: "Roll dice", defaultAccess: "everyone" },
+    { key: "combat", name: "Run combat", defaultAccess: "everyone" },
+  ]);
+  expect([...fake.permissions.values()].map(({ description }) => (description ?? "").length > 0)).toEqual([true, true]);
+  expect([fake.registrations.indexOf("permissions"), fake.registrations.lastIndexOf("permissions")]).toEqual([0, 0]);
+});
+
+test("rolling asks for the permission roll, the combat command for combat, and nothing else for any permission", async () => {
+  const fake = fakeContext({ users: [], gmRole: 0 });
+
+  await onLoad(fake.ctx);
+
+  const asked = [...fake.policies].map(([name, policy]) => [name, policy.requiresPermission ?? null, policy.requiresNativePermission ?? null]);
+  expect(asked).toEqual([
+    ["action:ping", null, null],
+    ["action:char.create", null, null],
+    ["action:char.get", null, null],
+    ["action:char.listMine", null, null],
+    ["action:char.listParty", null, null],
+    ["action:char.update", null, null],
+    ["action:char.delete", null, null],
+    ["action:char.setActive", null, null],
+    ["action:char.voiceState", null, null],
+    ["command:db-roll", "roll", null],
+    ["command:db-check", "roll", null],
+    ["action:roll", "roll", null],
+    ["command:db-combat", "combat", null],
+    ["command:help-gamemaster", null, null],
+  ]);
+});
+
+test("the fake host refuses a command or an action that names an undeclared permission, and a permission declared twice", async () => {
+  const fake = fakeContext({ users: [], gmRole: 0 });
+  const refused = "requiresPermission 'roll' is not a registered plugin permission.";
+  const answers = async () => "";
+  const executes = async () => undefined;
+
+  expect(() => fake.ctx.commands.register({ name: "db-roll", requiresPermission: "roll", executes: answers })).toThrow(refused);
+  expect(() => fake.ctx.actions.register({ name: "roll", requiresPermission: "roll", executes })).toThrow(refused);
+  expect([fake.commands.size, fake.actions.size]).toEqual([0, 0]);
+
+  fake.ctx.permissions.register([{ key: "roll", name: "Roll dice" }]);
+  fake.ctx.commands.register({ name: "db-roll", requiresPermission: "roll", executes: answers });
+  expect(fake.commands.has("db-roll")).toBe(true);
+  expect(() => fake.ctx.permissions.register([{ key: "roll", name: "Roll dice" }])).toThrow("Duplicate plugin permission 'roll'.");
+});
+
 test("the loaded plugin sends a secret roll to the owner and the holders of the game master role", async () => {
   const users = [
     { id: 1, roleIds: [1], name: "Owner" },
@@ -75,8 +130,7 @@ test("the loaded plugin sends a secret roll to the owner and the holders of the 
 
 test("the loaded plugin marks the rolled skill for advancement on a dragon or a demon", async () => {
   const fake = fakeContext({ users: [{ id: 7, roleIds: [2] }], gmRole: 0 });
-  const permissions = { userCan: async () => true, userCanInChannel: async () => true };
-  await onLoad({ ...fake.ctx, permissions } as unknown as PluginContext<GameMasterContract>);
+  await onLoad(fake.ctx);
   const inChannel: TInvokerContext = { ...invoker, channelId: 3 };
   const sneaking = { name: "Sneaking", attribute: "AGL", value: 12, trained: false, advancement: false };
   const character = (await fake.actions.get("char.create")!(inChannel, { name: "Ylva", skills: [sneaking] })) as CharacterView;

@@ -10,7 +10,10 @@ const STORAGE_LIST_MAX_LIMIT = 1000;
 type Handler = (invoker: TInvokerContext, payload: unknown) => Promise<unknown>;
 type EventHandler = (payload: unknown) => void | Promise<void>;
 type Push = GameMasterContract["push"];
-type Command = { name: string; description?: string; args?: { name: string; description?: string }[]; ephemeral?: boolean; executes: Handler };
+type Policy = { requiresPermission?: string | null; requiresNativePermission?: string };
+type Command = Policy & { name: string; description?: string; args?: { name: string; description?: string }[]; ephemeral?: boolean; executes: Handler };
+type Action = Policy & { name: string; executes: Handler };
+type PermissionDefinition = { key: string; name: string; description?: string; defaultAccess?: string };
 /** A message the plugin sent, as the fake host keeps it. */
 export type FakeMessage = { channelId: number; content: string; components: unknown; pinned: boolean; edits: number; parentMessageId?: number };
 export type SentPush = { to: "users"; userIds: number[]; data: Push } | { to: "voice"; channelId: number; data: Push };
@@ -40,6 +43,11 @@ export function fakeContext(options: FakeOptions) {
   const errors: string[] = [];
   const settings = { gmRole: options.gmRole };
   const voice = options.voice ?? new Map<number, number[]>();
+  const permissions = new Map<string, PermissionDefinition>();
+  /** what each registered command and action asked the host to check, by "command:name" or "action:name" */
+  const policies = new Map<string, Policy>();
+  /** every registration in the order the plugin made it */
+  const registrations: string[] = [];
   const wait = options.slowStorage ? pause : async () => {};
   const checkKey = (key: string) => {
     if (key.length < 1 || key.length > STORAGE_KEY_MAX_LENGTH) throw new Error("Storage keys must be between 1 and 256 characters.");
@@ -76,9 +84,40 @@ export function fakeContext(options: FakeOptions) {
     if (Buffer.byteLength(JSON.stringify(data)) > PUSH_MAX_BYTES) throw new Error("A push cannot exceed 65536 bytes.");
   };
 
+  /** Like the host: a command or an action may only name a permission the plugin has declared. */
+  const admit = (kind: "command" | "action", { name, requiresPermission, requiresNativePermission }: Command | Action) => {
+    if (requiresPermission != null && !permissions.has(requiresPermission)) {
+      throw new Error(`requiresPermission '${requiresPermission}' is not a registered plugin permission.`);
+    }
+    policies.set(`${kind}:${name}`, { requiresPermission, requiresNativePermission });
+    registrations.push(`${kind}:${name}`);
+  };
+  const declare = (definitions: PermissionDefinition[]) => {
+    for (const definition of definitions) {
+      if (permissions.has(definition.key)) throw new Error(`Duplicate plugin permission '${definition.key}'.`);
+      permissions.set(definition.key, definition);
+    }
+    registrations.push("permissions");
+  };
+
   const ctx = {
-    actions: { register: (action: { name: string; executes: Handler }) => actions.set(action.name, action.executes) },
-    commands: { register: (command: Command) => commands.set(command.name, command) },
+    actions: {
+      register: (action: Action) => {
+        admit("action", action);
+        actions.set(action.name, action.executes);
+      },
+    },
+    commands: {
+      register: (command: Command) => {
+        admit("command", command);
+        commands.set(command.name, command);
+      },
+    },
+    permissions: {
+      register: declare,
+      userCan: async () => true,
+      userCanInChannel: async () => true,
+    },
     ui: { enable: () => {}, disable: () => {} },
     logger: { log: () => {}, debug: () => {}, error: (message: string) => errors.push(message) },
     events: { on: (event: string, handler: EventHandler) => events.set(event, handler) },
@@ -147,5 +186,5 @@ export function fakeContext(options: FakeOptions) {
     storage,
   } as unknown as PluginContext<GameMasterContract>;
 
-  return { ctx, actions, events, stored, pushes, errors, settings, voice, commands, messages: messageLog };
+  return { ctx, actions, events, stored, pushes, errors, settings, voice, commands, messages: messageLog, permissions, policies, registrations };
 }

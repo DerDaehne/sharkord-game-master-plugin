@@ -6,6 +6,7 @@ import { registerCharacters } from "./characters";
 import { registerCombat } from "./combat";
 import { startCombat, swapCards } from "./combat-core";
 import { fakeContext } from "./fake-context";
+import { PLUGIN_PERMISSIONS } from "./rights";
 import { HELP_LINES, HELP_SHORT, registerHelp } from "./help";
 import { registerRoll } from "./roll";
 import { createWriteQueue } from "./write-queue";
@@ -25,6 +26,7 @@ async function setup() {
     { id: 2, roleIds: [2], name: "Player" },
   ];
   const fake = fakeContext({ users, gmRole: GM_ROLE, voice: new Map([[VOICE, [GM_ID, 2]]]) });
+  fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const characters = await registerCharacters(fake.ctx, createWriteQueue());
   registerCombat(fake.ctx, createWriteQueue(), characters.gmRoleId, () => 0);
   registerRoll(fake.ctx, characters, () => 1);

@@ -17,7 +17,7 @@ import {
 import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
 import { DiceNotationError, roll, ROLL_HELP, type RollDie, type RollResult } from "../dice/dice";
 import { CharacterStore, type Characters } from "./characters";
-import { gmUserIds } from "./rights";
+import { gmUserIds, ROLL_PERMISSION } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
 type Check = { value: number; mode?: CheckMode; label?: string };
@@ -87,6 +87,7 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
     args: ROLL_ARGS,
     // Errors, help and this short answer reach only the caller; the roll itself is a plugin message.
     ephemeral: true,
+    requiresPermission: ROLL_PERMISSION,
     executes: async (invoker, args) => {
       const notation = joinParts(args);
       if (!args.secret) return rollAnswer(await postRoll(ctx, invoker, notation, rollDie));
@@ -101,6 +102,7 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
     description: "Roll a skill or attribute check for the channel, or in secret for the game master",
     args: CHECK_ARGS,
     ephemeral: true,
+    requiresPermission: ROLL_PERMISSION,
     executes: async (invoker, args) => {
       const check = readCheckArgs(args);
       if (!args.secret) return checkAnswer(await postCheck(ctx, invoker, check, rollDie));
@@ -115,6 +117,7 @@ export function registerRoll(ctx: Context, { gmRoleId, changeCharacter }: Charac
     description:
       "Rolls dice notation, or a check of a skill of the caller's active character, into the caller's open channel; " +
       "or pushes the caller's last roll if it was a failed skill check.",
+    requiresPermission: ROLL_PERMISSION,
     executes: async (invoker, payload) => {
       const request = readPayload(payload);
       await assertCanWrite(ctx, invoker);

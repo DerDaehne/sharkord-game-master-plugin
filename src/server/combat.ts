@@ -13,7 +13,7 @@ import {
   type RandomBelow,
 } from "./combat-core";
 import { CharacterStore, voiceUserIds } from "./characters";
-import { isGm } from "./rights";
+import { COMBAT_PERMISSION, isGm } from "./rights";
 import type { WriteQueue } from "./write-queue";
 
 type Context = PluginContext<GameMasterContract>;
@@ -49,6 +49,7 @@ export function registerCombat(ctx: Context, queue: WriteQueue, gmRoleId: () => 
     args: COMBAT_ARGS,
     // Errors, help and the short answers reach only the game master; the tracker is a plugin message.
     ephemeral: true,
+    requiresPermission: COMBAT_PERMISSION,
     executes: combat.execute,
   });
 }

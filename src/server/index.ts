@@ -3,12 +3,15 @@ import type { GameMasterContract } from "../contract";
 import { registerCharacters } from "./characters";
 import { registerCombat } from "./combat";
 import { registerHelp } from "./help";
+import { PLUGIN_PERMISSIONS } from "./rights";
 import { registerRoll } from "./roll";
 import { createWriteQueue } from "./write-queue";
 
 const writeQueue = createWriteQueue();
 
 const onLoad = async (ctx: PluginContext<GameMasterContract>) => {
+  // The host refuses a command or an action that names a permission not declared yet.
+  ctx.permissions.register(PLUGIN_PERMISSIONS);
   ctx.actions.register({
     name: "ping",
     description: "Answers pong, so the client can check that it reaches the server.",
