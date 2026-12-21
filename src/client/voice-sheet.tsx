@@ -5,7 +5,7 @@ import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import manifest from "../../manifest.json";
 import {
   ABILITY_KINDS,
@@ -26,9 +26,10 @@ import { characterActions, useCharacters, type CharactersState } from "./charact
 import { useLanguage, useTexts } from "./language";
 import { LanguageSwitch } from "./language-choice";
 import { useActionErrors } from "./patch-editor";
+import { cardButton, CardLayer, cardSection, cardTitle, Chevron, useEscapeOf, useOpenCard, type CardKind, type CardRef, type EscapeRef, type OpenCard } from "./sheet/card";
 import { commitPool, Meter, SegmentedChoice, ToggleButton, wpCostOf, type SegmentOption } from "./sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
-import { groupSkills } from "./sheet/view";
+import { abilitiesOf, groupSkills } from "./sheet/view";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 
 export const HOTKEY_ID = "toggle-character-sheet";
@@ -87,7 +88,10 @@ const subheadingStyle: CSSProperties = { fontSize: 13, fontWeight: 500, margin: 
 const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 };
 const tabularStyle: CSSProperties = { fontVariantNumeric: "tabular-nums" };
 const ellipsisStyle: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" };
-const skillRowStyle: CSSProperties = { width: "100%", justifyContent: "space-between" };
+const listRowStyle: CSSProperties = { display: "flex", alignItems: "center" };
+const skillRowStyle: CSSProperties = { flex: 1, minWidth: 0, justifyContent: "space-between" };
+// As high as the rest of its row, never higher: the rows without a button of their own would grow, and fewer of them would show.
+const cardButtonStyle: CSSProperties = { flex: "none", alignSelf: "stretch", width: 36, height: "auto" };
 const rowSideStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 6, minWidth: 0 };
 const dotStyle: CSSProperties = { width: 6, height: 6, borderRadius: "50%", flexShrink: 0 };
 const abilityRowStyle: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingLeft: 12, fontSize: 14 };
@@ -95,10 +99,6 @@ const abilityRowStyle: CSSProperties = { display: "flex", justifyContent: "space
 const DRAFT_ATTRIBUTE = "data-draft";
 
 const callAction = createCallAction<GameMasterContract>();
-// Radix closes the sheet on Escape before a field sees the key; over a typed pool value the key only takes that value back.
-const keepOpenOverDraft = (event: Event) => {
-  if (document.activeElement?.hasAttribute(DRAFT_ATTRIBUTE)) event.preventDefault();
-};
 
 /** The button beside camera and screen share and the sheet it opens; mounted only while the user is in voice. */
 export function VoiceSheet() {
@@ -108,6 +108,7 @@ export function VoiceSheet() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const focusWasInside = useRef(false);
+  const cardEscape = useRef<OpenCard["onEscape"]>(undefined);
   // Leaving voice unmounts this with the sheet still open.
   useEffect(() => {
     setVoiceSheetOpen(open);
@@ -118,6 +119,11 @@ export function VoiceSheet() {
     setOpen(next);
   };
   useHotkey({ id: HOTKEY_ID, label: t.voice.hotkeyLabel }, () => toggle(!open));
+  // Radix closes the sheet on Escape before a field sees the key; over a typed pool value the key only takes that value back, else it closes an open card first.
+  const onEscape = (event: Event) => {
+    if (document.activeElement?.hasAttribute(DRAFT_ATTRIBUTE)) event.preventDefault();
+    else cardEscape.current?.(event);
+  };
   // Radix would focus the first control, the language switch, where an arrow key meant to scroll changes the language.
   const focusSheet = (event: Event) => {
     event.preventDefault();
@@ -155,11 +161,11 @@ export function VoiceSheet() {
           close={() => toggle(false)}
           style={sheetStyle}
           onInteractOutside={(event) => event.preventDefault()}
-          onEscapeKeyDown={keepOpenOverDraft}
+          onEscapeKeyDown={onEscape}
           onOpenAutoFocus={focusSheet}
           onCloseAutoFocus={returnFocus}
         >
-          <SheetBody {...characters} onClose={() => toggle(false)} />
+          <SheetBody {...characters} content={contentRef} cardEscape={cardEscape} onClose={() => toggle(false)} />
         </SheetContent>
       </Sheet>
     </>
@@ -173,9 +179,13 @@ const SheetIcon = () => (
   </svg>
 );
 
-function SheetBody({ status, characters, error: loadError, onClose }: CharactersState & { onClose: () => void }) {
+type SheetBodyProps = CharactersState & { content: RefObject<HTMLElement | null>; cardEscape: EscapeRef; onClose: () => void };
+
+function SheetBody({ status, characters, error: loadError, content, cardEscape, onClose }: SheetBodyProps) {
   const t = useTexts();
   const active = characters.find((character) => character.active);
+  const cards = useOpenCard(active, content, true);
+  useEscapeOf(cardEscape, cards.onEscape);
   const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
   const error = formError ?? Object.values(errors)[0];
   // An error is about the character it was made for.
@@ -197,6 +207,7 @@ function SheetBody({ status, characters, error: loadError, onClose }: Characters
         <ActiveCharacter
           key={active.id}
           character={active}
+          cards={cards}
           busy={busy}
           saveError={error}
           onChange={(patch) => send(() => characterActions.update(active.id, patch))}
@@ -204,8 +215,12 @@ function SheetBody({ status, characters, error: loadError, onClose }: Characters
         />
       )}
       {!active && <SaveError error={error} />}
-      <PageButton onClose={onClose} />
-      <HotkeySetting />
+      {!cards.open && (
+        <>
+          <PageButton onClose={onClose} />
+          <HotkeySetting />
+        </>
+      )}
     </>
   );
 }
@@ -261,17 +276,58 @@ type ActiveProps = {
   onSet: (patch: CharacterPatch) => Promise<unknown>;
 };
 
-function ActiveCharacter({ character, ...changes }: ActiveProps) {
+function ActiveCharacter({ character, cards, ...changes }: ActiveProps & { cards: OpenCard }) {
   const rolls = useSkillRolls();
   const targetId = useId();
   return (
     <>
       <ValueField character={character} rolls={rolls} {...changes} />
       <RollSetup rolls={rolls} targetId={targetId} />
-      <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
-      <AbilityList abilities={character.abilities} wp={character.wp} busy={changes.busy} onChange={changes.onChange} />
+      {cards.open ? (
+        <CardLayer
+          cards={cards}
+          character={character}
+          action={<CardAction character={character} card={cards.open} rolls={rolls} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />}
+        />
+      ) : (
+        <CardOpener value={(kind, index, name) => cards.toggle({ characterId: character.id, kind, index, name })}>
+          <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
+          <AbilityList abilities={character.abilities} wp={character.wp} busy={changes.busy} onChange={changes.onChange} />
+        </CardOpener>
+      )}
     </>
   );
+}
+
+const CardOpener = createContext((_kind: CardKind, _index: number, _name: string) => {});
+
+/** The last part of an entry's row; the row itself rolls. */
+function CardButton({ kind, index, name }: { kind: CardKind; index: number; name: string }) {
+  const t = useTexts();
+  const openCard = useContext(CardOpener);
+  return (
+    <Button variant="ghost" size="sm" aria-label={t.card.named(cardTitle(t, kind, name))} style={cardButtonStyle} onClick={() => openCard(kind, index, name)} {...cardButton({ kind, index })}>
+      <Chevron direction="right" />
+    </Button>
+  );
+}
+
+type CardActionProps = Omit<AbilityCostProps, "ability" | "wp"> & { character: CharacterView; card: CardRef; rolls: SkillRollsState; targetId: string };
+
+/** What the entry's row does, from its card: the roll, or Use for a cost in whole WP. */
+function CardAction({ character, card, rolls, targetId, busy, onChange }: CardActionProps) {
+  const t = useTexts();
+  if (card.kind === "skill") {
+    const skill = character.skills[card.index]!;
+    return (
+      <Button size="sm" {...rollProps(skill, card.index, rolls, targetId)}>
+        {rollName(t, skill)}
+      </Button>
+    );
+  }
+  const cost = card.kind === "ability" ? wpCostOf(character.abilities[card.index]!.wpCost) : undefined;
+  if (typeof cost !== "number") return null;
+  return <UseButton variant="default" name={card.name} cost={cost} wp={character.wp} busy={busy} onChange={onChange} />;
 }
 
 type ChoiceProps = { characters: CharacterView[]; active: CharacterView | undefined; busy: boolean; onPick: (id: string) => void };
@@ -641,14 +697,14 @@ function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetId: stri
   );
 }
 
-type ListSectionProps = { title: string; /** the title is for screen readers only */ titleHidden?: boolean; children: ReactNode };
+type ListSectionProps = { title: string; /** the title is for screen readers only */ titleHidden?: boolean; /** the kind of card opened from here */ cards: CardKind; children: ReactNode };
 
-/** A heading's frame for a list under the value field. */
-function ListSection({ title, titleHidden, children }: ListSectionProps) {
+/** A heading's frame for a list under the value field; the heading takes the focus from a card whose entry went away. */
+function ListSection({ title, titleHidden, cards, children }: ListSectionProps) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} style={columnStyle}>
-      <h2 id={headingId} {...(titleHidden ? { className: "sr-only" } : { style: headingStyle })}>
+    <section aria-labelledby={headingId} style={columnStyle} {...cardSection(cards)}>
+      <h2 id={headingId} tabIndex={-1} {...(titleHidden ? { className: "sr-only" } : { style: headingStyle })}>
         {title}
       </h2>
       {children}
@@ -666,7 +722,7 @@ function SkillList({ skills, rolls, targetId }: SkillListProps) {
   const titles = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
   return (
     // The groups' headings already say what these are, so the title leaves its line to one more skill.
-    <ListSection title={texts.sheet.skills} titleHidden>
+    <ListSection title={texts.sheet.skills} titleHidden cards="skill">
       {skills.length === 0 && <p style={{ margin: 0 }}>{texts.voice.noSkills}</p>}
       {(["core", "weapon", "secondary"] as const)
         .filter((group) => groups[group].length > 0)
@@ -686,27 +742,37 @@ function SkillList({ skills, rolls, targetId }: SkillListProps) {
 
 type SkillRowProps = { skill: Skill; index: number; rolls: SkillRollsState; targetId: string };
 
-/** The whole row rolls the skill; it is named as before, and the mark is part of its description. */
+const rollName = (t: Texts, { name, value }: Skill) => t.voice.rollNamed(name.trim() || t.voice.unnamedSkillLower, value);
+
+/** What a button that rolls the skill does and when: locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */
+function rollProps(skill: Skill, index: number, rolls: SkillRollsState, targetId: string) {
+  const noChannel = rolls.target === undefined;
+  return {
+    "aria-describedby": targetId,
+    "aria-disabled": noChannel || rolls.busy || undefined,
+    style: noChannel ? lockedStyle : undefined,
+    onClick: () => void rolls.roll(skill, index),
+  };
+}
+
+/** The row rolls the skill and is named after that, its mark being part of its description; the button at its end opens the card. */
 function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
   const t = useTexts();
   const markId = useId();
-  const name = skill.name.trim();
-  const noChannel = rolls.target === undefined;
+  const roll = rollProps(skill, index, rolls, targetId);
   return (
-    <li>
-      {/* Locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */}
+    <li style={listRowStyle}>
       <Button
         variant="ghost"
         size="sm"
-        aria-label={t.voice.rollNamed(name || t.voice.unnamedSkillLower, skill.value)}
+        aria-label={rollName(t, skill)}
+        {...roll}
         aria-describedby={skill.advancement ? `${targetId} ${markId}` : targetId}
-        aria-disabled={noChannel || rolls.busy || undefined}
-        style={noChannel ? { ...skillRowStyle, ...lockedStyle } : skillRowStyle}
-        onClick={() => void rolls.roll(skill, index)}
+        style={{ ...skillRowStyle, ...roll.style }}
       >
         <span style={rowSideStyle}>
           <span aria-hidden="true" className={skill.trained ? "bg-primary" : undefined} style={dotStyle} />
-          <span style={ellipsisStyle}>{name || t.voice.unnamedSkill}</span>
+          <span style={ellipsisStyle}>{cardTitle(t, "skill", skill.name)}</span>
         </span>
         <span style={rowSideStyle}>
           {skill.advancement && (
@@ -722,6 +788,7 @@ function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
           <span style={tabularStyle}>{skill.value}</span>
         </span>
       </Button>
+      <CardButton kind="skill" index={index} name={skill.name} />
     </li>
   );
 }
@@ -735,16 +802,14 @@ function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
   if (abilities.length === 0) return null;
   const titles = { innate: t.innateAbilities, heroic: t.heroicAbilities };
   return (
-    <ListSection title={texts.sheet.abilities}>
+    <ListSection title={texts.sheet.abilities} cards="ability">
       {ABILITY_KINDS.filter((kind) => abilities.some((ability) => ability.kind === kind)).map((kind) => (
         <Fragment key={kind}>
           <h3 style={subheadingStyle}>{titles[kind]}</h3>
           <ul style={listStyle}>
-            {abilities
-              .filter((ability) => ability.kind === kind)
-              .map((ability, index) => (
-                <AbilityRow key={index} ability={ability} wp={wp} busy={busy} onChange={onChange} />
-              ))}
+            {abilitiesOf(kind, abilities).map(({ ability, index }) => (
+              <AbilityRow key={index} index={index} ability={ability} wp={wp} busy={busy} onChange={onChange} />
+            ))}
           </ul>
         </Fragment>
       ))}
@@ -754,14 +819,15 @@ function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
 
 type AbilityCostProps = { ability: Ability; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
 
-function AbilityRow({ ability, ...cost }: AbilityCostProps) {
+function AbilityRow({ ability, index, ...cost }: AbilityCostProps & { index: number }) {
   const t = useTexts();
   return (
     <li style={abilityRowStyle}>
-      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
         <span style={{ fontWeight: 500 }}>{ability.name}</span> <span style={mutedStyle}>{t.abilityKinds[ability.kind]}</span>
       </span>
       <AbilityCost ability={ability} {...cost} />
+      <CardButton kind="ability" index={index} name={ability.name} />
     </li>
   );
 }
@@ -775,10 +841,10 @@ function AbilityCost({ ability, wp, busy, onChange }: AbilityCostProps) {
   return <UseButton name={ability.name} cost={cost} wp={wp} busy={busy} onChange={onChange} />;
 }
 
-type UseButtonProps = { name: string; cost: number; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+type UseButtonProps = { variant?: "outline" | "default"; name: string; cost: number; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
 
 // Spends from the saved WP, as −1 does; with too few it says how many are missing, also to touch and screen readers.
-function UseButton({ name, cost, wp, busy, onChange }: UseButtonProps) {
+function UseButton({ variant = "outline", name, cost, wp, busy, onChange }: UseButtonProps) {
   const t = useTexts();
   const needId = useId();
   const missing = cost - wp.current;
@@ -786,7 +852,7 @@ function UseButton({ name, cost, wp, busy, onChange }: UseButtonProps) {
   return (
     <span>
       <Button
-        variant="outline"
+        variant={variant}
         size="sm"
         aria-label={t.voice.useNamed(name.trim(), `${cost} ${t.pools.wp}`)}
         aria-describedby={short ? needId : undefined}

@@ -343,7 +343,7 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   ]);
   expect([buttonNamed(sheet, "Einsetzen · 3 WP")?.getAttribute("aria-label"), textsOf(sheet, "li [data-badge]")]).toEqual(["Steady hand einsetzen (3 WP)", ["passiv"]]);
   expect(sheet.textContent).toContain("Würfe gehen in: #General");
-  expect(attributesOf(sheet, "li button", "aria-label")).toEqual(["Würfeln: Sneaking (14)", "Steady hand einsetzen (3 WP)"]);
+  expect(attributesOf(sheet, "li button", "aria-label")).toEqual(["Würfeln: Sneaking (14)", "Karte: Sneaking", "Karte: Night eyes", "Steady hand einsetzen (3 WP)", "Karte: Steady hand"]);
   expect(buttonNamed(sheet, "Seite Dragonbane öffnen") !== undefined).toBe(true);
   expect(sheet.querySelector('[role="group"] span')?.textContent).toBe("Tastenkürzel: Charakterbogen ein- und ausblenden");
 
@@ -376,6 +376,17 @@ test("the voice sheet's skill groups, ability kinds and a Use short of WP read i
 
   expect(textsOf(sheet, "h3")).toEqual(["Grundfertigkeiten", "Waffenfertigkeiten", "Sekundäre Fertigkeiten", "Angeborene Fähigkeiten", "Heroische Talente"]);
   expect([use.title, describedTexts(use)]).toEqual(["2 WP fehlen noch", ["2 WP fehlen noch"]]);
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("the voice sheet's card, its button and its action read in German, and no English text", async () => {
+  const voice = await openVoiceSheet([{ ...asta, skills: [{ ...asta.skills[0]!, name: "Heimlichkeit" }] }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  await click(sheet.querySelector('[aria-label="Karte: Heimlichkeit"]'));
+  const card = sheet.querySelector('[role="region"]')!;
+
+  expect([card.getAttribute("aria-label"), textsOf(card, "button")]).toEqual(["Karte", ["Zurück", "Würfeln: Heimlichkeit (14)"]]);
+  expect(textsOf(card, "p").at(-1)).toBe("Grundregelwerk S. 34 (deutsche Ausgabe)");
   expect(englishLeft(voice)).toEqual([]);
 });
 
@@ -416,7 +427,13 @@ test("the voice sheet's other states are German: no active character, no skill, 
     "Unbenannte Fertigkeit◆für eine Steigerung markiert0",
     ["Würfe gehen in: General Voice (Voice-Chat)", "für eine Steigerung markiert"],
   ]);
-  expect(attributesOf(withSkills, "li button", "aria-label")).toEqual(["Würfeln: unbenannte Fertigkeit (0)", "Steady hand einsetzen (3 WP)"]);
+  expect(attributesOf(withSkills, "li button", "aria-label")).toEqual([
+    "Würfeln: unbenannte Fertigkeit (0)",
+    "Karte: Unbenannte Fertigkeit",
+    "Karte: Night eyes",
+    "Steady hand einsetzen (3 WP)",
+    "Karte: Steady hand",
+  ]);
   expect(englishLeft(withSkills)).toEqual([]);
   act(() => roots.pop()!.unmount());
 

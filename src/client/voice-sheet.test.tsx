@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import manifest from "../../manifest.json";
-import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView } from "../contract";
+import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView, type GameMasterContract } from "../contract";
 import type { CheckOutcome, CheckResult } from "../dice/check";
 import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
@@ -310,7 +310,7 @@ test("each pool has a bar named in full with its limits and value, and a pushed 
   ]);
 });
 
-test("only the language switch, the choice, the value field, the choice of the next roll, the skill rows, the Use buttons, the button to the page and the key picker can be used, none of them locked", async () => {
+test("only the language switch, the choice, the value field, the choice of the next roll, the skill rows, the Use and card buttons, the button to the page and the key picker can be used, none of them locked", async () => {
   sdk.hotkeysEnabled = true;
   await mount([asta, brann]);
   const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
@@ -338,7 +338,10 @@ test("only the language switch, the choice, the value field, the choice of the n
     "Boon",
     "Bane",
     "Roll Sneaking (14)",
+    "Card: Sneaking",
+    "Card: Night eyes",
     "Use Steady hand (3 WP)",
+    "Card: Steady hand",
     "Open the Dragonbane page",
     "Not bound",
   ]);
@@ -652,7 +655,7 @@ test("each ability shows its name, its kind and its cost: Use with whole WP, pas
   await mount([abilities(...words)]);
   const groups = Array.from(sectionNamed("Abilities")!.querySelectorAll("h3"), (heading) => heading.textContent);
   expect(groups).toEqual(["Innate abilities", "Heroic abilities"]);
-  expect(abilityRows().map((parts) => [parts[1], parts[2], parts.at(-1)])).toEqual([
+  expect(abilityRows().map((parts) => [parts[1], parts[2], parts.at(-2)])).toEqual([
     ["Night eyes", "Innate", "passive"],
     ["Iron grip", "Innate", "passive"],
     ["Steady hand", "Heroic", "Use · 3 WP"],
@@ -665,7 +668,13 @@ test("each ability shows its name, its kind and its cost: Use with whole WP, pas
       ["passive", "outline"],
       ["passive", "outline"],
     ],
-    [["Use Steady hand (3 WP)", "outline"]],
+    [
+      ["Card: Night eyes", "ghost"],
+      ["Card: Iron grip", "ghost"],
+      ["Use Steady hand (3 WP)", "outline"],
+      ["Card: Steady hand", "ghost"],
+      ["Card: Wild magic", "ghost"],
+    ],
   ]);
 });
 
@@ -1010,7 +1019,7 @@ const withSkills = (...skills: CharacterView["skills"]) => ({ ...asta, skills })
 
 const sectionNamed = (name: string) => Array.from(sheet()?.querySelectorAll("section") ?? []).find((section) => section.querySelector("h2")?.textContent === name);
 const rollSection = () => sectionNamed("Skills");
-const rollButtons = () => Array.from(rollSection()?.querySelectorAll<HTMLButtonElement>("li button") ?? []);
+const rollButtons = () => Array.from(rollSection()?.querySelectorAll<HTMLButtonElement>('li button[aria-label^="Roll "]') ?? []);
 /** a row's texts, the empty dot left out: name, mark, its screen reader text and value */
 const skillRows = () =>
   rollButtons().map((button) =>
@@ -1039,13 +1048,13 @@ const describedBy = (button: HTMLButtonElement) =>
     .map((id) => document.getElementById(id)?.textContent)
     .join(" / ");
 
-test("each skill is a full-width row in saved order with its name and value, named Roll after both", async () => {
+test("each skill is a row over the width its card button leaves, in saved order with its name and value, named Roll after both", async () => {
   await mount([withSkills(sneaking, awareness)]);
   expect(skillRows()).toEqual(["Sneaking 14", "Awareness 9"]);
   expect(rollNames()).toEqual(["Roll Sneaking (14)", "Roll Awareness (9)"]);
-  expect(rollButtons().map((button) => [button.dataset.variant, button.style.width, button.style.justifyContent])).toEqual([
-    ["ghost", "100%", "space-between"],
-    ["ghost", "100%", "space-between"],
+  expect(rollButtons().map((button) => [button.dataset.variant, button.style.flexGrow, button.style.justifyContent])).toEqual([
+    ["ghost", "1", "space-between"],
+    ["ghost", "1", "space-between"],
   ]);
 });
 
@@ -1140,7 +1149,7 @@ test("the skills stand under Core, Weapon and Secondary skills, each group in sa
   await mount([withSkills(bows, sneaking, juggling)]);
   const groups = Array.from(rollSection()!.querySelectorAll("h3"), (heading) => [
     heading.textContent,
-    Array.from(heading.nextElementSibling!.querySelectorAll("button"), (button) => button.getAttribute("aria-label")),
+    Array.from(heading.nextElementSibling!.querySelectorAll('button[aria-label^="Roll "]'), (button) => button.getAttribute("aria-label")),
   ]);
   expect(groups).toEqual([
     ["Core skills", ["Roll Sneaking (14)"]],
@@ -1655,7 +1664,10 @@ test("with the offer shown, its condition buttons stand in the value field, afte
     "Boon",
     "Bane",
     "Roll Sneaking (14)",
+    "Card: Sneaking",
+    "Card: Night eyes",
     "Use Steady hand (3 WP)",
+    "Card: Steady hand",
     "Open the Dragonbane page",
     "Not bound",
   ]);
@@ -1894,4 +1906,169 @@ test.each(ROLL_CASES)("with $name the empty place says that a result shows there
   expect(hints.map((line) => [rollPlace().contains(line), line.closest('[role="status"], [role="alert"], [aria-live]') === null, line.hasAttribute("tabindex")])).toEqual(
     hint ? [[true, true, false]] : [],
   );
+});
+
+/** the open card's layer */
+const cardLayer = () => sheet()?.querySelector<HTMLElement>('[role="region"]') ?? undefined;
+const cardAction = () => cardLayer()?.querySelectorAll<HTMLButtonElement>("button")[1];
+const backButton = () => cardLayer()?.querySelector("button") ?? undefined;
+const focusedName = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+/** Escape as Radix hands it to the sheet before closing it; says whether the sheet stays open */
+async function pressSheetEscape() {
+  const event = new Event("keydown", { cancelable: true });
+  await act(async () => ui.sheetEscape?.(event));
+  return event.defaultPrevented;
+}
+const bows = { ...asta.skills[0]!, name: "Bows", value: 12 };
+
+test("each row ends with a button for its card, after the roll and after Use, as wide as an icon button and no higher than its row", async () => {
+  await mount([asta]);
+  const rows = Array.from(sheet()!.querySelectorAll("li"), (row) => Array.from(row.querySelectorAll("button"), (button) => button.getAttribute("aria-label")));
+  expect(rows).toEqual([["Roll Sneaking (14)", "Card: Sneaking"], ["Card: Night eyes"], ["Use Steady hand (3 WP)", "Card: Steady hand"]]);
+  const { style, dataset, parentElement } = named("Card: Sneaking")!;
+  expect([style.width, style.height, style.alignSelf, style.flexGrow, dataset.variant, dataset.size, parentElement?.tagName]).toEqual(["36px", "auto", "stretch", "0", "ghost", "sm", "LI"]);
+});
+
+test("a click on the row rolls and opens no card", async () => {
+  answerRolls("success");
+  await mount([asta]);
+  await click(named("Roll Sneaking (14)"));
+  expect([rolls().length, cardLayer() === undefined]).toEqual([1, true]);
+});
+
+test("the card button puts the card in the place of everything below the channel line, with the focus on its title", async () => {
+  await mount([asta, brann]);
+  await press(named("Card: Sneaking"));
+  expect(Array.from(sheet()!.children, (child) => child.getAttribute("aria-label") ?? child.querySelector("h2, label, [role='radiogroup']")?.textContent)).toEqual([
+    "Asta",
+    "Active character",
+    "Quick changes",
+    "No boon or baneBoonBane",
+    "Card",
+  ]);
+  expect([backButton()?.textContent, focusedName(), document.activeElement?.tagName]).toEqual(["Back", "Sneaking", "H3"]);
+  expect(cardLayer()!.textContent).toContain("Skill · AGL");
+});
+
+test.each([
+  ["a skill", "Card: Bows"],
+  ["an ability without Use", "Card: Night eyes"],
+  ["an ability with Use", "Card: Steady hand"],
+])("Back leads from the card of %s to its button in the list", async (_what, name) => {
+  await mount([{ ...asta, skills: [asta.skills[0]!, bows] }]);
+  await press(named(name));
+  await press(backButton());
+  expect([cardLayer() === undefined, focusedName(), headings()]).toEqual([true, name, ["Asta", "Quick changes", "Skills", "Abilities"]]);
+  expect(pageButton() !== undefined).toBe(true);
+});
+
+test("Escape over a typed pool value takes only that back, then closes the card, then the sheet", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  await typeInto(labelled("HP"), "5");
+  const overDraft = await pressSheetEscape();
+  await keyDown(labelled("HP"), "Escape");
+  const afterDraft = [overDraft, labelled("HP")!.value, cardLayer() !== undefined];
+  const overCard = await pressSheetEscape();
+  const afterCard = [overCard, cardLayer() === undefined, focusedName(), isOpen()];
+  expect([afterDraft, afterCard, await pressSheetEscape()]).toEqual([[true, "9", true], [true, true, "Card: Sneaking", true], false]);
+});
+
+test("Escape pressed outside the sheet closes the card and leaves the focus there", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  const chat = document.createElement("input");
+  document.body.append(chat);
+  chat.focus();
+  expect([await pressSheetEscape(), cardLayer() === undefined, document.activeElement === chat]).toEqual([true, true, true]);
+});
+
+test("the card's Roll sends what the row sends, index and mode, and the result and the offer to push show in the value field with the card open", async () => {
+  answerRolls("failure");
+  await mount([{ ...asta, skills: [asta.skills[0]!, bows] }]);
+  await click(modeOption("Bane"));
+  await press(named("Card: Bows"));
+  expect([cardAction()?.textContent, cardAction()?.dataset.variant, cardAction()?.dataset.size, describedBy(cardAction()!)]).toEqual(["Roll Bows (12)", "default", "sm", "Rolls go to: #General"]);
+  await press(cardAction());
+  expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 1, mode: "bane" }]);
+  expect([rollStatus(), checkedMode(), hasPushGroup(), cardLayer() !== undefined]).toEqual(["Rolled Bows (14): 17 · Failure", ["No boon or bane"], true, true]);
+});
+
+test("the card's Roll is locked and dimmed without a channel and sends nothing", async () => {
+  sdk.selectedChannelId = undefined;
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  await click(cardAction());
+  expect([cardAction()!.getAttribute("aria-disabled"), cardAction()!.style.opacity, rolls()]).toEqual(["true", "0.5", []]);
+});
+
+test("the card's Roll is locked while a roll is on its way, not dimmed, and keeps the focus", async () => {
+  const finish = holdAnswer("roll", checkResult("success"));
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  await press(cardAction());
+  await press(cardAction());
+  expect([rolls().length, cardAction()!.getAttribute("aria-disabled"), cardAction()!.style.opacity, hasFocus(cardAction())]).toEqual([1, "true", "", true]);
+  await finish();
+  expect(cardAction()!.hasAttribute("aria-disabled")).toBe(false);
+});
+
+test("the card's Use spends the WP as the row's does and is locked with too few", async () => {
+  answerUpdates({ ...asta, wp: { current: 5, max: 11 } });
+  await mount([{ ...asta, wp: { current: 5, max: 11 } }]);
+  await press(named("Card: Steady hand"));
+  expect([cardAction()?.textContent, cardAction()?.getAttribute("aria-label"), cardAction()?.dataset.variant]).toEqual(["Use · 3 WP", "Use Steady hand (3 WP)", "default"]);
+  await click(cardAction());
+  await click(cardAction());
+  expect([updates(), reading("WP"), cardAction()?.title]).toEqual([[{ characterId: asta.id, patch: { wp: { current: 2 } } }], "WP 2 / 11", "1 more WP needed"]);
+});
+
+test("the card of an ability without whole WP has only Back", async () => {
+  await mount([asta]);
+  await press(named("Card: Night eyes"));
+  expect(Array.from(cardLayer()!.querySelectorAll("button"), (button) => button.textContent)).toEqual(["Back"]);
+});
+
+test.each<[string, GameMasterContract["push"]]>([
+  ["renamed", { type: "character", character: { ...asta, skills: [{ ...asta.skills[0]!, name: "Awareness" }] }, active: true }],
+  ["removed", { type: "character", character: { ...asta, skills: [] }, active: true }],
+  ["away with its character, another one being set active", { type: "activeCharacter", userId: 7, characterId: brann.id }],
+])("a card whose entry is %s elsewhere closes, and its focus goes to the heading of the list", async (_change, push) => {
+  await mount([asta, brann]);
+  await press(named("Card: Sneaking"));
+  act(() => sdk.push(push));
+  expect([cardLayer() === undefined, document.activeElement?.tagName, focusedName()]).toEqual([true, "H2", "Skills"]);
+});
+
+test("an ability's card hands the focus to the heading Abilities, or to Skills when the last ability is gone", async () => {
+  await mount([asta]);
+  await press(named("Card: Steady hand"));
+  act(() => sdk.push({ type: "character", character: { ...asta, abilities: [asta.abilities[0]!] }, active: true }));
+  const oneLeft = focusedName();
+  await press(named("Card: Night eyes"));
+  act(() => sdk.push({ type: "character", character: { ...asta, abilities: [] }, active: true }));
+  expect([oneLeft, focusedName()]).toEqual(["Abilities", "Skills"]);
+});
+
+test("a card that closes on its own leaves the focus in the value field", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  await focus(named("HP +1"));
+  act(() => sdk.push({ type: "character", character: { ...asta, skills: [] }, active: true }));
+  expect([cardLayer() === undefined, focusedName()]).toEqual([true, "HP +1"]);
+});
+
+test("a changed value of the same skill shows in the open card and on its Roll", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  act(() => sdk.push({ type: "character", character: { ...asta, skills: [{ ...asta.skills[0]!, value: 15 }] }, active: true }));
+  expect([cardLayer()?.querySelector("dd")?.textContent, cardAction()?.textContent, focusedName()]).toEqual(["15", "Roll Sneaking (15)", "Sneaking"]);
+});
+
+test("the sheet opens with the list again after it was closed over a card", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  await hotkey();
+  await hotkey();
+  expect([isOpen(), cardLayer() === undefined, named("Card: Sneaking") !== undefined]).toEqual([true, true, true]);
 });
