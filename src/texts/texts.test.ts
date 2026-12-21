@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { flatTexts, SAME_IN_BOTH, VALUE } from "../client/text-sweep";
 import { de } from "./de";
 import { en } from "./en";
@@ -36,12 +37,12 @@ test("the texts of a language are reached only through its own key", () => {
 });
 
 test("the texts folder imports only from itself, so the server can use it without the client", async () => {
-  const folder = new URL(".", import.meta.url).pathname;
+  const folder = import.meta.dir;
   const sources = readdirSync(folder).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
   expect(sources.sort()).toEqual(["de.ts", "en.ts", "index.ts"]);
 
   for (const name of sources) {
-    const source = await Bun.file(`${folder}${name}`).text();
+    const source = await Bun.file(join(folder, name)).text();
     const specifiers = [...source.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g)].map((match) => match[1] ?? match[2]);
     expect({ name, outside: specifiers.filter((specifier) => !/^\.\/[\w-]+$/.test(specifier!)) }).toEqual({ name, outside: [] });
   }

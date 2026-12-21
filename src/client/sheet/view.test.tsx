@@ -277,7 +277,7 @@ function sourceFiles(dir: string): string[] {
 
 /** The classes in the tree that the host's ui sources do not hold, which the host's Tailwind would not generate. */
 function classesMissingFromHost(root: Element): string[] {
-  const uiDir = new URL("../../../.repos/sharkord/packages/ui/src", import.meta.url).pathname;
+  const uiDir = join(import.meta.dir, "../../../.repos/sharkord/packages/ui/src");
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
   const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
   const classes = Array.from(root.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
