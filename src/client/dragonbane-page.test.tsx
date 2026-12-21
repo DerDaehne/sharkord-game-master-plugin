@@ -50,6 +50,7 @@ const field = (text: string) => {
   const label = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent === text);
   return document.getElementById(label!.htmlFor) as HTMLInputElement;
 };
+const textsOf = (scope: ParentNode, selector: string) => Array.from(scope.querySelectorAll(selector), (element) => element.textContent);
 const statuses = () => Array.from(container.querySelectorAll<HTMLElement>('[role="status"]'));
 const status = (text: string) => statuses().find((element) => element.textContent === text);
 const alertText = () => container.querySelector('[role="alert"]')?.textContent;
@@ -82,7 +83,18 @@ function holdAnswer(action: string, value: unknown) {
   return () => act(async () => finish());
 }
 const moreActions = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="More actions for ${name}"]`) ?? undefined;
-const listEntry = (name: string) => container.querySelector<HTMLButtonElement>(`nav button[title="${name}"]`) ?? undefined;
+const characterChoice = () => {
+  const label = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent === "Character");
+  return label ? (document.getElementById(label.htmlFor) as HTMLSelectElement) : undefined;
+};
+/** Picks the character by name in the header's select, as a user does: the select takes the focus first. */
+async function choose(name: string) {
+  const select = characterChoice()!;
+  select.focus();
+  select.value = Array.from(select.options).find((option) => option.textContent!.startsWith(name))!.value;
+  await act(async () => select.dispatchEvent(new Event("change", { bubbles: true })));
+}
+const openNewCharacter = () => press(button("New character"));
 const heading = () => container.querySelector("h2")?.textContent;
 const openDeleteConfirmation = () =>
   click(Array.from(container.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) => item.textContent === "Delete character"));
@@ -121,7 +133,7 @@ test("selecting another character drops the unsaved changes of the one before an
   await editSheet();
   typeInto(field("HP current"), "4");
   expect(hasBar()).toBe(true);
-  await click(listEntry("Brann"));
+  await choose("Brann");
   expect(heading()).toBe("Brann");
   expect([hasBar(), fieldCount(), meterNow("Hit points"), button("Edit sheet") !== undefined]).toEqual([false, 0, "6", true]);
   await editSheet();
@@ -130,10 +142,10 @@ test("selecting another character drops the unsaved changes of the one before an
 
 test("a notice about one character is gone once another one is selected", async () => {
   await mount([asta, brann]);
-  await click(listEntry("Brann"));
+  await choose("Brann");
   await press(button("Set as active"));
   expect(status("Brann is now your active character.")).toBeDefined();
-  await click(listEntry("Asta"));
+  await choose("Asta");
   expect(heading()).toBe("Asta");
   expect(statuses().some((element) => element.textContent!.includes("Brann"))).toBe(false);
 });
@@ -348,18 +360,44 @@ test("once a rejected value is corrected and saved, the form opens again without
   expect(field("HP max").getAttribute("aria-invalid")).toBeNull();
 });
 
-test("creating a character from the list announces it and opens its sheet", async () => {
+const hasField = (text: string) => Array.from(container.querySelectorAll("label")).some((label) => label.textContent === text);
+
+test("New character opens a form with the focus in its name field, and creating announces the new one, shows it and closes the form", async () => {
   sdk.answers["char.create"] = async () => kira;
   await mount([asta]);
-  typeInto(field("New character's name"), "Kira");
-  await click(button("Create character"));
-  expect(status("Kira created.")).toBeDefined();
-  expect(container.querySelector("h2")?.textContent).toBe("Kira");
+  const toggle = button("New character")!;
+  const closed = [toggle.getAttribute("aria-expanded"), toggle.hasAttribute("aria-controls"), hasField("New character's name")];
+  await openNewCharacter();
+  const name = field("New character's name");
+  const form = name.form!;
+  expect([closed, toggle.getAttribute("aria-expanded"), toggle.getAttribute("aria-controls") === form.id && form.id !== "", hasFocus(name)]).toEqual([
+    ["false", false, false],
+    "true",
+    true,
+    true,
+  ]);
+
+  typeInto(name, "Kira");
+  await press(button("Create character"));
+  expect([heading(), container.querySelector("form") === null, button("New character")?.getAttribute("aria-expanded")]).toEqual(["Kira", true, "false"]);
+  expect(hasFocus(status("Kira created."))).toBe(true);
 });
 
-test("while creating, Create says it is busy and sends no second create, and the name field empties after", async () => {
+test("Escape in the new character form or a second click on New character closes it, and the focus is on the button", async () => {
+  await mount([asta]);
+  const toggle = button("New character")!;
+  await openNewCharacter();
+  await act(async () => field("New character's name").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  const afterEscape = [hasField("New character's name"), toggle.getAttribute("aria-expanded"), toggle.hasAttribute("aria-controls"), hasFocus(toggle)];
+  await openNewCharacter();
+  await press(toggle);
+  expect([afterEscape, hasField("New character's name"), toggle.getAttribute("aria-expanded"), hasFocus(toggle)]).toEqual([[false, "false", false, true], false, "false", true]);
+});
+
+test("while creating, Create says it is busy and sends no second create, and the form opens empty again", async () => {
   const finish = holdAnswer("char.create", kira);
   await mount([asta]);
+  await openNewCharacter();
   typeInto(field("New character's name"), "Kira");
   const create = button("Create character")!;
   await press(create);
@@ -367,12 +405,14 @@ test("while creating, Create says it is busy and sends no second create, and the
   await click(create);
   expect(sdk.calls.filter((call) => call === "char.create")).toHaveLength(1);
   await finish();
+  await openNewCharacter();
   expect(field("New character's name").value).toBe("");
 });
 
 test("a rejected create is announced at the name field, or under the form when it names no field", async () => {
   reject("char.create", "name: Must not be blank.");
   await mount([asta]);
+  await openNewCharacter();
   typeInto(field("New character's name"), "   ");
   await click(button("Create character"));
   const name = field("New character's name");
@@ -467,6 +507,7 @@ test("Create character is the primary action only while there is no character", 
   // the store loads afresh once the last component is gone
   unmountPage();
   await mount([asta]);
+  await openNewCharacter();
   expect(button("Create character")!.dataset.variant).toBe("outline");
 });
 
@@ -531,9 +572,15 @@ test("the sheet explains what active means, and deleting the active character sa
   expect(container.textContent).toContain("No active character");
 });
 
-test("the hint that none is active shows exactly while characters exist and none of them is active", async () => {
+const follows = (first: Node | undefined, second: Node | undefined) =>
+  first !== undefined && second !== undefined && (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+test("the hint that none is active shows under the header, before the sheet, exactly while characters exist and none of them is active", async () => {
   await mount([brann, kira]);
-  expect(container.textContent).toContain("No active character. Open one and choose Set as active.");
+  const hint = Array.from(container.querySelectorAll("p")).find((paragraph) => paragraph.textContent === "No active character. Open one and choose Set as active.");
+  const header = headerParts().identity.parentElement!;
+  const bar = container.querySelector('nav[aria-label="Sections"]') ?? undefined;
+  expect([hint !== undefined, header.contains(hint ?? null), follows(header, hint), follows(hint, bar), hint?.style.color]).toEqual([true, false, true, true, "var(--muted-foreground)"]);
   unmountPage();
   await mount([asta]);
   expect(container.textContent).not.toContain("No active character");
@@ -544,12 +591,124 @@ test("the hint that none is active is absent when only a later character is acti
   expect(container.textContent).not.toContain("No active character");
 });
 
-test("a long name in the list keeps its whole text as a tooltip and its badge", async () => {
+test("a long name stays whole and wraps in the header, and its option in the choice of character keeps it whole", async () => {
   const name = "Kira Ashwind of the Northern Reaches beyond the Grey Mountains".slice(0, 60);
-  await mount([{ ...asta, name }]);
-  const entry = container.querySelector("nav button")!;
-  expect(entry.getAttribute("title")).toBe(name);
-  expect(entry.querySelector("[data-badge]")?.textContent).toBe("Active");
+  await mount([{ ...asta, name }, brann]);
+  const title = container.querySelector("h2")!;
+  expect([title.textContent, title.style.overflowWrap, characterChoice()?.options[0]?.textContent]).toEqual([name, "anywhere", `${name} · Active`]);
+});
+
+/** Each control's name in reading order: a select by its label, a button by its aria-label or text; the open menu's items left out. */
+function controlNames(scope: Element) {
+  return Array.from(scope.querySelectorAll<HTMLElement>("select, button:not([role=menuitem])"), (control) =>
+    control instanceof HTMLSelectElement ? container.querySelector(`label[for="${control.id}"]`)?.textContent : (control.getAttribute("aria-label") ?? control.textContent),
+  );
+}
+/** The header's left part with the name, and its right part with the actions. */
+function headerParts() {
+  const identity = container.querySelector("h2")!.parentElement!.parentElement!;
+  return { identity, actions: identity.nextElementSibling! };
+}
+
+test("the header shows name, Active, kin, profession and age and what active means, and on the right its actions in reading order", async () => {
+  await mount([asta, brann]);
+  const name = container.querySelector("h2")!;
+  const { identity, actions } = headerParts();
+  expect([name.textContent, name.style.fontSize, name.style.fontWeight, name.getAttribute("tabindex"), name.parentElement!.querySelector("[data-badge]")?.textContent]).toEqual([
+    "Asta",
+    "24px",
+    "600",
+    "-1",
+    "Active",
+  ]);
+  expect(textsOf(identity, "p")).toEqual(["Human · Hunter · adult", "Your active character's name is used in combat."]);
+  expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "More actions for Asta"]);
+  expect([controlNames(container.firstElementChild!).slice(0, 6), container.querySelectorAll("[tabindex]:not([tabindex='-1'])").length]).toEqual([
+    ["Language", "Character", "New character", "Edit sheet", "Help", "More actions for Asta"],
+    0,
+  ]);
+});
+
+test("a character not active has Set as active beside its name, and a header with only a profession reads just that", async () => {
+  await mount([{ ...brann, kin: "", profession: "Hunter", age: " " }, kira]);
+  const { identity, actions } = headerParts();
+  expect([controlNames(identity), textsOf(identity, "p")]).toEqual([["Set as active"], ["Hunter", "Your active character's name is used in combat."]]);
+  expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "More actions for Brann"]);
+  unmountPage();
+  await mount([{ ...asta, kin: "", profession: "", age: "" }]);
+  expect(textsOf(headerParts().identity, "p")).toEqual(["Your active character's name is used in combat."]);
+});
+
+test("with two characters or more a select in the header names them, the active one marked, and holds the shown one; with one there is none", async () => {
+  await mount([{ ...asta, active: false }, { ...brann, active: true }]);
+  const shownFirst = characterChoice()!.value;
+  await choose("Asta");
+  const select = characterChoice()!;
+  expect([shownFirst, select.value, Array.from(select.options, (option) => [option.value, option.textContent])]).toEqual([
+    brann.id,
+    asta.id,
+    [
+      [asta.id, "Asta"],
+      [brann.id, "Brann · Active"],
+    ],
+  ]);
+  expect([container.querySelector("nav")?.getAttribute("aria-label"), Array.from(container.querySelectorAll<HTMLElement>("[style]")).filter((element) => element.style.flex.includes("240px")).length]).toEqual(["Sections", 0]);
+  unmountPage();
+  await mount([asta]);
+  expect(characterChoice() === undefined).toBe(true);
+});
+
+test("a choice in the select shows that character without a call to the server, and the new header's select keeps the focus", async () => {
+  await mount([asta, brann]);
+  await choose("Brann");
+  expect([heading(), sdk.calls, hasFocus(characterChoice()), characterChoice()?.value]).toEqual(["Brann", ["char.listMine"], true, brann.id]);
+});
+
+test("after the shown character is deleted elsewhere, the select stays on an empty entry and leads to the one that is left", async () => {
+  await mount([asta, brann]);
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  const select = characterChoice()!;
+  const left = [select.value, Array.from(select.options, (option) => [option.value, option.disabled])];
+  await choose("Brann");
+  expect([left, heading(), statusTexts()]).toEqual([
+    [
+      "",
+      [
+        ["", true],
+        [brann.id, false],
+      ],
+    ],
+    "Brann",
+    ["", ""],
+  ]);
+});
+
+test("the read view has the section bar in the page's own scroll container, the form has none, and the page's scroll padding follows the bar", async () => {
+  const realResizeObserver = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    report: ResizeObserverCallback;
+    constructor(report: ResizeObserverCallback) {
+      this.report = report;
+    }
+    observe(target: Element) {
+      this.report([{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  const bar = () => container.querySelector('nav[aria-label="Sections"]') ?? undefined;
+  try {
+    await mount([asta]);
+    const page = container.firstElementChild as HTMLElement;
+    const reading = [bar()?.parentElement === page, page.style.overflowY, page.style.padding, page.style.scrollPaddingTop];
+    await editSheet();
+    const editing = [bar() === undefined, page.style.scrollPaddingTop];
+    await press(button("Done"));
+    // happy-dom lays nothing out, so the bar is 0 px tall and the padding is the 8 px below it
+    expect([reading, editing, bar() !== undefined]).toEqual([[true, "auto", "0px 16px 16px", "8px"], [true, ""], true]);
+  } finally {
+    globalThis.ResizeObserver = realResizeObserver;
+  }
 });
 
 function sourceFiles(dir: string): string[] {

@@ -1,7 +1,6 @@
-import { Button } from "@sharkord/ui/src/components/button";
-import { useId, useState, type CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { HELP_LINES } from "../help-text";
-import { useLanguage, useTexts } from "./language";
+import { useLanguage } from "./language";
 
 const paragraphStyle: CSSProperties = { margin: 0 };
 
@@ -25,20 +24,5 @@ export function HelpPanel({ heading, id }: { heading: string; id?: string }) {
         </p>
       ))}
     </section>
-  );
-}
-
-/** A Help button above the sheet that opens and closes the introduction. */
-export function HelpToggle() {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const t = useTexts().page;
-  return (
-    <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 12 }}>
-      <Button variant="outline" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(!open)}>
-        {t.help}
-      </Button>
-      {open && <HelpPanel id={panelId} heading={t.help} />}
-    </div>
   );
 }

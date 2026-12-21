@@ -376,6 +376,7 @@ test("a notice on the Dragonbane page follows a change of language", async () =>
   sdk.answers["char.create"] = async () => sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000009", name: "Ylva", active: false });
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta]));
+  await click(Array.from(page.querySelectorAll("button")).find((button) => button.textContent === "New character"));
   const name = labelled(page, "New character's name") as unknown as HTMLInputElement;
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Ylva");
   act(() => name.dispatchEvent(new Event("input", { bubbles: true })));

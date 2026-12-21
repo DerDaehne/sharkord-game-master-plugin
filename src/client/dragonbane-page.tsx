@@ -14,17 +14,18 @@ import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button, buttonVariants } from "@sharkord/ui/src/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@sharkord/ui/src/components/dropdown-menu";
 import { Input } from "@sharkord/ui/src/components/input";
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { CharacterView } from "../contract";
 import type { Texts } from "../texts";
 import { characterActions, useCharacters } from "./characters-store";
-import { HelpPanel, HelpToggle } from "./help-area";
+import { HelpPanel } from "./help-area";
 import { useLanguage, useTexts } from "./language";
 import { LanguageChoice } from "./language-choice";
 import { PatchEditor, useActionErrors } from "./patch-editor";
+import { INPUT_CLASS, nativeDarkStyle } from "./sheet/fields";
+import { IdentityLine } from "./sheet/view";
 
-// The list sits beside the sheet while both fit (240 + 16 + 440 px) and above it
-// otherwise: flex wrapping needs no media query, which inline styles cannot have.
+// Each state of the page fills the host's content area and scrolls itself.
 const pageStyle: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -35,11 +36,23 @@ const pageStyle: CSSProperties = {
   overflowY: "auto",
   color: "var(--foreground)",
 };
-const listColumnStyle: CSSProperties = { flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 };
-const sheetColumnStyle: CSSProperties = { flex: "999 1 440px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 };
+// No padding on top: a sticky bar stops at the scroll container's padding edge, so it would leave a gap above itself.
+const workspaceStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 12,
+  padding: "0 16px 16px",
+  height: "100%",
+  overflowY: "auto",
+  color: "var(--foreground)",
+};
 // The empty page: the first-character panel with the introduction below it.
 const firstColumnStyle: CSSProperties = { width: "100%", maxWidth: 420, margin: "32px auto 0", display: "flex", flexDirection: "column", gap: 16 };
-const rowStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
+// Name on the left, actions on the right; on a narrow page the actions wrap below the name.
+const headerStyle: CSSProperties = { display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 };
+const identityStyle: CSSProperties = { flex: "1 1 16rem", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 };
+const actionsStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
+const rowStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
 const errorStyle: CSSProperties = { color: "var(--destructive)", margin: 0 };
 const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
 // One line kept free, so a message appearing moves nothing below it.
@@ -108,26 +121,95 @@ type Handlers = {
 
 type WorkspaceProps = { lang: string; characters: CharacterView[]; selected?: CharacterView; noticeLine: ReactNode; handlers: Handlers };
 
-/** The list beside the sheet of the shown character. */
+/** The shown character's sheet under a header with the choice of character; without a shown one, the choice alone. */
 function Workspace({ lang, characters, selected, noticeLine, handlers }: WorkspaceProps) {
   const t = useTexts();
-  const editor = selected ? (
-    <CharacterEditor key={selected.id} character={selected} notice={noticeLine} announce={handlers.announce} onDeleted={handlers.deleted} />
-  ) : (
-    noticeLine
-  );
+  const pageRef = useRef<HTMLDivElement>(null);
+  const { selectRef, choose } = useFocusFollowsChoice(selected?.id, handlers.select);
+  const choice = <CharacterChoice characters={characters} selectedId={selected?.id} selectRef={selectRef} onChoose={choose} />;
+  const hint = !characters.some((character) => character.active) && <p style={mutedStyle}>{t.page.noActive}</p>;
   return (
-    <div lang={lang} style={pageStyle}>
-      <LanguageChoice />
-      <HelpToggle />
-      <div style={listColumnStyle}>
-        <CharacterList characters={characters} selectedId={selected?.id} onSelect={handlers.select} />
-        {!characters.some((character) => character.active) && <p style={mutedStyle}>{t.page.noActive}</p>}
-        <NewCharacterForm primary={false} onCreated={handlers.created} />
+    <div ref={pageRef} lang={lang} style={workspaceStyle}>
+      <div style={{ paddingTop: 16 }}>
+        <LanguageChoice />
       </div>
-      <div style={sheetColumnStyle}>{editor}</div>
+      {selected ? (
+        <CharacterEditor
+          key={selected.id}
+          character={selected}
+          choice={characters.length > 1 && choice}
+          notice={noticeLine}
+          hint={hint}
+          page={pageRef}
+          handlers={handlers}
+        />
+      ) : (
+        <>
+          {choice}
+          {noticeLine}
+          {hint}
+        </>
+      )}
     </div>
   );
+}
+
+// Another character's sheet brings its own select, so a choice hands the focus over to the new one.
+function useFocusFollowsChoice(selectedId: string | undefined, select: (id: string) => void) {
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (chosen.current) selectRef.current?.focus();
+    chosen.current = false;
+  }, [selectedId]);
+  const choose = (id: string) => {
+    chosen.current = true;
+    select(id);
+  };
+  return { selectRef, choose };
+}
+
+type ChoiceProps = { characters: CharacterView[]; selectedId: string | undefined; selectRef: RefObject<HTMLSelectElement | null>; onChoose: (id: string) => void };
+
+/** A native select of the characters by name; a deleted shown character leaves it on an empty entry. */
+function CharacterChoice({ characters, selectedId, selectRef, onChoose }: ChoiceProps) {
+  const id = useId();
+  const t = useTexts();
+  return (
+    <span>
+      <label htmlFor={id} className="sr-only">
+        {t.page.character}
+      </label>
+      <select
+        ref={selectRef}
+        id={id}
+        value={selectedId ?? ""}
+        className={INPUT_CLASS}
+        style={{ ...nativeDarkStyle, width: "auto", maxWidth: "100%" }}
+        onChange={(event) => onChoose(event.currentTarget.value)}
+      >
+        {selectedId === undefined && <option value="" disabled />}
+        {characters.map((character) => (
+          <option key={character.id} value={character.id}>
+            {character.active ? `${character.name} · ${t.common.active}` : character.name}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+/** A button that shows and hides a part of the page: aria-expanded says which, aria-controls names the part while it is there. */
+function useDisclosure() {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+  const buttonProps = { ref: buttonRef, "aria-expanded": open, "aria-controls": open ? id : undefined, onClick: () => setOpen(!open) };
+  return { open, id, close, buttonProps };
 }
 
 /** What is shown: the chosen character, or the active (else first) one until the user chooses. */
@@ -192,39 +274,14 @@ function FirstCharacter({ notice, onCreated }: { notice: ReactNode; onCreated: (
   );
 }
 
-type ListProps = { characters: CharacterView[]; selectedId: string | undefined; onSelect: (id: string) => void };
+type FormProps = {
+  primary: boolean;
+  onCreated: (character: CharacterView) => void;
+  /** opened by a button: the form has this id, takes the focus in its name field and closes on Escape */
+  disclosure?: { id: string; close: () => void };
+};
 
-function CharacterList({ characters, selectedId, onSelect }: ListProps) {
-  const t = useTexts();
-  return (
-    <nav aria-label={t.page.yourCharacters}>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-        {characters.map((character) => (
-          <li key={character.id}>
-            {/* the ui button keeps its text on one line, so a long name ends in an ellipsis and shows whole as a tooltip */}
-            <Button
-              variant={character.id === selectedId ? "secondary" : "ghost"}
-              aria-current={character.id === selectedId ? "true" : undefined}
-              title={character.name}
-              style={{ width: "100%", justifyContent: "flex-start" }}
-              onClick={() => onSelect(character.id)}
-            >
-              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{character.name}</span>
-              {character.active && (
-                <>
-                  {" "}
-                  <Badge variant="outline">{t.common.active}</Badge>
-                </>
-              )}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated: (character: CharacterView) => void }) {
+function NewCharacterForm({ primary, onCreated, disclosure }: FormProps) {
   const [name, setName] = useState("");
   const { run, busy, errors, formError } = useActionErrors({ name });
   const id = useId();
@@ -240,14 +297,23 @@ function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated:
     event.preventDefault();
     create();
   };
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key === "Escape") disclosure?.close();
+  };
   return (
-    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <form
+      id={disclosure?.id}
+      onSubmit={submit}
+      onKeyDown={closeOnEscape}
+      style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: 420 }}
+    >
       <label htmlFor={id}>{t.newName}</label>
       {/* the ui Input swallows Enter and reports it through onEnter instead */}
       <Input
         id={id}
         value={name}
         maxLength={60}
+        autoFocus={disclosure !== undefined}
         onEnter={create}
         aria-invalid={errors.name ? true : undefined}
         aria-describedby={errors.name ? `${id}-error` : undefined}
@@ -272,55 +338,92 @@ function NewCharacterForm({ primary, onCreated }: { primary: boolean; onCreated:
 
 type EditorProps = {
   character: CharacterView;
-  /** the page's status line, below the actions it reports on */
+  /** the choice of character, or nothing while there is only this one */
+  choice: ReactNode;
+  /** the page's status line, below the header whose actions it reports on */
   notice: ReactNode;
-  announce: (notice: Notice) => void;
-  onDeleted: (name: string) => void;
+  /** that no character is active, or nothing */
+  hint: ReactNode;
+  /** the page's scroll container */
+  page: RefObject<HTMLDivElement | null>;
+  handlers: Handlers;
 };
 
-function CharacterEditor({ character, notice, announce, onDeleted }: EditorProps) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const { run, busy, formError } = useActionErrors({});
+function CharacterEditor({ character, choice, notice, hint, page, handlers }: EditorProps) {
+  const { headingRef, busy, formError, activate, remove } = useCharacterActions(character, handlers);
+  const newCharacter = useDisclosure();
+  const help = useDisclosure();
   const t = useTexts();
-  // The button is gone once the character is active, so the focus moves on to the heading.
-  const activate = async () => {
-    if (busy) return;
-    if (!(await run(() => characterActions.setActive(character.id).then(() => true)))) return;
-    headingRef.current?.focus();
-    announce((texts) => texts.page.activated(character.name));
-  };
-  const remove = async () => {
-    if (await run(() => characterActions.remove(character.id).then(() => true))) onDeleted(character.name);
-  };
-  // Name, actions, help, the sheet's controls and status each keep their own line, and all that
-  // can appear or grow sits below the controls or after them on their line, so no button moves.
+  // The actions in reading order; what opens or reports sits below the header, so no action moves.
   const header = (controls: ReactNode) => (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 18, fontWeight: 600, margin: 0, overflowWrap: "anywhere" }}>
-        {character.name}
-      </h2>
-      {/* the badge takes the button's place; the menu keeps the row's height */}
-      <div style={rowStyle}>
-        {character.active ? (
-          <Badge variant="outline">{t.common.active}</Badge>
-        ) : (
-          <Button variant="outline" aria-disabled={busy || undefined} onClick={activate}>
-            {t.page.setActive}
+    <>
+      <div style={headerStyle}>
+        <Identity character={character} headingRef={headingRef} busy={busy} onActivate={activate} />
+        <div style={actionsStyle}>
+          {choice}
+          <Button variant="outline" size="sm" {...newCharacter.buttonProps}>
+            {t.page.newCharacter}
           </Button>
-        )}
-        <DeleteMenu character={character} onConfirm={remove} />
+          {controls}
+          <Button variant="ghost" {...help.buttonProps}>
+            {t.page.help}
+          </Button>
+          <DeleteMenu character={character} onConfirm={remove} />
+        </div>
       </div>
-      <p style={mutedStyle}>{t.page.activeInCombat}</p>
-      {controls}
+      {newCharacter.open && <NewCharacterForm primary={false} onCreated={handlers.created} disclosure={newCharacter} />}
+      {help.open && <HelpPanel id={help.id} heading={t.page.help} />}
       {notice}
       {formError && (
         <p role="alert" style={errorStyle}>
           {formError}
         </p>
       )}
+      {hint}
+    </>
+  );
+  return <PatchEditor character={character} save={(patch) => characterActions.update(character.id, patch)} header={header} sectionBar={page} />;
+}
+
+/** Set as active and delete, with the heading that takes the focus once Set as active is gone. */
+function useCharacterActions(character: CharacterView, handlers: Handlers) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { run, busy, formError } = useActionErrors({});
+  const activate = async () => {
+    if (busy) return;
+    if (!(await run(() => characterActions.setActive(character.id).then(() => true)))) return;
+    headingRef.current?.focus();
+    handlers.announce((texts) => texts.page.activated(character.name));
+  };
+  const remove = async () => {
+    if (await run(() => characterActions.remove(character.id).then(() => true))) handlers.deleted(character.name);
+  };
+  return { headingRef, busy, formError, activate, remove };
+}
+
+type IdentityProps = { character: CharacterView; headingRef: RefObject<HTMLHeadingElement | null>; busy: boolean; onActivate: () => void };
+
+// The badge takes the button's place beside the name.
+function Identity({ character, headingRef, busy, onActivate }: IdentityProps) {
+  const t = useTexts();
+  return (
+    <div style={identityStyle}>
+      <div style={rowStyle}>
+        <h2 ref={headingRef} tabIndex={-1} style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.25, margin: 0, overflowWrap: "anywhere" }}>
+          {character.name}
+        </h2>
+        {character.active ? (
+          <Badge variant="outline">{t.common.active}</Badge>
+        ) : (
+          <Button variant="outline" aria-disabled={busy || undefined} onClick={onActivate}>
+            {t.page.setActive}
+          </Button>
+        )}
+      </div>
+      <IdentityLine character={character} />
+      <p style={mutedStyle}>{t.page.activeInCombat}</p>
     </div>
   );
-  return <PatchEditor character={character} save={(patch) => characterActions.update(character.id, patch)} header={header} />;
 }
 
 // The dialog sits beside the menu, not in it: the menu closes when an item is chosen.
@@ -340,7 +443,7 @@ function DeleteMenu({ character, onConfirm }: { character: CharacterView; onConf
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button ref={triggerRef} variant="ghost" size="icon" aria-label={t.moreActions(character.name)} style={{ marginLeft: "auto" }}>
+          <Button ref={triggerRef} variant="ghost" size="icon" aria-label={t.moreActions(character.name)}>
             …
           </Button>
         </DropdownMenuTrigger>

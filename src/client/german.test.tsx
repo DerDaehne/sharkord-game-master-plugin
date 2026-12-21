@@ -213,11 +213,14 @@ test("an ability's kind shows its German text and sends the stored key", async (
   expect(patches).toEqual([{ abilities: [{ ...innate!, kind: "heroic" }, heroic!] }]);
 });
 
-test("the Dragonbane page with characters shows its choice, help, list, menu, dialog and save bar in German, and no English text", async () => {
+test("the Dragonbane page with characters shows its choices, header, section bar, help, menu, dialog and save bar in German, and no English text", async () => {
   const page = render(<DragonbanePage />);
   await act(async () => sdk.resolveList([asta, { ...brann, ownerUserId: 7, active: false }]));
   await click(buttonNamed(page, "Hilfe"));
+  await click(buttonNamed(page, "Neuer Charakter"));
   await click(page.querySelector('[role="menuitem"]'));
+  const bar = page.querySelector("nav");
+  const header = { bar: [bar?.getAttribute("aria-label"), textsOf(bar!, "button")], badge: page.querySelector("h2 + [data-badge]")?.textContent };
   const readView = { edit: buttonNamed(page, "Bogen bearbeiten") !== undefined, english: englishLeft(page) };
   await click(buttonNamed(page, "Bogen bearbeiten"));
   const done = buttonNamed(page, "Fertig") !== undefined;
@@ -225,7 +228,8 @@ test("the Dragonbane page with characters shows its choice, help, list, menu, di
 
   expect(labelled(page, "Sprache")?.value).toBe("de");
   expect(textsOf(page, "section[id] p")).toEqual(HELP_LINES.de);
-  expect([page.querySelector("nav")?.getAttribute("aria-label"), page.querySelector("nav [data-badge]")?.textContent]).toEqual(["Deine Charaktere", "Aktiv"]);
+  expect(optionTexts(labelled(page, "Charakter"))).toEqual(["Asta · Aktiv", "Brann"]);
+  expect(header).toEqual({ bar: ["Abschnitte", ["Werte", "Fertigkeiten", "Fähigkeiten", "Ausrüstung", "Notizen"]], badge: "Aktiv" });
   expect([labelled(page, "Name des neuen Charakters") !== undefined, buttonNamed(page, "Charakter anlegen") !== undefined]).toEqual([true, true]);
   expect(attributesOf(page, "button[aria-label^='Weitere']", "aria-label")).toEqual(["Weitere Aktionen für Asta"]);
   expect(textsOf(page, '[role="menuitem"]')).toEqual(["Charakter löschen"]);
@@ -261,6 +265,7 @@ test("the Dragonbane page's notices and hints are German: none active, set as ac
   await changeHp();
   await click(buttonNamed(page, "Speichern"));
   note();
+  await click(buttonNamed(page, "Neuer Charakter"));
   typeInto(labelled(page, "Name des neuen Charakters")!, "Ylva");
   await click(buttonNamed(page, "Charakter anlegen"));
   note();
