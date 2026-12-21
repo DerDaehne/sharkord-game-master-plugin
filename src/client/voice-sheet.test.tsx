@@ -1027,6 +1027,13 @@ test.each([
   expect([rollStatus(), hasPushGroup(), sheetText().includes(NO_DEMON_PUSH)]).toEqual([status, false, false]);
 });
 
+test("a push rolled with a bane shows the die it kept, not the first one", async () => {
+  await failSneaking();
+  sdk.answers.roll = async () => ({ value: 14, mode: "bane", rolls: [3, 17], keptIndex: 1, outcome: "failure" });
+  await click(pushWith("Angry"));
+  expect(rollStatus()).toBe("Pushed Sneaking, took Angry: 17 · Failure");
+});
+
 test("a skill without a name is pushed as a check", async () => {
   answerFailThenPush("success");
   await mount([withSkills({ ...sneaking, name: "  " })]);
