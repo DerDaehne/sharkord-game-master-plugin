@@ -48,7 +48,7 @@ export function followName<Entry, Value>(following: Following<Entry, Value>, old
   const before = find(oldName);
   const after = find(newName);
   const onlyExtended = normalizeName(newName).startsWith(normalizeName(oldName));
-  if (before && !after && onlyExtended) return value;
+  if (!after && onlyExtended) return value;
   const untouched = before ? valuesOf(before).includes(value) : value === initial;
   if (!untouched) return value;
   return after ? valuesOf(after)[0] : initial;

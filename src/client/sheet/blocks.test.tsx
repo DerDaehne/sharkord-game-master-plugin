@@ -729,6 +729,7 @@ test.each([
   ["de", "fischen jag", "Jagen & Fischen", "Hunting & Fishing"],
   ["de", "Swo", "Swords", "Schwerter"],
   ["de", "hunt fish", "Hunting & Fishing", "Jagen & Fischen"],
+  ["de", "of hand", "Sleight of Hand", "Fingerfertigkeit"],
   ["en", "", "Swimming", "Schwimmen"],
   ["en", "Sw", "Swimming", "Schwimmen"],
   ["en", "Schw", "Schwerter", "Swords"],
