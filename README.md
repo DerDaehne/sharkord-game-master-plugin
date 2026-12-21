@@ -240,9 +240,11 @@ up as described under Requirements, and the plugin switched on.
 1. Open the "Dragonbane" page in the sidebar. With no character yet it shows
    "Your first character", a field "New character's name" and a "Getting started"
    help text.
-2. Enter a name and press "Create character". The character appears in the list
-   and its sheet opens beside it (below it in a narrow window), and the first character you create is the
-   active one. You can have at most 10 characters.
+2. Enter a name and press "Create character". Its sheet opens under a header with
+   its name, "Active" (the first character you create is the active one) and its
+   kin, profession and age once you fill them in. A bar with the sections stays at
+   the top while you scroll, shows where you are and jumps to a section. You can
+   have at most 10 characters.
 3. The sheet shows as text and numbers under "Stats", "Skills", "Abilities",
    "Gear" and "Notes". Press "Edit sheet" to fill it in: the sheet becomes a
    form, and a bar "You have unsaved changes" with "Discard" and "Save" appears
@@ -250,13 +252,15 @@ up as described under Requirements, and the plugin switched on.
    read view, where "Saved" or "Changes discarded" shows beside "Edit sheet";
    "Done", in place of "Edit sheet" while nothing is changed, leads back without
    saving.
-4. Create a second character and open it: "Set as active" makes it the active
-   one. The active character is the one used for the voice badges and the
-   initiative order.
-5. To delete a character, open the "…" menu ("More actions") next to it, choose
-   "Delete character" and confirm with "Delete". The character and its sheet are
-   gone for good.
-6. Press "Help" above the list to show the introduction again.
+4. Press "New character" in the header, enter a name and press "Create character"
+   to make a second one; it opens at once. From two characters on, the header has
+   a select to switch between them, the active one marked "Active". "Set as active"
+   beside the name makes the shown character the active one. The active character
+   is the one used for the voice badges and the initiative order.
+5. To delete a character, open the "…" menu ("More actions") at the end of the
+   header, choose "Delete character" and confirm with "Delete". The character and
+   its sheet are gone for good.
+6. Press "Help" in the header to show the introduction again.
    `/help-gamemaster` in a text channel answers with a short version in a
    pop-up that only you see.
 7. In a text channel type `/db-roll` and press Enter. A small form opens; type the
