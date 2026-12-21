@@ -757,6 +757,7 @@ test("Done stands first in the controls, where Edit sheet stood, and the row kee
 
 test("the new character's name field carries the greatest length the server takes for a name", async () => {
   await mount([asta]);
+  await openNewCharacter();
   const nameLimit = TEXT_LIMITS.find((limit) => limit.path === "name")!;
   expect(field("New character's name").getAttribute("maxlength")).toBe(String(nameLimit.max));
 });
