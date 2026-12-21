@@ -576,6 +576,37 @@ test("dismissing the delete confirmation hands the focus back to the More action
   expect(hasFocus(more)).toBe(true);
 });
 
+test("a delete here whose push arrives before its answer never reads as one from elsewhere", async () => {
+  const answer = holdAnswer("char.delete", {});
+  await mount([asta, brann]);
+  await deleteShown();
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  const beforeAnswer = [heading(), statusTexts(), hasFocus(statuses()[0])];
+  await answer();
+
+  expect([beforeAnswer, heading(), hasFocus(status("Asta deleted."))]).toEqual([[undefined, [""], false], "Brann", true]);
+});
+
+test("a delete here that fails because the character went elsewhere meanwhile says so and holds the focus", async () => {
+  let refuse = () => {};
+  sdk.answers["char.delete"] = () => new Promise((_, fail) => (refuse = () => fail(new Error("No such character. Reload the list."))));
+  await mount([asta, brann]);
+  await deleteShown();
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  await act(async () => refuse());
+
+  expect([statusTexts(), hasFocus(statuses()[0])]).toEqual([["Character deleted. It no longer exists; choose another one or create a new one."], true]);
+});
+
+test("after a rejected delete, a deletion elsewhere is still reported", async () => {
+  reject("char.delete", "The server did not answer.");
+  await mount([asta, brann]);
+  await deleteShown();
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+
+  expect(statusTexts()).toEqual(["Character deleted. It no longer exists; choose another one or create a new one."]);
+});
+
 test("a rejected delete keeps the sheet, says why as an alert and hands the focus back to the More actions button", async () => {
   reject("char.delete", "No such character. Reload the list.");
   await mount([asta]);
@@ -898,6 +929,30 @@ describe("after the shown character was deleted elsewhere", () => {
 
     expect(controlNames(container.firstElementChild!)).toEqual(["Language", "Character", "New character", "Help"]);
     expect([characterChoice()?.value, button("New character")?.getAttribute("aria-expanded"), container.querySelector("h2") === null]).toEqual(["", "false", true]);
+  });
+
+  test("the message has the focus and stands before the choice, so Tab leads from it to the controls", async () => {
+    await mount([asta, brann]);
+    button("Edit sheet")!.focus();
+    act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+    const message = statuses()[0]!;
+
+    expect([hasFocus(message), (message.compareDocumentPosition(characterChoice()!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0]).toEqual([true, true]);
+  });
+
+  test("once the last one left is deleted elsewhere too, the focus is on the empty page's message", async () => {
+    await mount([asta, brann]);
+    button("Edit sheet")!.focus();
+    act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+    act(() => sdk.push({ type: "characterDeleted", characterId: brann.id }));
+
+    expect([statusTexts(), hasFocus(statuses()[0])]).toEqual([["Character deleted. It no longer exists."], true]);
+  });
+
+  test("the hint says that none is active", async () => {
+    await mountAndDeleteAsta();
+
+    expect(textsOf(container, "p")).toContain("No active character. Open one and choose Set as active.");
   });
 
   test("its New character and Help look as in the header", async () => {

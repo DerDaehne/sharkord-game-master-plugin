@@ -65,7 +65,9 @@ export function DragonbanePage() {
   const { status, characters, error } = useCharacters();
   const { language, texts: t } = useLanguage();
   const { selectedId, setSelectedId, selected } = useSelection(characters);
-  const deletedElsewhere = selectedId !== undefined && !selected;
+  // The push about a delete made here can arrive before the delete's own answer.
+  const [deletingId, setDeletingId] = useState<string>();
+  const deletedElsewhere = selectedId !== undefined && !selected && selectedId !== deletingId;
   const { noticeText, noticeLine, announce, clearNotice } = useNotice(deletedElsewhere, characters.length > 0);
 
   // A notice reports on the character it was made for.
@@ -107,7 +109,7 @@ export function DragonbanePage() {
       characters={characters}
       selected={selected}
       noticeLine={noticeLine}
-      handlers={{ select, created, announce, deleted }}
+      handlers={{ select, created, announce, deleting: setDeletingId, deleted }}
     />
   );
 }
@@ -116,6 +118,8 @@ type Handlers = {
   select: (id: string) => void;
   created: (character: CharacterView) => void;
   announce: (notice: Notice) => void;
+  /** the character whose delete is under way here, or nothing once it is answered */
+  deleting: (id: string | undefined) => void;
   deleted: (name: string) => void;
 };
 
@@ -152,19 +156,19 @@ function Workspace({ lang, characters, selected, noticeLine, handlers }: Workspa
 
 type ChooseOrCreateProps = { choice: ReactNode; notice: ReactNode; hint: ReactNode; onCreated: (character: CharacterView) => void };
 
-/** After the shown character was deleted elsewhere: the choice, New character and Help as in the header, without a sheet. */
+/** After the shown character was deleted elsewhere: that message, then the choice, New character and Help as in the header, so Tab leads on to them. */
 function ChooseOrCreate({ choice, notice, hint, onCreated }: ChooseOrCreateProps) {
   const newCharacter = useDisclosure();
   const help = useDisclosure();
   return (
     <>
+      {notice}
       <div style={actionsStyle}>
         {choice}
         <NewCharacterButton disclosure={newCharacter} />
         <HelpButton disclosure={help} />
       </div>
       <OpenedParts newCharacter={newCharacter} help={help} onCreated={onCreated} />
-      {notice}
       {hint}
     </>
   );
@@ -279,10 +283,11 @@ function useNotice(deletedElsewhere: boolean, anyCharacters: boolean) {
   const [notice, setNotice] = useState<{ text: Notice }>();
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const t = useTexts();
-  // Deleting a character, here or elsewhere, or creating the first one removes the control that had the focus.
+  // Deleting a character, here or elsewhere, or creating the first one removes the control that had the focus;
+  // the empty page brings a status line of its own.
   useEffect(() => {
     if ((notice || deletedElsewhere) && document.activeElement === document.body) noticeRef.current?.focus();
-  }, [notice, deletedElsewhere]);
+  }, [notice, deletedElsewhere, anyCharacters]);
 
   const gone = anyCharacters ? t.page.deletedElsewherePickAnother : t.page.deletedElsewhere;
   const noticeText = deletedElsewhere ? gone : notice?.text(t);
@@ -439,7 +444,9 @@ function useCharacterActions(character: CharacterView, handlers: Handlers) {
     handlers.announce((texts) => texts.page.activated(character.name));
   };
   const remove = async () => {
+    handlers.deleting(character.id);
     if (await run(() => characterActions.remove(character.id).then(() => true))) handlers.deleted(character.name);
+    handlers.deleting(undefined);
   };
   return { headingRef, busy, formError, activate, remove };
 }
