@@ -371,6 +371,13 @@ test("the voice sheet's skill groups, ability kinds and a Use short of WP read i
   expect(englishLeft(voice)).toEqual([]);
 });
 
+test("a Use short of one WP says so in the singular in German", async () => {
+  const voice = await openVoiceSheet([{ ...asta, wp: { current: 2, max: 11 } }]);
+  const use = buttonNamed(voice.querySelector("[data-sheet]")!, "Einsetzen · 3 WP")!;
+
+  expect([use.title, describedTexts(use)]).toEqual(["1 WP fehlt noch", ["1 WP fehlt noch"]]);
+});
+
 test("a quick change of a condition shows the German name and sends the condition's key", async () => {
   const voice = await openVoiceSheet([asta]);
   await click(buttonNamed(voice.querySelector("[data-sheet] section")!, "Benommen"));

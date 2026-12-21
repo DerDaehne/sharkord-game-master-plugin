@@ -164,7 +164,7 @@ export const de = {
     unnamedSkillLower: "unbenannte Fertigkeit",
     use: "Einsetzen",
     useNamed: (name: string, cost: string) => `${name} einsetzen (${cost})`,
-    moreWpNeeded: (missing: number) => `${missing} WP fehlen noch`,
+    moreWpNeeded: (missing: number) => `${missing} WP ${missing === 1 ? "fehlt" : "fehlen"} noch`,
     rollTargetOpen: "Würfe gehen in: den offenen Kanal",
     rollTargetVoice: (channel: string) => `Würfe gehen in: ${channel} (Voice-Chat)`,
     rollTargetText: (channel: string) => `Würfe gehen in: #${channel}`,
