@@ -220,8 +220,8 @@ class CharacterActions {
    * A change the server makes itself, saved and announced like char.update. It checks no rights:
    * callers pass only a character of the caller, for a push the one that rolled, which may no
    * longer be active. `change` gets the stored record inside
-   * the owner's queue and must be synchronous and pure, since a storage read or an action from it
-   * would wait for the queue it runs in for ever. What `change` or the validation throws goes to
+   * the owner's queue, once, and must be synchronous and change nothing itself, since a storage read or an action from it
+   * would wait for the queue it runs in for ever; it may roll dice. What `change` or the validation throws goes to
    * the caller and nothing is saved. Resolves to the saved record, or undefined when nothing was
    * saved: the record is missing, or `change` returned undefined.
    */

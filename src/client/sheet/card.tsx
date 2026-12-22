@@ -29,8 +29,9 @@ const titleStyle: CSSProperties = { fontSize: 16, fontWeight: 600, margin: 0, ov
 const lineStyle: CSSProperties = { margin: 0, overflowWrap: "anywhere" };
 const valuesStyle: CSSProperties = { display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 12px", margin: 0, fontVariantNumeric: "tabular-nums" };
 
-export type CardKind = "skill" | "ability" | "weapon" | "armor" | "helmet" | "item";
-/** The entry a card shows: its place in the character's list of its kind and the name stored there; armor and helmet have place 0. */
+/** "rest" is no entry of the sheet: its card draws itself, see voice/rest-card.tsx. */
+export type CardKind = "skill" | "ability" | "weapon" | "armor" | "helmet" | "item" | "rest";
+/** The entry a card shows: its place in the character's list of its kind and the name stored there; armor, helmet and rest have place 0. */
 export type CardRef = { characterId: string; kind: CardKind; index: number; name: string };
 
 export const orDash = (text: string) => (text.trim() === "" ? "—" : text);
@@ -53,6 +54,8 @@ function entryAt(character: Character, kind: CardKind, index: number): { name: s
       return character[kind];
     case "item":
       return character.gear[index];
+    case "rest":
+      return { name: "" };
   }
 }
 
@@ -304,6 +307,8 @@ function contentOf(t: Texts, language: Language, character: Character, { kind, i
       return protectionContent(t, kind, character[kind]!);
     case "item":
       return itemContent(t, character.gear[index]!);
+    case "rest":
+      return { kind: [], values: [] };
   }
 }
 
@@ -346,6 +351,13 @@ type CardLayerProps = { cards: OpenCard; character: Character; action?: ReactNod
 
 /** The open card in the place of the list it was opened from, with the way back above it. */
 export function CardLayer({ cards, character, action }: CardLayerProps) {
+  return <CardFrame cards={cards}>{(titleRef) => <Card character={character} card={cards.open!} titleRef={titleRef} action={action} />}</CardFrame>;
+}
+
+type CardFrameProps = { cards: OpenCard; /** draws the card; its title takes the focus */ children: (titleRef: RefObject<HTMLHeadingElement | null>) => ReactNode };
+
+/** The way back above a card in the place of a list, and the focus it takes and gives back. */
+export function CardFrame({ cards, children }: CardFrameProps) {
   const t = useTexts().card;
   const layerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -366,7 +378,7 @@ export function CardLayer({ cards, character, action }: CardLayerProps) {
         <Chevron direction="left" />
         {t.back}
       </Button>
-      <Card character={character} card={cards.open} titleRef={titleRef} action={action} />
+      {children(titleRef)}
     </div>
   );
 }

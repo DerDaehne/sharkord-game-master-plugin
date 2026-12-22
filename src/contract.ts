@@ -1,5 +1,6 @@
 import type { CheckResult } from "./dice/check";
 import type { RollResult } from "./dice/dice";
+import type { RestGains, RestRequest } from "./dice/rest";
 import { LANGUAGES, TEXTS, worded, type Language, type Texts } from "./texts";
 
 // Shared by server and client; PluginContext<C> and createCallAction<C> check
@@ -7,8 +8,8 @@ import { LANGUAGES, TEXTS, worded, type Language, type Texts } from "./texts";
 export type GameMasterContract = {
   actions: {
     ping: { payload: void; response: string };
-    /** a skill roll, a push and a damage roll answer with what the card shows, a dice roll with nothing */
-    roll: { payload: RollPayload; response: CheckResult | RollResult | undefined };
+    /** a skill roll, a push and a damage roll answer with what the card shows, a rest with what it gave, a dice roll with nothing */
+    roll: { payload: RollPayload; response: CheckResult | RollResult | RestResult | undefined };
     "char.create": { payload: CharacterPatch & { name: string }; response: CharacterView };
     "char.get": { payload: { characterId: string }; response: CharacterView };
     "char.listMine": { payload: void; response: CharacterView[] };
@@ -68,12 +69,17 @@ export type CheckMode = (typeof CHECK_MODES)[number];
  * `push` rolls the caller's last skill roll again if it failed, and the character who rolled it takes `condition`.
  * `damage` rolls the damage stored for the weapon at `weaponIndex`, refused if another name than `weaponName` stands there;
  * its `skillIndex` is the weapon skill whose attribute gives the damage bonus, read only for a weapon the catalog does not know.
+ * `rest` rests the caller's active character; the server rolls and saves what it gains.
  */
 export type RollPayload =
   | { kind: "dice"; notation: string }
   | { kind: "skill"; skillIndex: number; mode?: CheckMode }
   | { kind: "push"; condition: ConditionKey }
-  | { kind: "damage"; weaponIndex: number; weaponName: string; skillIndex?: number };
+  | { kind: "damage"; weaponIndex: number; weaponName: string; skillIndex?: number }
+  | ({ kind: "rest" } & RestRequest);
+
+/** What a rest gave, saved already; `posted` is false when the channel did not get its message. */
+export type RestResult = RestGains & { posted: boolean };
 
 /** What `roll` refuses a push with when the caller's last roll was no failed skill roll. */
 export const ROLL_NO_PUSH = worded("ROLL_NO_PUSH", TEXTS.en.server.roll.noPush);

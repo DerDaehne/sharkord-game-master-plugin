@@ -3,10 +3,11 @@ import { ChannelType } from "@sharkord/plugin-sdk";
 import { createCallAction, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
 import { useId, useState, type CSSProperties } from "react";
-import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RollPayload, type Skill } from "../../contract";
+import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RollPayload, type Skill } from "../../contract";
 import { marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
 import { shownNotation } from "../../dice/damage";
 import type { RollResult as DiceResult } from "../../dice/dice";
+import { gainsText, type RestRequest } from "../../dice/rest";
 import type { Language, Texts } from "../../texts";
 import { errorMessage } from "../character-list";
 import { useLanguage, useTexts } from "../language";
@@ -26,12 +27,15 @@ const callAction = createCallAction<GameMasterContract>();
 type RolledCheck = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
 /** The result of a damage roll with the weapon `weapon`. */
 type RolledDamage = { weapon: string; notation: string; total: number };
+/** What a rest gave. */
+type TakenRest = { rested: RestResult };
 /** The trimmed name of the skill whose first roll failed: a failure may be pushed, a Demon may not. */
 type FailedRoll = { name: string; outcome: "failure" | "demon" };
 
-/** The roll action's answer to a skill roll or a push, and to a damage roll. */
+/** The roll action's answer to a skill roll or a push, to a damage roll and to a rest. */
 const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" }>) => callAction("roll", payload) as Promise<CheckResult>;
 const callDamage = (payload: Extract<RollPayload, { kind: "damage" }>) => callAction("roll", payload) as Promise<DiceResult>;
+const callRest = (request: RestRequest) => callAction("roll", { kind: "rest", ...request }) as Promise<RestResult>;
 
 export type SkillRollsState = ReturnType<typeof useSkillRolls>;
 
@@ -43,7 +47,7 @@ export function useSkillRolls(characterId: string) {
   const { run, busy, formError: error } = useActionErrors({});
   const [mode, setMode] = useState<CheckMode>();
   /** what the last roll showed, kept as its parts so it follows a change of language */
-  const [rolled, setRolled] = useState<RolledCheck | RolledDamage>();
+  const [rolled, setRolled] = useState<RolledCheck | RolledDamage | TakenRest>();
   /** the server keeps a failed roll until the next one reaches the channel, so a refused roll leaves it here too */
   const [failed, setFailed] = useState<FailedRoll>();
   const target = useRollTarget();
@@ -83,7 +87,17 @@ export function useSkillRolls(characterId: string) {
     setFailed(undefined);
     setRolled({ weapon: weaponName, notation: result.notation, total: result.total });
   };
-  return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, weaponSkills };
+  /** resolves to what the rest gave, or to nothing when it was refused */
+  const rest = async (request: RestRequest) => {
+    if (target === undefined || busy) return undefined;
+    setRolled(undefined);
+    const rested = await run(() => callRest(request));
+    if (!rested) return undefined;
+    setFailed(undefined);
+    setRolled({ rested });
+    return rested;
+  };
+  return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, rest, weaponSkills };
 }
 
 /** "Rolled Sneaking (14): 17 · Failure": the value the server rolled against and the die it kept. */
@@ -96,6 +110,14 @@ function checkText(t: Texts, { name, value, die, outcome, condition }: RolledChe
 /** "Damage Broadsword: 11 (2d8 + d4)". */
 const damageText = (t: Texts, language: Language, { weapon, notation, total }: RolledDamage) =>
   t.voice.damageRolled(cardTitle(t, "weapon", weapon), total, shownNotation(notation, language));
+
+/** "Stretch rest: +4 HP, +2 WP, no longer scared"; it is saved even if the channel did not hear of it. */
+const restText = (t: Texts, { rested }: TakenRest) => `${t.rest.kinds[rested.rest]}: ${gainsText(t, rested)}${rested.posted ? "" : `. ${t.rest.notPosted}`}`;
+
+function resultText(t: Texts, language: Language, rolled: RolledCheck | RolledDamage | TakenRest): string {
+  if ("rested" in rolled) return restText(t, rolled);
+  return "weapon" in rolled ? damageText(t, language, rolled) : checkText(t, rolled);
+}
 
 export type RollResultProps = { conditions: CharacterView["conditions"]; rolls: SkillRollsState };
 
@@ -111,7 +133,7 @@ export function RollResult({ conditions, rolls }: RollResultProps) {
     <div className={shown ? "rounded-md border bg-card" : undefined} style={shown ? resultStyle : undefined}>
       {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
       <p role="status" style={{ margin: 0 }}>
-        {rolled && ("weapon" in rolled ? damageText(t, language, rolled) : checkText(t, rolled))}
+        {rolled && resultText(t, language, rolled)}
         {rolled && "outcome" in rolled && marksAdvancement(rolled.outcome) && (
           <>
             {" · "}

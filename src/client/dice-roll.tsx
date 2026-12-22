@@ -2,6 +2,7 @@ import type { TPluginMessageComponentProps } from "@sharkord/plugin-sdk/client";
 import type { CSSProperties } from "react";
 import type { CheckOutcome, CheckResult } from "../dice/check";
 import type { RolledTerm, RollResult } from "../dice/dice";
+import type { RestRoll } from "../dice/rest";
 import { chatCardStyle } from "./chat-card";
 import { useLanguage } from "./language";
 
@@ -32,10 +33,12 @@ const dieStyle = {
 
 // The message text names the roller, the notation and the total, so screen readers skip the drawing.
 export function DiceRoll({ props }: TPluginMessageComponentProps) {
-  const result = props as RollResult;
-  const { language } = useLanguage();
+  // the roll of a rest says which points it gives back
+  const { pool, ...result } = props as RollResult & Partial<Pick<RestRoll, "pool">>;
+  const { language, texts: t } = useLanguage();
   return (
     <div lang={language} aria-hidden style={cardStyle}>
+      {pool && <span>{t.pools[pool]}</span>}
       {result.terms.map((term, index) => (
         <Term key={index} term={term} first={index === 0} />
       ))}

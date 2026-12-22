@@ -24,6 +24,26 @@ export const en = {
     tally: (successes: number, failures: number, max: number) => `Death rolls: ${successes}/${max} successes, ${failures}/${max} failures`,
   },
   outcomes: { success: "Success", failure: "Failure", dragon: "Dragon", demon: "Demon" },
+  /** the rests, in the sheet and in the channel */
+  rest: {
+    kinds: { round: "Round rest", stretch: "Stretch rest", shift: "Shift rest" },
+    healed: (conditions: string) => `no longer ${conditions}`,
+    /** opens the card with the three rests, and its title */
+    open: "Rest",
+    about: {
+      round: "A breather for one round. Once per shift.",
+      stretch: "A longer break that also takes one condition off you. Once per shift.",
+      shift: "Sleep or idle for a whole shift, somewhere safe. All HP and WP come back and every condition goes.",
+    },
+    all: "everything",
+    condition: "Condition to heal",
+    pickCondition: "Choose one",
+    pickFirst: "Choose the condition to heal first.",
+    noCondition: "No condition to heal.",
+    tended: (dice: string) => `Someone tends to me (${dice})`,
+    dying: "At 0 HP your character cannot rest. Death rolls come first.",
+    notPosted: "Saved, but the channel did not get the message.",
+  },
   damageBonuses: { none: "none", d4: "d4", d6: "d6" },
   abilityKinds: { innate: "Innate", heroic: "Heroic" },
   coins: { gold: "Gold", silver: "Silver", copper: "Copper" },
@@ -344,6 +364,8 @@ export const en = {
       rolled: (who: string, notation: string, total: string) => `${who} rolled ${notation} = ${total}`,
       damageRolled: (who: string, weapon: string, notation: string, total: string) => `${who} rolled damage with ${weapon}: ${notation} = ${total}`,
       aWeapon: "a weapon",
+      /** `rest` names the rest and its dice, `gains` what it gave */
+      rested: (who: string, rest: string, gains: string) => `${who} rests. ${rest}: ${gains}`,
       aCheck: "a check",
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} rolled ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
@@ -388,14 +410,16 @@ export const en = {
       badPayload: (conditions: string) =>
         "Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
         `or { kind: 'push', condition: ${conditions} } ` +
-        "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 }. " +
-        "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, or the condition to take for a push.",
+        "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 } " +
+        `or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean }. ` +
+        "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, or the kind of rest.",
       noCharacter: "You have no active character. Choose one in the character sheet.",
       noSkill: "This skill is no longer on the sheet. Roll again from the updated list.",
       noWeapon: "This weapon is no longer at its place on the sheet. Roll again from the updated list.",
       noDamage: "The damage of this weapon is not dice notation. Change it on the Dragonbane page, e.g. to 2d8 or 2d8+1.",
       noPush: "There is no failed roll to push. Roll a skill first.",
       pushTaken: "That condition is already active. Choose another one.",
+      noRest: "At 0 HP your character cannot rest. Make death rolls instead.",
       noChannel: "No channel is open. Open a text channel and roll again.",
       inDm: "Dice cannot be rolled into a direct message. Open a text channel and roll again.",
       noWrite: "You cannot write in this channel. Open a channel you can write in and roll again.",

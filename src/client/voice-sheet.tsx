@@ -16,6 +16,7 @@ import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 import { useNotesDraft } from "./voice/notes-draft";
 import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
 import { useGearChanges } from "./voice/gear-tab";
+import { RestButton, RestCard } from "./voice/rest-card";
 import { RollSetup, useSkillRolls } from "./voice/rolls";
 import { CardAction } from "./voice/skills-tab";
 import { TabFrame, useVoiceTab, VOICE_TABS, type TabEntry, type VoiceTab } from "./voice/tabs";
@@ -143,7 +144,9 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
       {status === "loading" && <p style={mutedStyle}>{t.common.loadingCharacters}</p>}
       {status === "failed" && <p style={errorStyle}>{t.common.loadFailed(loadError ?? "")}</p>}
       {status === "ready" && (
-        <CharacterChoice characters={characters} active={active} busy={busy} onPick={(id) => send(() => characterActions.setActive(id))} />
+        <CharacterChoice characters={characters} active={active} busy={busy} onPick={(id) => send(() => characterActions.setActive(id))}>
+          {active && <RestButton characterId={active.id} cards={cards} />}
+        </CharacterChoice>
       )}
       {/* A new key per character: its typed values, rolls, error and status are about the one shown. */}
       {active && (
@@ -203,6 +206,7 @@ function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: A
   const gear = useGearChanges(character, changes.busy, changes.onSet);
   const targetId = useId();
   const { Content, hasRolls }: TabEntry = VOICE_TABS[tab];
+  const resting = cards.open?.kind === "rest";
   const pickTab = (next: VoiceTab) => {
     if (cards.open) cards.toggle(cards.open);
     if (next !== tab) gear.forget();
@@ -210,8 +214,9 @@ function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: A
   };
   return (
     <TabFrame tab={tab} onTab={pickTab} head={<ValueField character={character} rolls={rolls} {...changes} />} footer={!cards.open && footer}>
-      {hasRolls && <RollSetup rolls={rolls} targetId={targetId} />}
-      {cards.open ? (
+      {hasRolls && !resting && <RollSetup rolls={rolls} targetId={targetId} />}
+      {resting && <RestCard cards={cards} character={character} rolls={rolls} />}
+      {!resting && (cards.open ? (
         <CardLayer
           cards={cards}
           character={character}
@@ -221,16 +226,16 @@ function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: A
         <CardOpener value={(kind, index, name) => cards.toggle({ characterId: character.id, kind, index, name })}>
           <Content character={character} rolls={rolls} gear={gear} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />
         </CardOpener>
-      )}
+      ))}
     </TabFrame>
   );
 }
 
-type ChoiceProps = { characters: CharacterView[]; active: CharacterView | undefined; busy: boolean; onPick: (id: string | null) => void };
+type ChoiceProps = { characters: CharacterView[]; active: CharacterView | undefined; busy: boolean; onPick: (id: string | null) => void; /** at the end of the line */ children?: ReactNode };
 
 // Shown for a single character too, as it is also the way to play none. No active character is chosen
 // for the user: after the active one is deleted, none is.
-function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
+function CharacterChoice({ characters, active, busy, onPick, children }: ChoiceProps) {
   const id = useId();
   const t = useTexts().voice;
   if (characters.length === 0) return <p style={{ margin: 0 }}>{t.noCharacter}</p>;
@@ -254,6 +259,7 @@ function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
           </option>
         ))}
       </select>
+      {children}
     </div>
   );
 }

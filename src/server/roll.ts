@@ -9,6 +9,7 @@ import {
   type CheckMode,
   type ConditionKey,
   type GameMasterContract,
+  type RestResult,
   type RollArgs,
   type RollPayload,
   type Skill,
@@ -18,6 +19,7 @@ import { findSkill, findWeapon, type SkillKey } from "../content";
 import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckResult } from "../dice/check";
 import { weaponDamage } from "../dice/damage";
 import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
+import { gainsText, REST_KINDS, takeRest, type RestGains, type RestKind, type RestRequest, type RestRoll } from "../dice/rest";
 import { TEXTS, TextError, type Language, type Texts } from "../texts";
 import { CharacterStore, type Characters } from "./characters";
 import { answerInCallerLanguage, inCallerLanguage, type Languages } from "./language";
@@ -42,6 +44,7 @@ const ROLL_NO_WEAPON = refusal("ROLL_NO_WEAPON", (t) => t.server.roll.noWeapon);
 const ROLL_NO_DAMAGE = refusal("ROLL_NO_DAMAGE", (t) => t.server.roll.noDamage);
 const ROLL_NO_PUSH = refusal("ROLL_NO_PUSH", (t) => t.server.roll.noPush);
 const ROLL_PUSH_TAKEN = refusal("ROLL_PUSH_TAKEN", (t) => t.server.roll.pushTaken);
+const ROLL_NO_REST = refusal("ROLL_NO_REST", (t) => t.server.roll.noRest);
 const ROLL_NO_CHANNEL = refusal("ROLL_NO_CHANNEL", (t) => t.server.roll.noChannel);
 const ROLL_IN_DM = refusal("ROLL_IN_DM", (t) => t.server.roll.inDm);
 const ROLL_NO_WRITE = refusal("ROLL_NO_WRITE", (t) => t.server.roll.noWrite);
@@ -141,7 +144,7 @@ function registerRollAction(roller: Roller) {
     name: "roll",
     description:
       "Rolls dice notation, or a check of a skill or the damage of a weapon of the caller's active character, into the caller's open channel; " +
-      "or pushes the caller's last roll if it was a failed skill check.",
+      "or pushes the caller's last roll if it was a failed skill check; or rests that character.",
     requiresPermission: ROLL_PERMISSION,
     executes: inCallerLanguage(languages, async (invoker, payload: unknown) => {
       const request = readPayload(payload);
@@ -149,6 +152,7 @@ function registerRollAction(roller: Roller) {
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
       if (request.kind === "skill") return rollSkill(roller, invoker, request);
       if (request.kind === "damage") return rollDamage(roller, invoker, request);
+      if (request.kind === "rest") return restCharacter(roller, invoker, request);
       await postRoll(roller, invoker, request.notation);
       roller.pushable.set(invoker.userId, null);
       return undefined;
@@ -223,6 +227,30 @@ async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, conditio
   return result;
 }
 
+/**
+ * The dice fall inside the character's queue, on the record that is saved, so a refusal rolls none and no change
+ * made meanwhile is lost. Once saved the rest stands: a message that cannot be sent is logged and the caller told.
+ */
+async function restCharacter(roller: Roller, invoker: TInvokerContext, request: RestRequest): Promise<RestResult> {
+  const { ctx, store, changeCharacter, pushable, rollDie } = roller;
+  const { id } = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
+  let taken: ReturnType<typeof takeRest> | undefined;
+  await changeCharacter(id, (character) => {
+    if (character.hp.current === 0) fail(ROLL_NO_REST);
+    taken = takeRest(character, request, rollDie);
+    return taken.patch;
+  });
+  const { gains, rolls } = taken ?? fail(ROLL_NO_CHARACTER);
+  pushable.set(invoker.userId, null);
+  try {
+    await postRest(roller, invoker, gains, rolls);
+    return { ...gains, posted: true };
+  } catch (error) {
+    ctx.logger.error(`Could not post a rest of ${id}, it is saved: ${(error as Error).message}`);
+    return { ...gains, posted: false };
+  }
+}
+
 /** After the card is in the channel: a failed write is logged, so the sheet does not say "Not rolled" for a roll that stands. */
 async function markForAdvancement({ ctx, changeCharacter }: Roller, characterId: string, skillIndex: number, name: string) {
   try {
@@ -262,18 +290,22 @@ function readMode(text: string | undefined): CheckMode | undefined {
 const isCheckValue = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= MIN_CHECK_VALUE && (value as number) <= MAX_CHECK_VALUE;
 const isCheckMode = (mode: unknown): mode is CheckMode => (CHECK_MODES as readonly unknown[]).includes(mode);
+const isRestKind = (rest: unknown): rest is RestKind => (REST_KINDS as readonly unknown[]).includes(rest);
 const isIndex = (index: unknown): index is number => Number.isInteger(index) && (index as number) >= 0;
 // Own keys only: "toString" or "__proto__" are in every object, but no condition.
 const isCondition = (condition: unknown): condition is ConditionKey => typeof condition === "string" && Object.hasOwn(CONDITION_ATTRIBUTE, condition);
 
 /** Indexes are the only numbers a client sends; values, damage and names come from the stored character. */
 function readPayload(payload: unknown): RollPayload {
-  const { kind, notation, skillIndex, mode, condition, weaponIndex, weaponName } = (payload ?? {}) as Partial<Record<string, unknown>>;
+  const { kind, notation, skillIndex, mode, condition, weaponIndex, weaponName, rest, tended } = (payload ?? {}) as Partial<Record<string, unknown>>;
   if (kind === "dice" && typeof notation === "string") return { kind, notation };
   if (kind === "skill" && isIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
   if (kind === "push" && isCondition(condition)) return { kind, condition };
   if (kind === "damage" && isIndex(weaponIndex) && typeof weaponName === "string" && (skillIndex === undefined || isIndex(skillIndex))) {
     return { kind, weaponIndex, weaponName, skillIndex };
+  }
+  if (kind === "rest" && isRestKind(rest) && (condition === undefined || isCondition(condition)) && (tended === undefined || typeof tended === "boolean")) {
+    return { kind, rest, condition, tended };
   }
   return fail(ROLL_BAD_PAYLOAD);
 }
@@ -290,6 +322,16 @@ async function postRoll({ ctx, rollDie, languages }: Roller, invoker: TInvokerCo
     components: [{ name: DICE_ROLL_COMPONENT, props: result }],
   });
   return result;
+}
+
+async function postRest({ ctx, languages }: Roller, invoker: TInvokerContext, gains: RestGains, rolls: RestRoll[]) {
+  const channelId = await openChannel(ctx, invoker);
+  const language = languages.server();
+  await ctx.messages.send(channelId, describeRest(await rollerName(ctx, invoker, language), gains, rolls, language), {
+    parentMessageId: invoker.parentMessageId,
+    previews: false,
+    components: rolls.map((props) => ({ name: DICE_ROLL_COMPONENT, props })),
+  });
 }
 
 /** `taken`: the condition a push took, which the message names. */
@@ -349,6 +391,14 @@ export function describeRoll(name: string, { notation, total }: RollResult, lang
   const who = strong(Bun.escapeHTML(name));
   if (!damage) return `<p>${chat.rolled(who, notation, strong(total))}</p>`;
   return `<p>${chat.damageRolled(who, Bun.escapeHTML(damage.weapon) || chat.aWeapon, notation, strong(total))}</p>`;
+}
+
+/** Who rested how, what each pool's dice showed and what the character really gained. */
+export function describeRest(name: string, gains: RestGains, rolls: RestRoll[], language: Language): string {
+  const t = TEXTS[language];
+  const dice = rolls.map((result) => `${t.pools[result.pool]} ${rollText(result)}`).join(", ");
+  const rest = t.rest.kinds[gains.rest];
+  return `<p>${t.server.chat.rested(strong(Bun.escapeHTML(name)), dice ? `${rest} (${dice})` : rest, strong(gainsText(t, gains)))}</p>`;
 }
 
 /** "2d6+1 = 8", plain text. */
