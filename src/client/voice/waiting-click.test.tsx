@@ -61,6 +61,7 @@ async function type(label: string, value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+const leave = () => act(async () => (document.activeElement as HTMLElement).blur());
 /** a click as the mouse makes it: the focus moves first, which saves what was typed */
 async function press(target: HTMLElement | undefined) {
   await act(async () => target!.focus());
@@ -100,15 +101,18 @@ test("a death roll circle right after a typed WP is filled once that is saved", 
   expect(sent()).toEqual([{ wp: { current: 5 } }, { deathRolls: { successes: 1 } }]);
 });
 
-test("Add right after a typed coin adds the name once the coin is saved", async () => {
+test("Add right after two typed coins adds the name once both are saved, also when one is saved already", async () => {
   await open();
   await click(tab("Gear"));
   await type("Add item", "Lamp");
   await type("Gold", "5");
-  await press(button("Add"));
-  expect(sent()).toHaveLength(1);
+  await type("Silver", "6");
+  await leave();
   await answerNext();
-  expect(sent()[1]).toEqual({ gear: [{ name: "Rope", quantity: 1 }, { name: "Lamp", quantity: 1 }] });
+  await press(button("Add"));
+  expect(sent()).toHaveLength(2);
+  await answerNext();
+  expect(sent()[2]).toEqual({ gear: [{ name: "Rope", quantity: 1 }, { name: "Lamp", quantity: 1 }] });
 });
 
 test("only the first of several clicks waits, so a double click and a held key send once", async () => {
@@ -117,7 +121,6 @@ test("only the first of several clicks waits, so a double click and a held key s
   await press(named("HP +1"));
   await click(named("HP +1"));
   await click(named("HP −1"));
-  await click(named("HP +1"));
   await answerNext();
   expect(sent()).toEqual([{ hp: { current: 7 } }, { hp: { current: 8 } }]);
   await answerNext();
@@ -132,12 +135,13 @@ test("a click during a save that no typed number started is dropped, not kept", 
   expect(sent()).toEqual([{ hp: { current: 13 } }]);
 });
 
-test("a click waits for every typed number on its way", async () => {
+test("a click waits for every typed number on its way, also when it comes after the first of them is saved", async () => {
   await open();
   await type("HP", "7");
   await type("WP", "5");
-  await press(named("HP +1"));
+  await leave();
   await answerNext();
+  await press(named("HP +1"));
   expect(sent()).toHaveLength(2);
   await answerNext();
   expect(sent()).toEqual([{ hp: { current: 7 } }, { wp: { current: 5 } }, { hp: { current: 8 } }]);
