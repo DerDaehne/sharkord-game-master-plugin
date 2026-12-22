@@ -1,12 +1,100 @@
+// Deep import, as on the pages: the ui barrel breaks the type check.
+import { Button } from "@sharkord/ui/src/components/button";
+import { useContext, type CSSProperties } from "react";
+import type { CharacterView, Weapon } from "../../contract";
 import { useTexts } from "../language";
-import { ListSection } from "./parts";
+import { cardButton, cardTitle, Chevron, orDash } from "../sheet/card";
+import { damageBonusText } from "../sheet/view";
+import { CardButton, CardOpener, lineStyle, ListSection, mutedStyle } from "./parts";
 import type { TabProps } from "./tabs";
 
+const valuesStyle: CSSProperties = { ...lineStyle, columnGap: 12, rowGap: 0, fontSize: 14, fontVariantNumeric: "tabular-nums" };
+// As high as the button beside it, so the line is as high with armor as without.
+const valueStyle: CSSProperties = { lineHeight: "32px" };
+const protectionStyle: CSSProperties = { padding: "0 4px", margin: "0 -4px", gap: 4, fontWeight: "inherit" };
+const weaponsStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
+const weaponStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "6px 0 6px 10px" };
+const weaponTextStyle: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere" };
+
+/** What the character fights with, to read: the values that count for every attack and hit, then each weapon. */
 export function FightTab({ character }: TabProps) {
   const t = useTexts().voice;
   return (
     <ListSection title={t.tabs.fight} titleHidden cards={["weapon", "armor", "helmet"]}>
+      <FightValues character={character} />
       {character.weapons.length === 0 && <p style={{ margin: 0 }}>{t.noWeapons}</p>}
+      <ul style={weaponsStyle}>
+        {character.weapons.map((weapon, index) => (
+          <WeaponBlock key={index} weapon={weapon} index={index} />
+        ))}
+      </ul>
     </ListSection>
+  );
+}
+
+function FightValues({ character }: { character: CharacterView }) {
+  const t = useTexts();
+  const { movement, damageBonus } = character;
+  return (
+    <div style={valuesStyle}>
+      <span style={valueStyle}>
+        {t.sheet.movement} <b>{movement}</b>
+      </span>
+      <span style={valueStyle}>
+        {t.sheet.damageBonus(t.attributes.STR)} <b>{damageBonusText(t, damageBonus.STR)}</b> · {t.attributes.AGL} <b>{damageBonusText(t, damageBonus.AGL)}</b>
+      </span>
+      <ProtectionValue slot="armor" character={character} />
+      <ProtectionValue slot="helmet" character={character} />
+    </div>
+  );
+}
+
+/** The rating, which opens the card; the piece's name is on the card and in the button's name. */
+function ProtectionValue({ slot, character }: { slot: "armor" | "helmet"; character: CharacterView }) {
+  const t = useTexts();
+  const openCard = useContext(CardOpener);
+  const protection = character[slot];
+  if (!protection) {
+    return (
+      <span style={valueStyle}>
+        {t.sheet[slot]} <b>—</b>
+      </span>
+    );
+  }
+  const { name, rating } = protection;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={`${t.sheet[slot]} ${rating}, ${t.card.named(cardTitle(t, slot, name))}`}
+      style={protectionStyle}
+      onClick={() => openCard(slot, 0, name)}
+      {...cardButton({ kind: slot, index: 0 })}
+    >
+      <span>
+        {t.sheet[slot]} <b>{rating}</b>
+      </span>
+      <Chevron direction="right" />
+    </Button>
+  );
+}
+
+function WeaponBlock({ weapon, index }: { weapon: Weapon; index: number }) {
+  const t = useTexts();
+  const { name, damage, range, durability, grip } = weapon;
+  const values = [
+    [t.sheet.damage, orDash(damage)],
+    [t.sheet.range, orDash(range)],
+    [t.sheet.durability, durability],
+    [t.sheet.grip, grip],
+  ];
+  return (
+    <li className="rounded-md border" style={weaponStyle}>
+      <div style={weaponTextStyle}>
+        <div style={{ fontWeight: 500 }}>{cardTitle(t, "weapon", name)}</div>
+        <div style={mutedStyle}>{values.map(([label, value]) => `${label} ${value}`).join(" · ")}</div>
+      </div>
+      <CardButton kind="weapon" index={index} name={name} />
+    </li>
   );
 }

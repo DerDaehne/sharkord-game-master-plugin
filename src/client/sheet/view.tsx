@@ -370,7 +370,8 @@ function NoEntries() {
   );
 }
 
-const damageBonusText = (t: Texts, bonus: DamageBonus) => (bonus === "none" ? "—" : `+${t.damageBonuses[bonus]}`);
+/** A damage bonus as the sheet shows it: "+d4", or a dash for none. */
+export const damageBonusText = (t: Texts, bonus: DamageBonus) => (bonus === "none" ? "—" : `+${t.damageBonuses[bonus]}`);
 
 function StatsSection({ character }: { character: Character }) {
   const t = useTexts();
