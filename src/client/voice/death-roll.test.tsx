@@ -145,6 +145,18 @@ test.each([
   expect(sent()).toEqual([]);
 });
 
+test("the last result goes while the next death roll is on its way", async () => {
+  await openSheet([dying()]);
+  await click(deathRoll());
+  expect(status()).toBe("Rolled a death roll (CON 14): 9 · Success");
+  const answer = Promise.withResolvers<CheckResult>();
+  sdk.answers.roll = () => answer.promise;
+  await click(deathRoll());
+  expect(status()).toBe("");
+  await act(async () => answer.resolve(result("failure")));
+  expect(status()).toBe("Rolled a death roll (CON 14): 15 · Failure");
+});
+
 test("while a roll is on its way the death roll is locked but not dimmed, keeps the focus and sends nothing more", async () => {
   const answer = Promise.withResolvers<CheckResult>();
   sdk.answers.roll = () => answer.promise;

@@ -140,6 +140,14 @@ test("the count goes to the character who rolled, even after another one became 
   expect([storedOf(ylva).deathRolls.successes, storedOf(orm).deathRolls.successes]).toEqual([1, 0]);
 });
 
+test("a circle set between the card and the count and the roll itself both stand", async () => {
+  const { create, deathRoll, call, storedOf, afterCard } = await setup(9);
+  const character = await create({ successes: 1 });
+  afterCard(() => call("char.update", { characterId: character.id, patch: { deathRolls: { failures: 2 } } }));
+  await deathRoll();
+  expect(storedOf(character).deathRolls).toEqual({ successes: 2, failures: 2 });
+});
+
 test("a count that cannot be saved is logged, and the roll still answers with the card it posted", async () => {
   const { create, deathRoll, stored, errors, messages, afterCard } = await setup(9);
   const character = await create();
@@ -231,6 +239,19 @@ test.each([
   await deathRoll();
   expect(await refusal(call("roll", push))).toBe(ROLL_NO_PUSH);
   expect(storedOf(character).conditions.angry).toBe(false);
+});
+
+test("a death roll whose card cannot be sent leaves the failed skill roll to push", async () => {
+  const { create, deathRoll, call, ctx } = await setup(19, 9, 2);
+  await create();
+  await call("roll", sneak);
+  const { send } = ctx.messages;
+  ctx.messages.send = async () => {
+    throw new Error("channel gone");
+  };
+  expect(await refusal(deathRoll())).toBe("channel gone");
+  ctx.messages.send = send;
+  expect(await refusal(call("roll", push))).toBe("resolved");
 });
 
 test.each([
