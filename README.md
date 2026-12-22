@@ -30,6 +30,9 @@ What works:
 - death rolls: at 0 HP the sheet counts successes and failures, up to three
   each, as circles in the character sheet beside the voice controls; it only
   counts, what follows is up to the table
+- rests: "Rest" in the character sheet beside the voice controls rolls a round,
+  stretch or shift rest, adds the hit points and willpower, takes off the
+  conditions it heals and says so in the channel
 - `/roll` for dice, shown as a card in the channel
 - `/check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
@@ -124,7 +127,7 @@ with different languages see the same character.
   plugins" and press "Save Changes". The pages appear for the players without a
   reload.
 - **Who may roll and run a combat** is set under Server Settings, Game Master,
-  Permissions: "Roll dice" covers `/roll`, `/check` and rolling from the
+  Permissions: "Roll dice" covers `/roll`, `/check` and rolling and resting from the
   character sheet, "Run combat" covers `/combat` (the game master role is
   needed as well). Both are open to everyone with "Use plugins" until you pick
   "Specific roles"; the server owner always has both. A player without "Roll
@@ -403,6 +406,20 @@ up as described under Requirements, and the plugin switched on.
    the other one" decides. The whole sheet is edited on the
    "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
    there.
+   "Rest", beside "Active character", opens a card with the three rests in place of
+   the tab; each button says what it rolls. "Round rest · d6 WP" gives back WP only.
+   "Stretch rest · d6 HP, d6 WP" also heals one condition: with one active it is
+   picked already, with several choose it first. Tick "Someone tends to me" if
+   another player succeeded at a Healing roll for you, and it rolls 2d6 for the HP.
+   "Shift rest · everything" brings back all HP and WP and takes off every
+   condition. The rest is saved at once, never above the maximum, and the result
+   reads what you really gained, e.g. "Stretch rest: +4 HP, +2 WP, no longer
+   scared"; the channel you have open gets a message with the dice. Like a roll, a
+   rest needs an open text channel and the "Roll dice" permission, and it ends an
+   offer to push. If the message cannot be posted, the rest still counts and the
+   result says so. At 0 HP there is no rest: death rolls come first. The plugin
+   knows no shifts, so it does not stop you from resting twice in one, and it has no
+   undo: set HP, WP and conditions by hand if a rest was interrupted.
    "Active character" switches between your characters. "No character" there, or
    "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
    voice card for everyone at once; the character itself stays as it is, and

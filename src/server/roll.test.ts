@@ -98,8 +98,9 @@ const SNEAKING = skill(" Sneaking ", 12);
 const BAD_PAYLOAD =
   "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
   "or { kind: 'push', condition: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened' } " +
-  "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 }. " +
-  "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, or the condition to take for a push.";
+  "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 } " +
+  "or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened', tended?: boolean }. " +
+  "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, or the kind of rest.";
 const NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
 const NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 const BAD_VALUE = "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12.";

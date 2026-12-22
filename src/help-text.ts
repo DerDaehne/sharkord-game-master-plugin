@@ -39,6 +39,7 @@ const en = [
   "In the tab Notes, write straight into the field: it saves by itself a second after you stop typing and when you leave it; if the game master changed the notes meanwhile, you choose which text stays.",
   "On the sheet, Abilities lists your innate and heroic abilities with their WP cost; Use beside one in the voice sheet spends its WP.",
   "On the Dragonbane page a click on an entry opens its card beside the sheet, or in its place on a narrow page; in the voice sheet the arrow at the end of a row opens it.",
+  "In the voice sheet, Rest beside the choice of character opens the three rests: the button of one rolls its dice, adds the HP and WP, takes off the conditions it heals and says so in the open channel; the plugin does not count how often you rest in a shift.",
   "At 0 HP the voice sheet counts death rolls, up to three successes and three failures: roll your CON with /check, then click a circle; damage at 0 HP counts as a failure, and HP above 0 resets them.",
   "Unofficial fan project: not affiliated with or endorsed by Free League Publishing; Dragonbane is a trademark of Free League Publishing, named here only to say which game this plugin supports.",
 ];
@@ -70,6 +71,7 @@ const de = [
   "Im Reiter „Notizen“ schreibst du direkt ins Feld: Es speichert von selbst, eine Sekunde nach dem letzten Tastendruck und wenn du es verlässt; hat die Spielleitung die Notizen inzwischen geändert, wählst du, welcher Text bleibt.",
   "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; „Einsetzen“ neben einer davon im Charakterbogen am Voice-Kanal zieht ihre WP-Kosten ab.",
   "Auf der Seite Dragonbane öffnet ein Klick auf einen Eintrag seine Karte neben dem Bogen, auf einer schmalen Seite an dessen Stelle; im Charakterbogen am Voice-Kanal öffnet sie der Pfeil am Ende einer Zeile.",
+  "Im Charakterbogen am Voice-Kanal öffnet „Rasten“ neben der Charakterwahl die drei Rasten: der Knopf einer Rast würfelt, trägt TP und WP ein, nimmt die geheilten Zustände weg und meldet es im offenen Kanal; wie oft du je Tagesabschnitt rastest, zählt das Plugin nicht mit.",
   "Bei 0 TP zählt der Charakterbogen am Voice-Kanal Todeswürfe, bis zu drei Erfolge und drei Fehlschläge: würfle deinen KON-Wert mit /check, dann klicke einen Kreis an; Schaden bei 0 TP zählt als Fehlschlag, und TP über 0 setzen sie zurück.",
   "Inoffizielles Fan-Projekt: nicht mit Free League Publishing verbunden und nicht von ihr unterstützt; Dragonbane ist eine Marke von Free League Publishing und wird hier nur genannt, um zu sagen, welches Spiel das Plugin unterstützt.",
 ];

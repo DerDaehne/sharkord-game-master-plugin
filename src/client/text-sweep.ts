@@ -1,4 +1,5 @@
 // Test helpers that find English dictionary texts left on a surface drawn in German.
+import { HELP_LINES } from "../help-text";
 import { de } from "../texts/de";
 import { en } from "../texts/en";
 import { HOTKEY_LABELS } from "./sdk-mock";
@@ -10,7 +11,11 @@ export const SAME_IN_BOTH = ["WP", "INT", "WIL", "CHA", "Gold", "Name", "Initiat
 export const HOST_TEXTS = Object.values(HOTKEY_LABELS);
 
 /** German texts holding a German word that is spelt like an English piece, each with that piece. */
-const GERMAN_HOMOGRAPHS: { piece: string; in: string }[] = [{ piece: "Attribute", in: de.sheet.attributesAndConditions }];
+const GERMAN_HOMOGRAPHS: { piece: string; in: string }[] = [
+  { piece: "Attribute", in: de.sheet.attributesAndConditions },
+  // "der Rest", what is left
+  ...[de.page.firstCharacterIntro, ...HELP_LINES.de].filter((text) => text.includes(" den Rest")).map((text) => ({ piece: "Rest", in: text })),
+];
 
 /** Stands for each value a text with values is called with, so a text's own words can be told from them. */
 export const VALUE = "\u0000";

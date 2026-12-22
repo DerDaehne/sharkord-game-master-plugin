@@ -4,7 +4,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CheckResult } from "../dice/check";
 import { roll } from "../dice/dice";
-import { installSdkMock } from "./sdk-mock";
+import { installSdkMock, resetUserData, setUserData } from "./sdk-mock";
 
 // The cards read the user's language through the SDK, which only exists in the running client.
 installSdkMock();
@@ -91,4 +91,16 @@ test("the check card without a mode shows one d20, and success and failure only 
   const failure = renderCheck({ value: 12, rolls: [13], keptIndex: 0, outcome: "failure" });
 
   expect({ word: failure.word, border: failure.border }).toEqual({ word: "Failure", border: "transparent" });
+});
+
+test("the dice card of a rest says in the reader's language which points it gives back", () => {
+  const draw = () => {
+    act(() => root.render(<DiceRoll props={{ ...roll("d6", alternating()), pool: "hp" }} messageId={1} channelId={1} />));
+    return container.textContent;
+  };
+  const english = draw();
+  act(() => setUserData({ language: "de" }));
+  const german = draw();
+  resetUserData();
+  expect([english, german]).toEqual(["HP3=3", "TP3=3"]);
 });
