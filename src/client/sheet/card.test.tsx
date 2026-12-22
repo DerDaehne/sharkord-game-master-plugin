@@ -129,6 +129,11 @@ test("a screen reader hears the word in place of the sign", () => {
   expect([textsOf(met, '[aria-hidden="true"]'), textsOf(met, ".sr-only")]).toEqual([["✓"], ["met"]]);
 });
 
+test("the character's value and its sign stay on one line", () => {
+  const requirement = valueOf(cardOf(talented("Defensive", [skill("Knives", { value: 12 })]), "ability", 0, "Defensive"), "Requirement")!;
+  expect(Array.from(requirement.querySelectorAll<HTMLElement>("[style]"), (part) => [part.textContent, part.style.whiteSpace])).toEqual([["Knives 12 ✓met)", "nowrap"]]);
+});
+
 test("a character without a name is addressed", () => {
   const card = cardOf({ ...talented("Companion", [skill("Hunting & Fishing", { value: 11 })]), name: " " }, "ability", 0, "Companion");
   expect(valueOf(card, "Requirement")?.textContent).toBe("Hunting & Fishing 12 (You: 11 ✗not met)");
@@ -511,10 +516,10 @@ test("a heroic ability's card reads in German, and no English text is left", asy
     "Defensive",
     "Heroisches Talent",
     "WP 2 Grundregelwerk: 3 WP",
-    "Voraussetzung Beliebige Nahkampfwaffenfertigkeit 12 (Asta: Messer 12 ✓erfüllt)",
+    "Voraussetzung Beliebige Nahkampffertigkeit 12 (Asta: Messer 12 ✓erfüllt)",
   ]);
   expect(["Defensive", "Double Slash"].map((name) => entry(scroller, name)!.textContent)).toEqual([
-    "Defensive Beliebige Nahkampfwaffenfertigkeit 122 WP",
+    "Defensive Beliebige Nahkampffertigkeit 122 WP",
     "Double Slash Äxte oder Schwerter 123 WP",
   ]);
   expect(englishIn(shownTexts(scroller))).toEqual([]);

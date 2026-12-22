@@ -154,10 +154,15 @@ type OwnValueProps = { character: Character; /** absent where the sheet has noth
 /** What the character has where the catalog asks for something: "(Asta: 13 ✓)". */
 function OwnValue({ character, value, met }: OwnValueProps) {
   const t = useTexts().card;
+  const sign = met ? <Sign sign="✓" word={t.met} /> : <Sign sign="✗" word={t.notMet} />;
   return (
     <>
-      ({character.name.trim() || t.you}: {value ?? "—"}
-      {value !== undefined && <> {met ? <Sign sign="✓" word={t.met} /> : <Sign sign="✗" word={t.notMet} />}</>})
+      ({character.name.trim() || t.you}:{" "}
+      {/* a sign alone on the next line would read as nobody's */}
+      <span style={{ whiteSpace: "nowrap" }}>
+        {value ?? "—"}
+        {value !== undefined && <> {sign}</>})
+      </span>
     </>
   );
 }

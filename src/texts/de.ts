@@ -103,8 +103,8 @@ export const de = {
     noRequirement: "keine",
     anySkill: {
       weapon: "Beliebige Waffenfertigkeit",
-      meleeWeapon: "Beliebige Nahkampfwaffenfertigkeit",
-      strMeleeWeapon: "Beliebige Nahkampfwaffenfertigkeit auf STÄ",
+      meleeWeapon: "Beliebige Nahkampffertigkeit",
+      strMeleeWeapon: "Beliebige Nahkampffertigkeit auf STÄ",
       magicSchool: "Beliebige Magieschule",
     },
     you: "Du",
