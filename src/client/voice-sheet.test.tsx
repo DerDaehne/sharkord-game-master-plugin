@@ -39,6 +39,7 @@ let container: HTMLElement;
 let restoreStage: (() => void) | undefined;
 
 beforeEach(() => {
+  localStorage.clear();
   sdk.ownUserId = 7;
   sdk.calls = [];
   sdk.payloads = [];
@@ -86,6 +87,11 @@ async function openWhileLoading() {
   await click(toggleButton());
 }
 
+const tabList = () => sheet()?.querySelector('[role="tablist"]') ?? null;
+const tabs = () => Array.from(tabList()?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []);
+const tab = (name: string) => tabs().find((candidate) => candidate.textContent === name);
+const chosenTab = () => tabs().filter((candidate) => candidate.getAttribute("aria-selected") === "true").map((candidate) => candidate.textContent).join();
+const panel = () => sheet()?.querySelector<HTMLElement>('[role="tabpanel"]') ?? undefined;
 const toggleButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Character sheet"]') ?? undefined;
 const sheet = () => container.querySelector<HTMLElement>("[data-sheet]") ?? undefined;
 const isOpen = () => sheet() !== undefined;
@@ -176,27 +182,36 @@ test("with an active character the sheet shows its name, the quick changes, the 
   expect(sheetText()).not.toContain("Edit the whole sheet");
 });
 
-/** the choice of the next roll, which a visible line names; the language switch has its name in aria-label */
+/** the choice of the next roll, which a line for screen readers names; the language switch has its name in aria-label */
 const NEXT_ROLL = '[role="radiogroup"][aria-labelledby]';
+/** the sheet's parts from top to bottom, those inside the frame of tabs one by one */
+const parts = () =>
+  Array.from(sheet()!.children).flatMap((child) => {
+    if (child.querySelector('[role="tablist"]')) return Array.from(child.children);
+    const panel = child.querySelector('[role="tabpanel"]');
+    return panel ? [...Array.from(panel.children), ...Array.from(child.children).slice(1)] : [child];
+  });
 const order = () =>
-  Array.from(sheet()!.children, (child) => {
-    if (child.querySelector(NEXT_ROLL)) return "choice of the next roll";
-    return child.querySelector("h2, label")?.textContent ?? child.textContent;
+  parts().map((part) => {
+    if (part.querySelector('[role="tablist"]')) return "tabs";
+    if (part.querySelector(NEXT_ROLL)) return "choice of the next roll";
+    return part.querySelector("h2, label")?.textContent ?? part.textContent;
   });
 
-test("below the value field come the choice of the next roll with the channel line, the skills, the abilities, the button to the page and the hotkey", async () => {
+test("below the value field come the tabs, the choice of the next roll with the channel line, the skills, the abilities, the button to the page and the hotkey", async () => {
   await mount([asta, brann]);
   expect(order()).toEqual([
     "Asta",
     "Active character",
     "Quick changes",
+    "tabs",
     "choice of the next roll",
     "Skills",
     "Abilities",
     "Open the Dragonbane page",
     "Turn on hotkeys in your settings to bind a key to this sheet.",
   ]);
-  const setup = Array.from(sheet()!.children).find((child) => child.querySelector(NEXT_ROLL))!;
+  const setup = parts().find((child) => child.querySelector(NEXT_ROLL))!;
   expect(setup.lastElementChild?.textContent).toBe("Rolls go to: #General");
 });
 
@@ -228,24 +243,18 @@ test("the value field follows the header and the choice and holds the HP row, th
   expect(valueField()!.querySelector("h2")!.className).toBe("sr-only");
 });
 
-test("the value field sticks to the top of the scrolling sheet over both of its edges, on the sheet's background, and scrolls in itself on a low window without shrinking in the full sheet", async () => {
+test("the value field and the tabs stick together to the top of the scrolling sheet over both of its edges, on the sheet's background and without shrinking, and the value field scrolls in itself on a low window", async () => {
   await mount([asta]);
-  const { position, top, background, margin, padding, zIndex, maxHeight, overflowY, flexShrink } = valueField()!.style;
+  const head = valueField()!.parentElement!;
+  expect([head.parentElement === sheet(), head.contains(tabList())]).toEqual([true, true]);
   expect([sheet()!.style.padding, sheet()!.style.overflowY]).toEqual(["16px", "auto"]);
-  expect(flexShrink).toBe("0");
-  expect([position, top, background, margin, padding, zIndex, maxHeight, overflowY]).toEqual([
-    "sticky",
-    "-16px",
-    "var(--background)",
-    "0px -16px",
-    "4px 16px 12px",
-    "1",
-    "60vh",
-    "auto",
-  ]);
+  const { position, top, background, margin, zIndex, flexShrink } = head.style;
+  expect([position, top, background, margin, zIndex, flexShrink]).toEqual(["sticky", "-16px", "var(--background)", "0px -16px -8px", "1", "0"]);
+  const { padding, maxHeight, overflowY } = valueField()!.style;
+  expect([padding, maxHeight, overflowY]).toEqual(["4px 16px", "60vh", "auto"]);
 });
 
-test("the sheet's scroll padding follows the value field's height, so a row focused below is not scrolled under it, and goes with the field", async () => {
+test("the sheet's scroll padding follows the height of the value field with the tabs, so a row focused below is not scrolled under it, and goes with the field", async () => {
   let report = () => {};
   const original = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class {
@@ -257,11 +266,12 @@ test("the sheet's scroll padding follows the value field's height, so a row focu
   } as unknown as typeof ResizeObserver;
   try {
     await mount([asta]);
-    Object.defineProperty(valueField(), "offsetHeight", { value: 237, configurable: true });
+    Object.defineProperty(valueField()!.parentElement, "offsetHeight", { value: 237, configurable: true });
     report();
-    expect(sheet()!.style.scrollPaddingTop).toBe("237px");
+    // The second value sizes what is below the head.
+    expect([sheet()!.style.scrollPaddingTop, sheet()!.style.getPropertyValue("--voice-head")]).toEqual(["237px", "237px"]);
     act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
-    expect([valueField() === undefined, sheet()!.style.scrollPaddingTop]).toEqual([true, ""]);
+    expect([valueField() === undefined, sheet()!.style.scrollPaddingTop, sheet()!.style.getPropertyValue("--voice-head")]).toEqual([true, "", ""]);
   } finally {
     globalThis.ResizeObserver = original;
   }
@@ -310,7 +320,7 @@ test("each pool has a bar named in full with its limits and value, and a pushed 
   ]);
 });
 
-test("only the language switch, the choice, the value field, the choice of the next roll, the skill rows, the Use and card buttons, the button to the page and the key picker can be used, none of them locked", async () => {
+test("only the language switch, the choice, the value field, the tabs, the choice of the next roll, the skill rows, the Use and card buttons, the button to the page and the key picker can be used, none of them locked", async () => {
   sdk.hotkeysEnabled = true;
   await mount([asta, brann]);
   const controls = Array.from(sheet()!.querySelectorAll<HTMLInputElement>("input, select, textarea, button"));
@@ -334,6 +344,8 @@ test("only the language switch, the choice, the value field, the choice of the n
     "Angry",
     "Scared",
     "Disheartened",
+    "Skills",
+    "Fight",
     "No boon or bane",
     "Boon",
     "Bane",
@@ -476,7 +488,11 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   // A failed roll adds the offer to push.
   await click(named("Roll Sneaking (14)"));
   expect([circles().length, rollPlace().querySelectorAll('[role="group"] button').length]).toEqual([6, 5]);
-  const classes = Array.from(container.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
+  const shownClasses = () => Array.from(container.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
+  const classes = shownClasses();
+  await click(tab("Fight"));
+  expect(named("Card: Longbow") !== undefined).toBe(true);
+  classes.push(...shownClasses());
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);
   expect([...new Set(classes)].filter((token) => !hostTokens.has(token))).toEqual([]);
@@ -1192,13 +1208,14 @@ test("Boon taken back to No boon or bane rolls without a mode", async () => {
   expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 0 }]);
 });
 
-test("the choice of the next roll is a radio group named by its visible line, with three options and none chosen", async () => {
+test("the choice of the next roll is a radio group named by a line only screen readers get, with three options and none chosen", async () => {
   await mount([asta]);
   const group = sheet()!.querySelector(NEXT_ROLL)!;
-  const name = document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent;
+  const line = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+  const name = [line?.textContent, line?.className];
   const options = modes().map((radio) => [radio.textContent, radio.getAttribute("aria-checked"), radio.dataset.state, radio.tabIndex]);
   expect([name, options]).toEqual([
-    "Next roll",
+    ["Next roll", "sr-only"],
     [
       ["No boon or bane", "true", "active", 0],
       ["Boon", "false", "inactive", -1],
@@ -1778,6 +1795,8 @@ test("with the offer shown, its condition buttons stand in the value field, afte
     "Angry",
     "Scared",
     "Disheartened",
+    "Skills",
+    "Fight",
     "No boon or bane",
     "Boon",
     "Bane",
@@ -2057,10 +2076,11 @@ test("a click on the row rolls and opens no card", async () => {
 test("the card button puts the card in the place of everything below the channel line, with the focus on its title", async () => {
   await mount([asta, brann]);
   await press(named("Card: Sneaking"));
-  expect(Array.from(sheet()!.children, (child) => child.getAttribute("aria-label") ?? child.querySelector("h2, label, [role='radiogroup']")?.textContent ?? child.textContent)).toEqual([
+  expect(parts().map((part) => part.getAttribute("aria-label") ?? part.querySelector("h2, label, [role='radiogroup']")?.textContent ?? part.textContent)).toEqual([
     "Asta",
     "Active character",
     "Quick changes",
+    "SkillsFight",
     "No boon or baneBoonBane",
     "Card",
   ]);

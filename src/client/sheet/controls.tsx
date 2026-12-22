@@ -58,6 +58,8 @@ export function wpCostOf(text: string): number | "passive" | string {
 // The host's TabsList and TabsTrigger classes; the trigger's height and svg rules are left out, as nothing here holds an icon.
 const SEGMENTS_CLASS =
   "bg-muted text-muted-foreground inline-flex h-9 w-fit max-w-full items-center justify-center-safe overflow-x-auto rounded-lg [scrollbar-width:none] p-[3px]";
+// The class above asks for the same, but the host's CSS does not carry it out: a classic scrollbar would cut into the buttons.
+const segmentsStyle: CSSProperties = { scrollbarWidth: "none" };
 const SEGMENT_CLASS =
   "data-[state=active]:bg-background dark:data-[state=active]:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:outline-ring dark:data-[state=active]:border-input dark:data-[state=active]:bg-input/30 text-foreground dark:text-muted-foreground inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:ring-[3px] focus-visible:outline-1 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:shadow-sm";
 const STEP_OF_KEY: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
@@ -109,7 +111,7 @@ function useOneOf<T extends string>(options: readonly SegmentOption<T>[], value:
 export function SegmentedChoice<T extends string>({ options, value, onChange, label, labelledBy, disabled }: SegmentedChoiceProps<T>) {
   const { chosen, buttonProps } = useOneOf(options, value, onChange);
   return (
-    <div role="radiogroup" aria-label={label} aria-labelledby={labelledBy} className={SEGMENTS_CLASS}>
+    <div role="radiogroup" aria-label={label} aria-labelledby={labelledBy} className={SEGMENTS_CLASS} style={segmentsStyle}>
       {options.map((option, index) => (
         <button
           key={option.value}
@@ -151,7 +153,7 @@ export function TabList<T extends string>({ tabs, value, onChange, label, panelI
     onChange(tab);
   };
   return (
-    <div role="tablist" aria-label={label} className={SEGMENTS_CLASS} style={{ width: "100%" }}>
+    <div role="tablist" aria-label={label} className={SEGMENTS_CLASS} style={{ ...segmentsStyle, width: "100%" }}>
       {tabs.map((tab, index) => (
         <button
           key={tab.value}

@@ -9,8 +9,10 @@ import { CardButton, CardOpener, lineStyle, ListSection, mutedStyle } from "./pa
 import type { TabProps } from "./tabs";
 
 const valuesStyle: CSSProperties = { ...lineStyle, columnGap: 12, rowGap: 0, fontSize: 14, fontVariantNumeric: "tabular-nums" };
-// As high as the button beside it, so the line is as high with armor as without.
-const valueStyle: CSSProperties = { lineHeight: "32px" };
+// Both on one line, wherever that is.
+const protectionsStyle: CSSProperties = { display: "inline-flex", gap: 12 };
+// As high as the button in its place with armor on.
+const noProtectionStyle: CSSProperties = { lineHeight: "32px" };
 const protectionStyle: CSSProperties = { padding: "0 4px", margin: "0 -4px", gap: 4, fontWeight: "inherit" };
 const weaponsStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
 const weaponStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "6px 0 6px 10px" };
@@ -37,14 +39,16 @@ function FightValues({ character }: { character: CharacterView }) {
   const { movement, damageBonus } = character;
   return (
     <div style={valuesStyle}>
-      <span style={valueStyle}>
+      <span>
         {t.sheet.movement} <b>{movement}</b>
       </span>
-      <span style={valueStyle}>
+      <span>
         {t.sheet.damageBonus(t.attributes.STR)} <b>{damageBonusText(t, damageBonus.STR)}</b> · {t.attributes.AGL} <b>{damageBonusText(t, damageBonus.AGL)}</b>
       </span>
-      <ProtectionValue slot="armor" character={character} />
-      <ProtectionValue slot="helmet" character={character} />
+      <span style={protectionsStyle}>
+        <ProtectionValue slot="armor" character={character} />
+        <ProtectionValue slot="helmet" character={character} />
+      </span>
     </div>
   );
 }
@@ -56,7 +60,7 @@ function ProtectionValue({ slot, character }: { slot: "armor" | "helmet"; charac
   const protection = character[slot];
   if (!protection) {
     return (
-      <span style={valueStyle}>
+      <span style={noProtectionStyle}>
         {t.sheet[slot]} <b>—</b>
       </span>
     );
