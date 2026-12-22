@@ -47,7 +47,8 @@ What works:
   advancement, a failed check can be pushed once for a condition you choose, and
   "Use" beside an ability spends its WP; the tab "Fight" shows movement, damage
   bonus, armor, helmet and weapons, each weapon with a button for its attack and
-  one for its damage; the whole sheet is edited on the page
+  one for its damage, and during a combat the initiative order, and says "Your
+  turn" when it is; the whole sheet is edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
@@ -380,7 +381,9 @@ up as described under Requirements, and the plugin switched on.
    "2W8" or "D8+1" can be rolled; any other text shows "Damage not readable as a
    roll". Not included: the extra damage a Dragon on the attack can bring, a
    weapon's STR requirement, its durability and a change of grip; roll or note
-   those yourself. The whole sheet is edited on the "Dragonbane" page: "Open the
+   those yourself. During a combat the initiative order stands above all this, and
+   while it is your turn the tab "Fight" itself says "Your turn", whichever tab
+   you have open. The whole sheet is edited on the "Dragonbane" page: "Open the
    Dragonbane page" closes the panel and takes you there.
    "Active character" switches between your characters. "No character" there, or
    "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
@@ -408,9 +411,10 @@ up as described under Requirements, and the plugin switched on.
    - `sub` = `swap`, `who` = `1`, `with` = `2` swaps the cards of two positions;
    - `sub` = `end` ends the combat.
 
-   After each `next`, the player whose turn it is gets a "your turn" notification
-   (see Requirements); the first turn after `start` and turns of non-player
-   characters show only on the card, where your own row reads "Your turn".
+   After `start` and each `next`, the player whose turn it is gets a "your turn"
+   notification (see Requirements); turns of non-player characters show only in
+   the order, on the card and in the voice sheet, where your own row reads "Your
+   turn".
    Anyone but the game master gets an error when using `/combat`.
 4. Open the "GM" page: the party table lists every character with its player, hit
    points, willpower, conditions, movement and damage bonus, live as players

@@ -44,6 +44,7 @@ beforeEach(() => {
   sdk.calls = [];
   sdk.payloads = [];
   sdk.answers = {};
+  sdk.currentVoiceChannelId = undefined;
   sdk.openedPages = [];
   sdk.hotkeys = {};
   sdk.hotkeysEnabled = false;
@@ -483,6 +484,7 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
   const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
   sdk.hotkeysEnabled = true;
+  sdk.currentVoiceChannelId = 20;
   sdk.answers.roll = async () => ({ value: 14, rolls: [20], keptIndex: 0, outcome: "failure" });
   await mount([dying(1, 0), brann]);
   // A failed roll adds the offer to push.
@@ -492,6 +494,9 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   const classes = shownClasses();
   await click(tab("Fight"));
   expect(named("Card: Longbow") !== undefined).toBe(true);
+  // A combat adds its order, the tab's mark and the announcement.
+  act(() => sdk.push({ type: "combat", channelId: 20, combat: { round: 1, current: 0, participants: [{ name: "Asta", card: 1, userId: 7 }] } }));
+  expect(tab("Fight Your turn") !== undefined).toBe(true);
   classes.push(...shownClasses());
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);

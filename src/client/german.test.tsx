@@ -377,6 +377,23 @@ test("the voice sheet's tabs and the Fight tab are German, with and without weap
   expect(englishLeft(voice)).toEqual([]);
 });
 
+test("in a combat the Fight tab, its order and the announcement are German, and no English text is left", async () => {
+  sdk.currentVoiceChannelId = 10;
+  const voice = await openVoiceSheet([asta]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  await click(sheet.querySelectorAll('[role="tab"]')[1]);
+  act(() => sdk.push({ type: "combat", channelId: 10, combat: { round: 2, current: 0, participants: [{ name: "Asta", card: 1, userId: 7 }] } }));
+  act(() => sdk.push({ type: "yourTurn", channelId: 1, name: "Asta" }));
+
+  expect([textsOf(sheet, '[role="tab"]'), textsOf(sheet, '[role="tabpanel"] ol li'), sheet.querySelector('[role="tabpanel"] strong')?.textContent]).toEqual([
+    ["Fertigkeiten", "Kampf Du bist dran"],
+    ["▸1AstaDu bist dranKarte 1"],
+    "Runde 2",
+  ]);
+  expect(textsOf(sheet, '[role="status"]')).toEqual(["", "Du bist dran: Asta"]);
+  expect(englishLeft(voice)).toEqual([]);
+});
+
 const dying = { ...asta, hp: { current: 0, max: 14 }, deathRolls: { successes: 1, failures: 0 } };
 const TALLY = "Todeswürfe: 1/3 Erfolge, 0/3 Fehlschläge";
 

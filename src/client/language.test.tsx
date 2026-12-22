@@ -510,7 +510,7 @@ test.each(["en", "de"] as const)("the GM page's no-access notice is read in %s",
   expect(langOf(gm.querySelector("h1"))).toEqual({ lang: language, owner: "DIV" });
 });
 
-const statusTexts = (scope: ParentNode) => Array.from(scope.querySelectorAll('[role="status"]'), (status) => status.textContent);
+const statusTexts = (scope: ParentNode) => Array.from(scope.querySelectorAll('[role="status"]'), (status) => status.textContent).filter((text) => text !== "");
 
 test("a notice on the Dragonbane page follows a change of language", async () => {
   sdk.answers["char.create"] = async () => sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000009", name: "Ylva", active: false });
