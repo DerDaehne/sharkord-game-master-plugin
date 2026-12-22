@@ -1939,7 +1939,7 @@ test("a click on the row rolls and opens no card", async () => {
 test("the card button puts the card in the place of everything below the channel line, with the focus on its title", async () => {
   await mount([asta, brann]);
   await press(named("Card: Sneaking"));
-  expect(Array.from(sheet()!.children, (child) => child.getAttribute("aria-label") ?? child.querySelector("h2, label, [role='radiogroup']")?.textContent)).toEqual([
+  expect(Array.from(sheet()!.children, (child) => child.getAttribute("aria-label") ?? child.querySelector("h2, label, [role='radiogroup']")?.textContent ?? child.textContent)).toEqual([
     "Asta",
     "Active character",
     "Quick changes",
@@ -2037,7 +2037,8 @@ test.each<[string, GameMasterContract["push"]]>([
   await mount([asta, brann]);
   await press(named("Card: Sneaking"));
   act(() => sdk.push(push));
-  expect([cardLayer() === undefined, document.activeElement?.tagName, focusedName()]).toEqual([true, "H2", "Skills"]);
+  // happy-dom focuses any element, a browser only one with a tabindex.
+  expect([cardLayer() === undefined, document.activeElement?.tagName, document.activeElement?.getAttribute("tabindex"), focusedName()]).toEqual([true, "H2", "-1", "Skills"]);
 });
 
 test("an ability's card hands the focus to the heading Abilities, or to Skills when the last ability is gone", async () => {
