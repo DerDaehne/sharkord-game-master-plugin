@@ -5,7 +5,7 @@ import type { CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { cardButton, cardTitle, Chevron, orDash } from "../sheet/card";
 import { damageBonusText } from "../sheet/view";
-import { CardButton, CardOpener, columnStyle, lineStyle, ListSection, mutedStyle } from "./parts";
+import { CardButton, CardOpener, lineStyle, ListSection, mutedStyle } from "./parts";
 import type { TabProps } from "./tabs";
 import { TurnOrder } from "./turn-order";
 import { WeaponRolls } from "./weapon-rolls";
@@ -17,8 +17,10 @@ const protectionsStyle: CSSProperties = { display: "inline-flex", gap: 12 };
 const noProtectionStyle: CSSProperties = { lineHeight: "32px" };
 const protectionStyle: CSSProperties = { padding: "0 4px", margin: "0 -4px", gap: 4, fontWeight: "inherit" };
 const weaponsStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
-const weaponStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "6px 0 6px 10px" };
-const weaponTextStyle: CSSProperties = { ...columnStyle, flex: 1, minWidth: 0, overflowWrap: "anywhere" };
+const weaponStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", padding: "6px 0 6px 10px" };
+const weaponTextStyle: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere" };
+// A line of its own over the whole width, below the text and the arrow.
+const weaponRollsStyle: CSSProperties = { flex: "1 0 100%", minWidth: 0, paddingRight: 10 };
 
 /** A space where no line ends, so a value stays beside its label. */
 const NO_BREAK = "\u00a0";
@@ -101,13 +103,13 @@ function WeaponBlock({ character, index, rolls, targetId }: Pick<TabProps, "char
   return (
     <li className="rounded-md border" style={weaponStyle}>
       <div style={weaponTextStyle}>
-        <div>
-          <div style={{ fontWeight: 500 }}>{cardTitle(t, "weapon", name)}</div>
-          <div style={mutedStyle}>{values.map(([label, value]) => `${label}${NO_BREAK}${value}`).join(" · ")}</div>
-        </div>
-        <WeaponRolls character={character} index={index} rolls={rolls} targetId={targetId} />
+        <div style={{ fontWeight: 500 }}>{cardTitle(t, "weapon", name)}</div>
+        <div style={mutedStyle}>{values.map(([label, value]) => `${label}${NO_BREAK}${value}`).join(" · ")}</div>
       </div>
       <CardButton kind="weapon" index={index} name={name} />
+      <div style={weaponRollsStyle}>
+        <WeaponRolls character={character} index={index} rolls={rolls} targetId={targetId} />
+      </div>
     </li>
   );
 }

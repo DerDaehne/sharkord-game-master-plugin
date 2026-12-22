@@ -1700,11 +1700,12 @@ test("with all six conditions active a failed roll says it cannot be pushed inst
   expect([hasPushGroup(), pushButtons().length, valueField()?.textContent?.includes(ALL_ACTIVE)]).toEqual([false, 0, true]);
 });
 
-test("the next Roll ends the offer at once, and a success leaves none", async () => {
+test("the offer stays locked while the next Roll is on its way, and a success leaves none", async () => {
   await failSneaking();
   const finish = holdAnswer("roll", checkResult("success"));
   await click(named("Roll Sneaking (14)"));
-  expect(hasPushGroup()).toBe(false);
+  await click(pushWith("Angry"));
+  expect([pushWith("Angry")?.getAttribute("aria-disabled"), pushes().length]).toEqual(["true", 0]);
   await finish();
   expect([hasPushGroup(), rollStatus()]).toEqual([false, "Rolled Sneaking (14): 7 · Success"]);
 });

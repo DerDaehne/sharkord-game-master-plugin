@@ -55,8 +55,8 @@ test("a character without a bonus for that attribute rolls the weapon alone", ()
 });
 
 test("notation shows in the reader's language with spaces around each sign", () => {
-  expect((["en", "de"] as const).map((language) => ["2d8+d4", "d6", "2d8-1+d4"].map((notation) => shownNotation(notation, language)))).toEqual([
-    ["2d8 + d4", "d6", "2d8 - 1 + d4"],
-    ["2W8 + W4", "W6", "2W8 - 1 + W4"],
+  expect((["en", "de"] as const).map((language) => ["2d8+d4", "d6", "2d8-1+d4", "-2d8"].map((notation) => shownNotation(notation, language)))).toEqual([
+    ["2d8 + d4", "d6", "2d8 - 1 + d4", "-2d8"],
+    ["2W8 + W4", "W6", "2W8 - 1 + W4", "-2W8"],
   ]);
 });

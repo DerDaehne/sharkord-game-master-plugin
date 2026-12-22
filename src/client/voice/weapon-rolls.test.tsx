@@ -98,6 +98,50 @@ test("Damage sends only the weapon's place and name, shows the answer, ends an o
   expect(panel()!.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe("Bane");
 });
 
+test.each([
+  ["damage", "Broadsword: Damage 2d8 + d4"],
+  ["skill", "Longbow: Attack · Bows 12"],
+])("a refused %s roll says why and leaves the offer to push, which still pushes; the next result ends it", async (_kind, button) => {
+  answerRolls();
+  await openFight();
+  await click(named("Broadsword: Attack · Swords 13"));
+  sdk.answers.roll = () => Promise.reject(new Error("ROLL_NO_WRITE: Not here."));
+  await click(named(button));
+  const offered = () => sheet()!.textContent!.includes("Push the roll and take a condition:");
+  expect([offered(), status(), sheet()!.querySelector('[role="alert"]')?.textContent]).toEqual([true, "", "Not rolled: ROLL_NO_WRITE: Not here."]);
+
+  answerRolls({ ...FAILED, outcome: "success" });
+  await click(Array.from(sheet()!.querySelectorAll<HTMLElement>('[role="group"] button')).find((option) => option.textContent === "Angry"));
+  expect([rolls().at(-1), offered()]).toEqual([{ kind: "push", condition: "angry" }, false]);
+});
+
+test("an offer the server no longer knows does not come back with the next refused roll", async () => {
+  answerRolls();
+  await openFight();
+  await click(named("Broadsword: Attack · Swords 13"));
+  for (const [message, button] of [
+    ["ROLL_NO_PUSH: There is no failed roll to push. Roll a skill first.", "Angry"],
+    ["ROLL_NO_WRITE: Not here.", "Damage 2d8 + d4"],
+  ]) {
+    sdk.answers.roll = () => Promise.reject(new Error(message));
+    await click(Array.from(sheet()!.querySelectorAll<HTMLElement>('[role="group"] button, li button')).find((option) => option.textContent === button));
+    expect([sheet()!.querySelector('[role="alert"]')?.textContent, sheet()!.textContent!.includes("Push the roll")]).toEqual([`Not rolled: ${message}`, false]);
+  }
+});
+
+test("a weapon's roll buttons stand below its text and arrow, in a full-width line of their own", async () => {
+  await openFight();
+  const [text, arrow, line] = Array.from(blocks()[0]!.children) as HTMLElement[];
+  expect([blocks()[0]!.style.flexWrap, text!.querySelectorAll("button").length, arrow!.getAttribute("aria-label"), line!.style.flex, line!.querySelectorAll("button").length]).toEqual(["wrap", 0, "Card: Broadsword", "1 0 100%", 2]);
+});
+
+test("the damage of a weapon without a name is said for an unnamed entry", async () => {
+  answerRolls();
+  await openFight({ ...asta, weapons: [weapon(" ", "2d8")] });
+  await click(named("Unnamed entry: Damage 2d8"));
+  expect(status()).toBe("Damage Unnamed entry: 11 (2d8 + d4)");
+});
+
 test("a refused damage roll says why and shows no result", async () => {
   sdk.answers.roll = () => Promise.reject(new Error("ROLL_NO_WEAPON: Gone."));
   await openFight();
@@ -120,6 +164,7 @@ test("a weapon the catalog does not know gets its attack and its bonus from the 
   expect(localStorage.getItem(`game-master:weapon-skill:${asta.id}:family blade`)).toBe("bows");
   const picked = ["button Attack · Bows 12", "button Damage d8 + 1 + d6"];
   expect([choice()!.value, rollLine(3)]).toEqual(["bows", picked]);
+  expect(Array.from(choice()!.options, (option) => option.value)).toEqual(["bows", "swords"]);
   await click(named("Family blade: Damage d8 + 1 + d6"));
   expect(rolls()).toEqual([{ kind: "damage", weaponIndex: 3, weaponName: "Family blade", skillIndex: 2 }]);
 

@@ -12,8 +12,9 @@ import { groupSkills } from "../sheet/view";
 import { columnStyle, lineStyle, mutedStyle } from "./parts";
 import { lockProps, type SkillRollsState } from "./rolls";
 
-// As wide as its text up to the row's width, where a long skill name wraps; the padding gives one line the small button's 32 px.
-const rollStyle: CSSProperties = { maxWidth: "100%", height: "auto", padding: "6px 12px", whiteSpace: "normal", overflowWrap: "anywhere" };
+// As wide as its text up to the row's width, where a long skill name wraps; the padding gives one line the small button's 32 px
+// and lets attack and damage stand side by side on a phone.
+const rollStyle: CSSProperties = { maxWidth: "100%", height: "auto", padding: "6px 8px", whiteSpace: "normal", overflowWrap: "anywhere" };
 const choiceStyle: CSSProperties = { ...nativeDarkStyle, flex: "1 1 8rem", width: "auto", height: 32 };
 
 type WeaponRollsProps = { character: CharacterView; index: number; rolls: SkillRollsState; targetId: string };

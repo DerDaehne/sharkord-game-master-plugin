@@ -8,6 +8,7 @@ import { marksAdvancement, type CheckOutcome, type CheckResult } from "../../dic
 import { shownNotation } from "../../dice/damage";
 import type { RollResult as DiceResult } from "../../dice/dice";
 import type { Language, Texts } from "../../texts";
+import { errorMessage } from "../character-list";
 import { useLanguage, useTexts } from "../language";
 import { useActionErrors } from "../patch-editor";
 import { cardTitle } from "../sheet/card";
@@ -43,13 +44,13 @@ export function useSkillRolls(characterId: string) {
   const [mode, setMode] = useState<CheckMode>();
   /** what the last roll showed, kept as its parts so it follows a change of language */
   const [rolled, setRolled] = useState<RolledCheck | RolledDamage>();
+  /** the server keeps a failed roll until the next one reaches the channel, so a refused roll leaves it here too */
   const [failed, setFailed] = useState<FailedRoll>();
   const target = useRollTarget();
   const weaponSkills = useWeaponSkills(characterId);
   const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
     setRolled(undefined);
-    setFailed(undefined);
     const result = await run(() => callCheck({ kind: "skill", skillIndex, ...(mode && { mode }) }));
     if (!result) return;
     // Boon and bane depend on the moment, so the next roll starts without one.
@@ -57,13 +58,18 @@ export function useSkillRolls(characterId: string) {
     const name = skill.name.trim();
     const { value, outcome } = result;
     setRolled({ name, value, die: result.rolls[result.keptIndex]!, outcome });
-    if (outcome === "failure" || outcome === "demon") setFailed({ name, outcome });
+    setFailed(outcome === "failure" || outcome === "demon" ? { name, outcome } : undefined);
+  };
+  // After ROLL_NO_PUSH the server has no roll to push; any other refusal leaves the offer to try again.
+  const forgetLostRoll = (error: unknown): never => {
+    if (isNoPush(errorMessage(error))) setFailed(undefined);
+    throw error;
   };
   // A pushed roll cannot be pushed again, whatever it shows.
   const push = async (name: string, condition: ConditionKey) => {
     if (busy) return;
     setRolled(undefined);
-    const result = await run(() => callCheck({ kind: "push", condition }));
+    const result = await run(() => callCheck({ kind: "push", condition }).catch(forgetLostRoll));
     if (!result) return;
     setFailed(undefined);
     setRolled({ name, value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome, condition });
@@ -72,9 +78,10 @@ export function useSkillRolls(characterId: string) {
   const rollDamage = async (weaponName: string, weaponIndex: number, skillIndex?: number) => {
     if (target === undefined || busy) return;
     setRolled(undefined);
-    setFailed(undefined);
     const result = await run(() => callDamage({ kind: "damage", weaponIndex, weaponName, ...(skillIndex !== undefined && { skillIndex }) }));
-    if (result) setRolled({ weapon: weaponName, notation: result.notation, total: result.total });
+    if (!result) return;
+    setFailed(undefined);
+    setRolled({ weapon: weaponName, notation: result.notation, total: result.total });
   };
   return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, weaponSkills };
 }
@@ -96,10 +103,10 @@ export type RollResultProps = { conditions: CharacterView["conditions"]; rolls: 
 export function RollResult({ conditions, rolls }: RollResultProps) {
   const { language, texts: t } = useLanguage();
   const { rolled, failed, error, busy, push } = rolls;
-  // The server has no roll to push after ROLL_NO_PUSH; any other refusal leaves the offer to try again.
-  const offered = failed?.outcome === "failure" && !isNoPush(error);
-  const demon = failed?.outcome === "demon";
-  const shown = rolled !== undefined || offered || demon;
+  const offered = failed?.outcome === "failure";
+  // Says something about the result, so it goes with it.
+  const demon = rolled !== undefined && failed?.outcome === "demon";
+  const shown = rolled !== undefined || offered;
   return (
     <div className={shown ? "rounded-md border bg-card" : undefined} style={shown ? resultStyle : undefined}>
       {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
