@@ -40,7 +40,8 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 1));
 /** A PluginContext that behaves like the host where the character actions depend on it. */
 export function fakeContext(options: FakeOptions) {
   const actions = new Map<string, Handler>();
-  const events = new Map<string, EventHandler>();
+  /** by event, one function that runs every handler registered for it; a handler that fails, fails it, where the host only logs */
+  const events = new Map<string, (payload: unknown) => Promise<void>>();
   const stored = new Map<string, string>();
   const pushes: SentPush[] = [];
   const commands = new Map<string, Command>();
@@ -134,7 +135,14 @@ export function fakeContext(options: FakeOptions) {
     },
     ui: { enable: () => {}, disable: () => {} },
     logger: { log: () => {}, debug: () => {}, error: (message: string) => errors.push(message) },
-    events: { on: (event: string, handler: EventHandler) => events.set(event, handler) },
+    events: {
+      on: (event: string, handler: EventHandler) => {
+        const earlier = events.get(event);
+        events.set(event, async (payload) => {
+          await Promise.all([earlier?.(payload), handler(payload)]);
+        });
+      },
+    },
     settings: {
       register: async (definitions: unknown[]) => {
         settingRegistrations.push(definitions);

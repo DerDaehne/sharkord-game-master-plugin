@@ -144,3 +144,47 @@ test("a snapshot that fails warns and shows no combat, and the next push shows",
     console.warn = warn;
   }
 });
+
+test("one component unmounting leaves the combat to the others", async () => {
+  render(2);
+  await snapshot(inRound(1));
+
+  render(1);
+  await act(async () => {});
+
+  expect(seen.at(-1)).toEqual(inRound(1));
+  push(inRound(2));
+  expect(seen.at(-1)).toEqual(inRound(2));
+  expect(requests).toHaveLength(1);
+});
+
+test("a combat pushed while the snapshot loads stays when the answer is none", async () => {
+  render();
+  push(inRound(1));
+  await snapshot(null);
+
+  expect(seen.at(-1)).toEqual(inRound(1));
+});
+
+test("a combat pushed by the join stays when the snapshot, asked for before the join, is refused", async () => {
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    render();
+    push(inRound(1));
+    await act(async () => failSnapshot(new Error("You are not connected to this voice channel.")));
+
+    expect(seen.at(-1)).toEqual(inRound(1));
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("a turn push from the voice channel's own chat leaves the combat as it is", async () => {
+  render();
+  await snapshot(inRound(1));
+
+  act(() => sdk.push({ type: "yourTurn", channelId: VOICE, name: "Asta" }));
+
+  expect(seen.at(-1)).toEqual(inRound(1));
+});

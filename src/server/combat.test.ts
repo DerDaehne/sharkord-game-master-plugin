@@ -41,9 +41,10 @@ async function setup(extraPlayers: number[] = []) {
   const stored = () => JSON.parse(fake.stored.get(`combat:${CHANNEL}`) ?? "null") as (Combat & { messageId: number }) | null;
   const state = (channelId: unknown, invoker: Partial<TInvokerContext> = {}) =>
     fake.actions.get("combat.state")!({ ...playerInvoker, ...invoker }, { channelId }) as Promise<InitiativeProps | null>;
+  const join = (userId: number, channelId = VOICE) => fake.events.get("user:joined_voice")!({ userId, channelId });
   const turnPushes = () => fake.pushes.filter(({ data }) => data.type === "yourTurn");
   const combatPushes = () => fake.pushes.filter(({ data }) => data.type === "combat");
-  return { fake, run, stored, state, turnPushes, combatPushes, reload: load };
+  return { fake, run, stored, state, join, turnPushes, combatPushes, reload: load };
 }
 
 const turnHolder = (combat: Combat) => combat.participants[combat.current]!;
@@ -503,22 +504,71 @@ test("ending the combat that was changed earlier keeps the other one shown", asy
   expect([await shown(), lastPushed()]).toEqual(["Troll", "Troll"]);
 });
 
-test("when two combats of one voice channel change at once, the last push is what combat.state answers", async () => {
-  const { fake, run, second, state, combatPushes } = await setupTwoCombats();
-  const list = fake.ctx.storage.list;
-  let slow = true;
-  // The first read of the combats answers late, with what was stored when it was asked.
-  fake.ctx.storage.list = (async (options: never) => {
+/** The next read of the combats answers late, with what was stored when it was asked. */
+function slowNextList({ ctx }: Awaited<ReturnType<typeof setup>>["fake"]) {
+  const list = ctx.storage.list;
+  ctx.storage.list = (async (options: never) => {
+    ctx.storage.list = list;
     const entries = await list(options);
-    if (slow) {
-      slow = false;
-      await Bun.sleep(20);
-    }
+    await Bun.sleep(20);
     return entries;
   }) as typeof list;
+}
+
+test("when two combats of one voice channel change at once, the last push is what combat.state answers", async () => {
+  const { fake, run, second, state, combatPushes } = await setupTwoCombats();
+  slowNextList(fake);
 
   await Promise.all([run(gmInvoker, { sub: "end" }), run(second, { sub: "next" })]);
 
+  expect(combatPushes().at(-1)!.data).toEqual({ type: "combat", channelId: VOICE, combat: await state(VOICE) });
+});
+
+test("joining the voice channel pushes the running combat there once, beside the joiner's public state", async () => {
+  const { fake, run, stored, join } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  await run(gmInvoker, { sub: "next" });
+  const { round, current, participants } = stored()!;
+  fake.pushes.length = 0;
+
+  await join(PLAYER);
+
+  const inOrder = fake.pushes.toSorted((a, b) => a.data.type.localeCompare(b.data.type));
+  expect(inOrder).toEqual([
+    { to: "voice", channelId: VOICE, data: { type: "combat", channelId: VOICE, combat: { round, current, participants } } },
+    { to: "voice", channelId: VOICE, data: { type: "voiceState", userId: PLAYER, state: null } },
+  ]);
+});
+
+test("a player who joins again after a lost connection is told that the combat ended meanwhile", async () => {
+  const { fake, run, join, combatPushes } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  await run(gmInvoker, { sub: "end" });
+  fake.pushes.length = 0;
+
+  await join(PLAYER);
+
+  expect(combatPushes()).toEqual([{ to: "voice", channelId: VOICE, data: { type: "combat", channelId: VOICE, combat: null } }]);
+});
+
+test("joining another voice channel pushes that channel's combat, not this one's", async () => {
+  const { fake, run, join, combatPushes } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  fake.pushes.length = 0;
+
+  await join(PLAYER, 11);
+
+  expect(combatPushes()).toEqual([{ to: "voice", channelId: 11, data: { type: "combat", channelId: 11, combat: null } }]);
+});
+
+test("when a player joins while the turn moves on, the last push is what combat.state answers", async () => {
+  const { fake, run, state, join, combatPushes } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  slowNextList(fake);
+
+  await Promise.all([join(PLAYER), run(gmInvoker, { sub: "next" })]);
+
+  expect((await state(VOICE))!.current).toBe(1);
   expect(combatPushes().at(-1)!.data).toEqual({ type: "combat", channelId: VOICE, combat: await state(VOICE) });
 });
 
@@ -731,4 +781,12 @@ test("every command error reads CODE: Sentence. with the agreed wording", async 
     COMBAT_BAD_NAME: `COMBAT_BAD_NAME: A name needs 1 to ${MAX_NAME_LENGTH} characters, e.g. who = Goblin_Chief.`,
   });
   for (const message of Object.values(seen)) expect(/^[A-Z_]+: [A-Z].*\.$/.test(message)).toBe(true);
+});
+
+test("a combat whose text channel was deleted leaves the other one in the voice channel shown", async () => {
+  const { fake, shown } = await setupTwoCombats();
+  const get = fake.ctx.channels.get;
+  fake.ctx.channels.get = (async (id: number) => (id === 4 ? undefined : get(id))) as typeof get;
+
+  expect(await shown()).toBe("Orc");
 });

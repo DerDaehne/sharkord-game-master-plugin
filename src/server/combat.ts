@@ -70,6 +70,10 @@ export function registerCombat(
     description: "The combat that runs in the caller's voice channel, or null.",
     executes: inCallerLanguage(languages, combat.state),
   });
+  // A client asks for the state before the host has finished its join, and not again after a
+  // reconnect, which joins anew. So a join is answered with a push, null included: the combat
+  // the client still shows may have ended while it was away.
+  ctx.events.on("user:joined_voice", ({ channelId }) => combat.announceCombat(channelId));
 }
 
 class CombatCommand {
@@ -212,16 +216,16 @@ class CombatCommand {
 
   /**
    * Pushes what combat.state answers now. Read and pushed one after another per voice channel, so
-   * changes of two combats there cannot leave the older state as the last push.
+   * a join and changes of two combats there cannot leave the older state as the last push.
    */
-  private async announceCombat(voiceChannelId: number | undefined) {
+  async announceCombat(voiceChannelId: number | undefined) {
     if (voiceChannelId === undefined) return;
     await this.pushes.run(voiceChannelId, async () => {
       try {
         const combat = await this.combatIn(voiceChannelId);
         this.ctx.push.toVoiceChannel(voiceChannelId, { type: "combat", channelId: voiceChannelId, combat });
       } catch (error) {
-        this.ctx.logger.error(`Combat push failed, the change is saved: ${(error as Error).message}`);
+        this.ctx.logger.error(`Combat push failed, what is stored stays: ${(error as Error).message}`);
       }
     });
   }
