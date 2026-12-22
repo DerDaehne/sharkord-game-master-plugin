@@ -7,7 +7,7 @@ import { useTexts } from "../language";
 import { cardTitle, type CardRef } from "../sheet/card";
 import { wpCostOf } from "../sheet/controls";
 import { abilitiesOf, groupSkills } from "../sheet/view";
-import { CardButton, lineStyle, ListSection, lockedStyle, mutedStyle } from "./parts";
+import { CardButton, entryKeys, lineStyle, ListSection, lockedStyle, mutedStyle } from "./parts";
 import { BaneHint, describedBy, ignoreRepeat, rollName, rollProps, rowBaneStyle, rowEndStyle, useBane, type SkillRollsState } from "./rolls";
 import type { TabProps } from "./tabs";
 import { WeaponRolls } from "./weapon-rolls";
@@ -38,6 +38,7 @@ function SkillList({ skills, ...row }: SkillListProps) {
   const texts = useTexts();
   const t = texts.view;
   const groups = groupSkills(skills);
+  const keys = entryKeys(skills);
   const titles = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
   return (
     // The groups' headings already say what these are, so the title leaves its line to one more skill.
@@ -50,7 +51,7 @@ function SkillList({ skills, ...row }: SkillListProps) {
             <h3 style={subheadingStyle}>{titles[group]}</h3>
             <ul style={listStyle}>
               {groups[group].map(({ skill, index }) => (
-                <SkillRow key={index} skill={skill} index={index} {...row} />
+                <SkillRow key={keys[index]} skill={skill} index={index} {...row} />
               ))}
             </ul>
           </Fragment>
@@ -109,6 +110,7 @@ function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
   const texts = useTexts();
   const t = texts.view;
   if (abilities.length === 0) return null;
+  const keys = entryKeys(abilities);
   const titles = { innate: t.innateAbilities, heroic: t.heroicAbilities };
   return (
     <ListSection title={texts.sheet.abilities} cards={["ability"]}>
@@ -117,7 +119,7 @@ function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
           <h3 style={subheadingStyle}>{titles[kind]}</h3>
           <ul style={listStyle}>
             {abilitiesOf(kind, abilities).map(({ ability, index }) => (
-              <AbilityRow key={index} index={index} ability={ability} wp={wp} busy={busy} onChange={onChange} />
+              <AbilityRow key={keys[index]} index={index} ability={ability} wp={wp} busy={busy} onChange={onChange} />
             ))}
           </ul>
         </Fragment>

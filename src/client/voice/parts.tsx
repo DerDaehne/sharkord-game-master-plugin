@@ -52,6 +52,16 @@ export type ActiveProps = {
   onSet: (patch: CharacterPatch, expected?: CharacterPatch) => Promise<unknown>;
 };
 
+/** Keys for the rows of a list, by name and not by place: when an entry goes, the focus on another one stays with that one. */
+export function entryKeys(entries: readonly { name: string }[]): string[] {
+  const seen = new Map<string, number>();
+  return entries.map(({ name }) => {
+    const count = seen.get(name) ?? 0;
+    seen.set(name, count + 1);
+    return `${count} ${name}`;
+  });
+}
+
 export const CardOpener = createContext((_kind: CardKind, _index: number, _name: string) => {});
 
 /** The last part of an entry's row; the row itself rolls. */

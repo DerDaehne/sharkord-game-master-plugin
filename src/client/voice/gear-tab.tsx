@@ -8,7 +8,7 @@ import { cardTitle } from "../sheet/card";
 import { suggestedNames } from "../sheet/catalog-name";
 import { LABEL_CLASS, TextField } from "../sheet/fields";
 import { gearRows, sameGear, withAdded, withoutItem, withQuantity, withRestored, type GearList, type GearRow } from "./gear-list";
-import { CardButton, lineStyle, ListSection, mutedStyle, type ActiveProps } from "./parts";
+import { CardButton, entryKeys, lineStyle, ListSection, mutedStyle, type ActiveProps } from "./parts";
 import type { TabProps } from "./tabs";
 import { DRAFT_ATTRIBUTE, PoolInput, StepButton } from "./value-field";
 
@@ -71,6 +71,7 @@ export function useGearChanges(character: CharacterView, busy: boolean, onSet: A
 export function GearTab({ character, gear, busy }: TabProps) {
   const t = useTexts();
   const rows = gearRows(gear.list);
+  const keys = entryKeys(rows.map(({ item }) => item));
   return (
     <>
       <ListSection title={t.sheet.coins} cards={[]}>
@@ -81,9 +82,9 @@ export function GearTab({ character, gear, busy }: TabProps) {
       <ListSection title={t.voice.items} cards={["item"]}>
         {rows.length === 0 && <p style={{ margin: 0 }}>{t.voice.noGear}</p>}
         <ul style={listStyle}>
-          {/* Keyed by place: a removed entry's row stays, and with it the focus on its button. */}
+          {/* Entries and kept places in one count: a removed entry's row stays, and with it the focus on its button. */}
           {rows.map((row, place) => (
-            <ItemRow key={place} row={row} gear={gear} busy={busy} />
+            <ItemRow key={keys[place]} row={row} gear={gear} busy={busy} />
           ))}
         </ul>
         <AddItem gear={gear} busy={busy} />

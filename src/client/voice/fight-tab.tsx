@@ -5,7 +5,7 @@ import type { CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { cardButton, cardTitle, Chevron, orDash } from "../sheet/card";
 import { damageBonusText } from "../sheet/view";
-import { CardButton, CardOpener, lineStyle, ListSection, mutedStyle } from "./parts";
+import { CardButton, CardOpener, entryKeys, lineStyle, ListSection, mutedStyle } from "./parts";
 import type { TabProps } from "./tabs";
 import { TurnOrder } from "./turn-order";
 import { WeaponRolls } from "./weapon-rolls";
@@ -28,6 +28,7 @@ const NO_BREAK = "\u00a0";
 /** What the character fights with: the values that count for every attack and hit, then each weapon with its attack and damage to roll. */
 export function FightTab({ character, rolls, targetId }: TabProps) {
   const t = useTexts().voice;
+  const keys = entryKeys(character.weapons);
   return (
     <ListSection title={t.tabs.fight} titleHidden cards={["weapon", "armor", "helmet"]}>
       <TurnOrder />
@@ -35,7 +36,7 @@ export function FightTab({ character, rolls, targetId }: TabProps) {
       {character.weapons.length === 0 && <p style={{ margin: 0 }}>{t.noWeapons}</p>}
       <ul style={weaponsStyle}>
         {character.weapons.map((_, index) => (
-          <WeaponBlock key={index} character={character} index={index} rolls={rolls} targetId={targetId} />
+          <WeaponBlock key={keys[index]} character={character} index={index} rolls={rolls} targetId={targetId} />
         ))}
       </ul>
     </ListSection>
