@@ -423,8 +423,8 @@ up as described under Requirements, and the plugin switched on.
    scared"; the channel you have open gets a message with the dice. Like a roll, a
    rest needs an open text channel and the "Roll dice" permission, and it ends an
    offer to push. If the message cannot be posted, the rest still counts and the
-   result says so. At 0 HP there is no rest: death rolls come first, in the tab "Skills" or "Fight". The plugin
-   knows no shifts, so it does not stop you from resting twice in one, and it has no
+   result says so. At 0 HP there is no rest: death rolls come first, in the tab
+   "Skills" or "Fight". The plugin knows no shifts, so it does not stop you from resting twice in one, and it has no
    undo: set HP, WP and conditions by hand if a rest was interrupted.
    "Active character" switches between your characters. "No character" there, or
    "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
