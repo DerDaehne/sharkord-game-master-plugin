@@ -5,7 +5,10 @@ import { sampleCharacter } from "../sample-character";
 import { sdk } from "../sdk-mock";
 import { back, card, chosenTab, click, closeStage, focusedName, named, openSheet, panel, press, pressEscape, pressKey, resetStage, sheet, tab, tabs, toggleSheet } from "./stage";
 
-const asta = sampleCharacter({ active: true, helmet: { name: "Open helm", rating: 2 } });
+const sword = { name: "Broadsword", grip: "1h" as const, range: "2", damage: "2d6", durability: 15, features: "" };
+const asta = sampleCharacter({ active: true, helmet: { name: "Open helm", rating: 2 }, weapons: [sampleCharacter().weapons[0]!, sword] });
+const { createRoot } = await import("react-dom/client");
+const { TabList } = await import("../sheet/controls");
 const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false });
 // Written out: a user's choice is stored under this key.
 const STORAGE_KEY = "game-master:voice-tab";
@@ -107,6 +110,7 @@ const CARDS = [
   ["Skills", "Card: Sneaking"],
   ["Skills", "Card: Steady hand"],
   ["Fight", "Card: Longbow"],
+  ["Fight", "Card: Broadsword"],
   ["Fight", "Armor 1, Card: Leather vest"],
   ["Fight", "Helmet 2, Card: Open helm"],
 ] as const;
@@ -115,7 +119,8 @@ test.each(CARDS)("in %s the card of %p takes only the content's place, and Back 
   await openSheet([asta]);
   await click(tab(tabName));
   await press(named(button));
-  expect([card() !== undefined, headings(), chosenTab(), chosenMode()]).toEqual([true, [], tabName, "No boon or bane"]);
+  const title = card()?.querySelector("h3")?.textContent ?? "no card";
+  expect([button.endsWith(`Card: ${title}`), headings(), chosenTab(), chosenMode()]).toEqual([true, [], tabName, "No boon or bane"]);
   await press(back());
   const afterBack = [card() === undefined, focusedName()];
   await press(named(button));
@@ -140,6 +145,27 @@ test("a weapon gone while its card is open hands the focus to the tab's heading"
   await press(named("Card: Longbow"));
   await act(async () => sdk.push({ type: "character", character: { ...asta, weapons: [] }, active: true }));
   expect([card() === undefined, document.activeElement?.tagName, focusedName()]).toEqual([true, "H2", "Fight"]);
+});
+
+test.each([
+  ["to the right", "Notes", 230, 330, 40 + 30],
+  ["to the left", "Skills", -25, 60, 40 - 25],
+])("a tab chosen while it is cut off %s scrolls its list to itself, and nothing else", async (_side, name, left, right, scrolled) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  undo.push(() => act(() => root.unmount()));
+  const options = ["Skills", "Fight", "Notes"].map((label) => ({ value: label, label }));
+  act(() => root.render(<TabList tabs={options} value="Fight" onChange={() => {}} label="Parts" panelId="panel" />));
+  const list = container.querySelector<HTMLElement>('[role="tablist"]')!;
+  const target = Array.from(list.children).find((child) => child.textContent === name) as HTMLElement;
+  list.getBoundingClientRect = () => new DOMRect(0, 0, 300, 36);
+  target.getBoundingClientRect = () => new DOMRect(left, 0, right - left, 30);
+  list.scrollLeft = 40;
+  const asked: unknown[] = [];
+  target.focus = (options) => void asked.push(options);
+  await click(target);
+  expect([list.scrollLeft, asked]).toEqual([scrolled, [{ preventScroll: true }]]);
 });
 
 /** Lays the head's end at 400 px and the top of what is below it at `top`. */
