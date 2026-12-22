@@ -379,10 +379,11 @@ test("a fully filled character stays below 64 KB as a stored record and as a pus
   expect(push?.data.type).toBe("character");
   // The data model's worst case: 45 886 and 45 934 bytes before the abilities, which add 15 for
   // `,"abilities":[]` and 20 entries of 219 bytes (`{"name":"` 9, 40 × 3, `","kind":"innate","wpCost":"` 28,
-  // 20 × 3, `"}` 2) with 19 commas between them: 4 414 bytes more each.
+  // 20 × 3, `"}` 2) with 19 commas between them: 4 414 bytes more each. The death rolls add 42 for
+  // `"deathRolls":{"successes":0,"failures":0},`, the same with any count of one digit.
   const record = Buffer.byteLength(stored.get(`char:${big.id}`)!);
   const fullPush = Buffer.byteLength(JSON.stringify(push!.data));
-  expect([record, fullPush]).toEqual([50_300, 50_348]);
+  expect([record, fullPush]).toEqual([50_342, 50_390]);
   expect(Math.max(record, fullPush)).toBeLessThan(65_536);
 });
 
@@ -427,6 +428,38 @@ test("a game master's change of the abilities goes in the full record to the own
   expect(toUsers!.data.type === "character" && toUsers!.data.character.abilities).toEqual([...ABILITIES]);
   expect([toVoice!.to, toVoice!.data.type === "voiceState" && Object.keys(toVoice!.data.state!)]).toEqual(["voice", PUBLIC_FIELDS]);
   expect(states.map(({ state }) => Object.keys(state))).toEqual([PUBLIC_FIELDS]);
+});
+
+test("death rolls go in the full record to the owner and the game masters, never to the voice channel", async () => {
+  const { call, create, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+
+  await call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 0 }, deathRolls: { failures: 2 } } });
+  const states = (await call("char.voiceState", ALICE, { channelId: VOICE }, { currentVoiceChannelId: VOICE })) as VoiceStateEntry[];
+
+  const [toUsers, toVoice] = pushes;
+  expect(toUsers!.to === "users" && [...toUsers!.userIds].sort()).toEqual([OWNER, ALICE, GM]);
+  expect(toUsers!.data.type === "character" && toUsers!.data.character.deathRolls).toEqual({ successes: 0, failures: 2 });
+  expect([toVoice!.to, toVoice!.data.type === "voiceState" && Object.keys(toVoice!.data.state!)]).toEqual(["voice", PUBLIC_FIELDS]);
+  expect(states.map(({ state }) => Object.keys(state))).toEqual([PUBLIC_FIELDS]);
+});
+
+test("a game master's healing stores a dying character without death rolls, and a condition the server sets keeps them", async () => {
+  const { call, create, storedCharacter, changeCharacter } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  expect(alices.deathRolls).toEqual({ successes: 0, failures: 0 });
+  await call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 0 } } });
+  await call("char.update", ALICE, { characterId: alices.id, patch: { deathRolls: { successes: 2 } } });
+
+  await changeCharacter(alices.id, () => ({ conditions: { dazed: true } }));
+  const afterCondition = storedCharacter(alices.id)?.deathRolls;
+  await call("char.update", GM, { characterId: alices.id, patch: { hp: { current: 1 } } });
+
+  expect([afterCondition, storedCharacter(alices.id)?.deathRolls]).toEqual([
+    { successes: 2, failures: 0 },
+    { successes: 0, failures: 0 },
+  ]);
 });
 
 test("another player cannot change a character's abilities and learns nothing about it", async () => {

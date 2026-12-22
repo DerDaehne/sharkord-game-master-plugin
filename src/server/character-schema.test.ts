@@ -59,6 +59,13 @@ const invalidPatches: [string, string, unknown][] = [
   ["wp.current", "wp.current above wp.max", { wp: { current: 11 } }],
   ["hp.temp", "an unknown pool field", { hp: { temp: 1 } }],
   ["hp", "a pool that is no object", { hp: 5 }],
+  ["deathRolls.successes", "death roll successes above 3", { deathRolls: { successes: 4 } }],
+  ["deathRolls.failures", "negative death roll failures", { deathRolls: { failures: -1 } }],
+  ["deathRolls.failures", "fractional death roll failures", { deathRolls: { failures: 1.5 } }],
+  ["deathRolls.successes", "death roll successes that are no number", { deathRolls: { successes: "2" } }],
+  ["deathRolls.failures", "missing death roll failures", { deathRolls: { failures: undefined } }],
+  ["deathRolls.extra", "an unknown death roll field", { deathRolls: { extra: 1 } }],
+  ["deathRolls", "death rolls that are no object", { deathRolls: 2 }],
   ["movement", "movement above 30", { movement: 31 }],
   ["damageBonus.STR", "an unknown damage bonus", { damageBonus: { STR: "d8" } }],
   ["damageBonus.CON", "a damage bonus for another attribute", { damageBonus: { CON: "d4" } }],
@@ -131,7 +138,7 @@ const SENTENCE = /^[A-Z][^]*\.$/;
 const FIELD_PATH = /\w[.[]\w/;
 /** prefixes that lead to no single value of the sheet, so the client shows their message for the whole form */
 const FORM_LEVEL = new Set([
-  ...["patch", "foo", "attributes", "attributes.FOO", "hp", "hp.temp", "damageBonus.CON", "skills", "skills[1].extra"],
+  ...["patch", "foo", "attributes", "attributes.FOO", "hp", "hp.temp", "deathRolls", "deathRolls.extra", "damageBonus.CON", "skills", "skills[1].extra"],
   ...["abilities", "abilities[1].extra", "weapons", "helmet", "gear"],
 ]);
 
@@ -231,6 +238,48 @@ test("a stored character with a malformed id is refused as not found, even under
 
 test("a new character starts with no abilities", () => {
   expect(newCharacter(ID, 7).abilities).toEqual([]);
+});
+
+const NO_DEATH_ROLLS = { successes: 0, failures: 0 };
+/** At 0 of 10 HP with 2 successes and 2 failures. */
+const dying = (): Character => ({ ...base(), hp: { current: 0, max: 10 }, deathRolls: { successes: 2, failures: 2 } });
+
+test("a new character starts with no death rolls", () => {
+  expect(newCharacter(ID, 7).deathRolls).toEqual(NO_DEATH_ROLLS);
+});
+
+test("a death roll count of 0 and of 3 is accepted at 0 HP, and the count the patch leaves out stays", () => {
+  expect(applyPatch(dying(), { deathRolls: { failures: 3 } }).deathRolls).toEqual({ successes: 2, failures: 3 });
+  expect(applyPatch(dying(), { deathRolls: { successes: 0 } }).deathRolls).toEqual({ successes: 0, failures: 2 });
+});
+
+test("a death roll count over 3 is refused with its limits, above 0 HP too and in the patch that heals", () => {
+  const refusal = "deathRolls.failures: Must be a whole number from 0 to 3.";
+  const healthy = { ...base(), hp: { current: 5, max: 10 } };
+
+  expect(rejection(() => applyPatch(dying(), { deathRolls: { failures: 4 } }))).toBe(refusal);
+  expect(rejection(() => applyPatch(healthy, { deathRolls: { failures: 9 } }))).toBe(refusal);
+  expect(rejection(() => applyPatch(dying(), { hp: { current: 4 }, deathRolls: { failures: 9 } }))).toBe(refusal);
+});
+
+test("HP above 0 sets both death roll counts back to 0 and leaves the character it started from as it was", () => {
+  const before = dying();
+
+  expect(applyPatch(before, { hp: { current: 1 } }).deathRolls).toEqual(NO_DEATH_ROLLS);
+  expect(before).toEqual(dying());
+});
+
+test("a valid death roll count sent above 0 HP is stored as 0 without an error", () => {
+  expect(applyPatch(base(), { deathRolls: { successes: 1, failures: 2 } }).deathRolls).toEqual(NO_DEATH_ROLLS);
+});
+
+test.each([
+  ["the notes", { notes: "x" }],
+  ["the HP maximum", { hp: { max: 20 } }],
+  ["HP set to 0 again", { hp: { current: 0 } }],
+  ["a condition", { conditions: { dazed: true } }],
+])("a change of %s at 0 HP keeps the death rolls", (_, patch) => {
+  expect(applyPatch(dying(), patch).deathRolls).toEqual({ successes: 2, failures: 2 });
 });
 
 test("the public state holds name, pools and only the active conditions in their fixed order", () => {

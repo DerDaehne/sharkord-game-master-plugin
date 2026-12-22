@@ -3,6 +3,7 @@ import type { PluginContext, TInvokerContext } from "@sharkord/plugin-sdk";
 import {
   CHARACTER_SCHEMA_VERSION,
   OWNER_ROLE_ID,
+  type Ability,
   type Character,
   type CharacterPush,
   type CharacterView,
@@ -72,6 +73,15 @@ const V1 = deepFreeze({
   "notes":"Sitzung 1: Mit Brann und Ostrid am Grenzposten angekommen. Der Hauptmann schuldet uns 20 Silber für die Wölfe.\nSitzung 2: Im Moor eine verfallene Kapelle gefunden; die Tür ist mit einem Schloss gesichert, das keiner von uns öffnen konnte. Ostrid glaubt, der Schlüssel liegt beim Fährmann.\nSitzung 3: Fährmann bestochen (5 Silber). Er erzählt von Lichtern über dem Wasser in mondlosen Nächten. Brann ist seitdem nervös.\nOffene Fragen: Wer hat die Wölfe gefüttert? Warum fehlt im Dorf jeder dritte Hund? Was bedeutet das Zeichen über der Kapellentür (drei Kreise, ein Strich)?\nKontakte: Wirtin Hedda (freundlich, weiß viel), Schmied Ulrik (schuldet Ylva einen Gefallen), Priesterin Mareike (misstrauisch).\nZiele: Großmutters Grab im Nordwald besuchen; einen besseren Bogen kaufen, sobald genug Gold da ist; herausfinden, wer im Moor Fallen auslegt, die nicht von ihr stammen."
 });
 const V1_TEXT = JSON.stringify(V1);
+// The same record as a plugin of schema version 2 stored it: with abilities and without death rolls.
+const V2_ABILITY: Ability = { "name": "Scharfe Sinne", "kind": "innate", "wpCost": "3" };
+const V2_TEXT = JSON.stringify({ ...V1, "schemaVersion": 2, "abilities": [V2_ABILITY] });
+const NO_DEATH_ROLLS = { successes: 0, failures: 0 };
+// [version, the stored text, the abilities it reads with]
+const OLD_RECORDS: [number, string, Ability[]][] = [
+  [1, V1_TEXT, []],
+  [2, V2_TEXT, [V2_ABILITY]],
+];
 const ID = V1.id;
 const KEY = `char:${ID}`;
 const OWNER = 1;
@@ -81,8 +91,8 @@ const CHANNEL = 3;
 const INVALID = "This character's stored data is invalid. Ask the game master to delete it.";
 const NEWER = "This character was saved by a newer plugin version. Update the plugin.";
 
-/** The character, roll and combat parts of the plugin over a store that holds V1 as Alice's active character. */
-async function setup(rollDie: RollDie = () => 10) {
+/** The character, roll and combat parts of the plugin over a store that holds `record` as Alice's active character. */
+async function setup(record: string, rollDie: RollDie = () => 10) {
   const users = [
     { id: OWNER, roleIds: [OWNER_ROLE_ID], name: "Owner" },
     { id: ALICE, roleIds: [2], name: "Alice" },
@@ -94,7 +104,7 @@ async function setup(rollDie: RollDie = () => 10) {
   const characters = await registerCharacters(ctx, queue);
   registerRoll(ctx, characters, rollDie);
   registerCombat(ctx, queue, characters, () => 0);
-  fake.stored.set(KEY, V1_TEXT);
+  fake.stored.set(KEY, record);
   fake.stored.set(`active:${ALICE}`, JSON.stringify(ID));
   const invoker = (userId: number): TInvokerContext => ({ userId, source: "chat", locale: "en", channelId: CHANNEL, currentVoiceChannelId: VOICE });
   const call = (name: string, userId: number, payload?: unknown) => fake.actions.get(name)!(invoker(userId), payload);
@@ -118,20 +128,29 @@ test("the fixture is the data model's example of schema version 1, 4 151 bytes l
   expect([V1.schemaVersion, Buffer.byteLength(V1_TEXT), "abilities" in V1]).toEqual([1, 4151, false]);
 });
 
-test("a version 1 record reads as the current version with an empty ability list and every other field as stored", () => {
+test("a version 1 record reads as the current version with an empty ability list, no death rolls and every other field as stored", () => {
   const read = readStoredCharacter(JSON.parse(V1_TEXT), ID);
-  const { abilities, ...rest } = read;
+  const { abilities, deathRolls, ...rest } = read;
 
-  expect([read.schemaVersion, abilities]).toEqual([2, []]);
+  expect([read.schemaVersion, abilities, deathRolls]).toEqual([CHARACTER_SCHEMA_VERSION, [], NO_DEATH_ROLLS]);
   expect(withoutVersion(rest)).toEqual(withoutVersion(JSON.parse(V1_TEXT)));
 });
 
-test("reading a deep-frozen version 1 record throws nothing and leaves it as it was", () => {
-  const frozen = deepFreeze(JSON.parse(V1_TEXT));
+test("a version 2 record reads as the current version with no death rolls and every other field as stored, its abilities included", () => {
+  const read = readStoredCharacter(JSON.parse(V2_TEXT), ID);
+  const { deathRolls, ...rest } = read;
+
+  expect([read.schemaVersion, deathRolls]).toEqual([CHARACTER_SCHEMA_VERSION, NO_DEATH_ROLLS]);
+  expect(rest.abilities).toEqual([V2_ABILITY]);
+  expect(withoutVersion(rest)).toEqual(withoutVersion(JSON.parse(V2_TEXT)));
+});
+
+test.each(OLD_RECORDS)("reading a deep-frozen version %i record throws nothing and leaves it as it was", (_, text, abilities) => {
+  const frozen = deepFreeze(JSON.parse(text));
 
   const read = readStoredCharacter(frozen, ID);
 
-  expect([read.schemaVersion, read.abilities.length, JSON.stringify(frozen) === V1_TEXT]).toEqual([2, 0, true]);
+  expect([read.schemaVersion, read.abilities.length, JSON.stringify(frozen) === text]).toEqual([CHARACTER_SCHEMA_VERSION, abilities.length, true]);
 });
 
 test("two read records share no ability list, so a change to one cannot reach the other", () => {
@@ -141,14 +160,26 @@ test("two read records share no ability list, so a change to one cannot reach th
   expect(first.abilities === second.abilities).toBe(false);
 });
 
+test.each(OLD_RECORDS)("two read version %i records share no death rolls, so a change to one cannot reach the other", (_, text) => {
+  const first = readStoredCharacter(JSON.parse(text), ID);
+  const second = readStoredCharacter(JSON.parse(text), ID);
+
+  expect(first.deathRolls === second.deathRolls).toBe(false);
+});
+
 // Everything but the version is a valid record of the current schema, so only the version can fail it.
-const currentShape = { ...JSON.parse(V1_TEXT), abilities: [] };
+const currentShape = { ...JSON.parse(V1_TEXT), abilities: [], deathRolls: NO_DEATH_ROLLS };
+
+test("the shape the version tests start from is readable with the current version", () => {
+  expect(readStoredCharacter({ ...currentShape, schemaVersion: CHARACTER_SCHEMA_VERSION }, ID).name).toBe(V1.name);
+});
 
 test.each([
   ["0", 0],
   ["a negative one", -1],
   ["a fraction", 1.5],
   ["the text 1", "1"],
+  ["the text 2", "2"],
   ["NaN", Number.NaN],
   ["null", null],
 ])("a stored record with version %s is invalid, not migrated and not newer", (_, version) => {
@@ -160,17 +191,16 @@ test("a stored record without a version is invalid", () => {
 });
 
 test("a stored record of the version after the current one is refused as saved by a newer plugin", () => {
-  expect(CHARACTER_SCHEMA_VERSION + 1).toBe(3);
   expect(rejection(() => readStoredCharacter({ ...currentShape, schemaVersion: CHARACTER_SCHEMA_VERSION + 1 }, ID))).toBe(NEWER);
 });
 
-test("a version 1 record with an unknown field stays invalid after the migration", () => {
-  expect(rejection(() => readStoredCharacter({ ...JSON.parse(V1_TEXT), mood: "grim" }, ID))).toBe(INVALID);
+test.each(OLD_RECORDS)("a version %i record with an unknown field stays invalid after the migration", (_, text) => {
+  expect(rejection(() => readStoredCharacter({ ...JSON.parse(text), mood: "grim" }, ID))).toBe(INVALID);
 });
 
-test("a stored version 1 character arrives as the current version on every read path, and reading writes nothing", async () => {
-  const { call, startCombat, stored, pushes } = await setup();
-  const asRead = (character: Character | undefined): unknown[] => [character?.schemaVersion, character?.abilities, character?.name];
+test.each(OLD_RECORDS)("a stored version %i character arrives as the current version on every read path, and reading writes nothing", async (_, text, abilities) => {
+  const { call, startCombat, stored, pushes } = await setup(text);
+  const asRead = (character: Character | undefined): unknown[] => [character?.schemaVersion, character?.abilities, character?.deathRolls, character?.name];
 
   const mine = (await call("char.listMine", ALICE)) as CharacterView[];
   const got = (await call("char.get", ALICE, { characterId: ID })) as CharacterView;
@@ -181,7 +211,7 @@ test("a stored version 1 character arrives as the current version on every read 
   const check = (await call("roll", ALICE, { kind: "skill", skillIndex: 0 })) as CheckResult;
   await startCombat();
 
-  const current = [2, [], "Ylva Grünwald"];
+  const current = [CHARACTER_SCHEMA_VERSION, abilities, NO_DEATH_ROLLS, "Ylva Grünwald"];
   expect([mine, party, atTable].map((list) => list.map(asRead))).toEqual([[current], [current], [current]]);
   expect(asRead(got)).toEqual(current);
   const voicePushes = pushes.map(({ data }) => data).filter((data): data is Extract<CharacterPush, { type: "voiceState" }> => data.type === "voiceState");
@@ -190,38 +220,62 @@ test("a stored version 1 character arrives as the current version on every read 
   expect([check.value, check.outcome]).toEqual([12, "success"]);
   const combat = JSON.parse(stored.get(`combat:${CHANNEL}`)!) as InitiativeProps;
   expect(combat.participants.map(({ name }) => name)).toEqual(["Ylva Grünwald"]);
-  expect(stored.get(KEY) === V1_TEXT).toBe(true);
+  expect(stored.get(KEY) === text).toBe(true);
 });
 
-const asStored = (character: Character) => [character.schemaVersion, character.abilities, character.notes];
+const asStored = (character: Character): unknown[] => [character.schemaVersion, character.abilities, character.deathRolls, character.notes];
 
-test("an update of a version 1 character stores it as the current version with its abilities", async () => {
-  const { call, storedRecord } = await setup();
+test.each(OLD_RECORDS)("an update of a version %i character stores it as the current version with its abilities and no death rolls", async (_, text, abilities) => {
+  const { call, storedRecord } = await setup(text);
 
   const updated = (await call("char.update", ALICE, { characterId: ID, patch: { notes: "Sitzung 4." } })) as CharacterView;
 
-  expect(asStored(updated)).toEqual([2, [], "Sitzung 4."]);
-  expect(asStored(storedRecord())).toEqual([2, [], "Sitzung 4."]);
+  const current = [CHARACTER_SCHEMA_VERSION, abilities, NO_DEATH_ROLLS, "Sitzung 4."];
+  expect(asStored(updated)).toEqual(current);
+  expect(asStored(storedRecord())).toEqual(current);
 });
 
-test("a change the server writes itself, the advancement mark of a dragon, stores a version 1 character as the current version", async () => {
-  const { call, storedRecord } = await setup(() => 1);
+test.each(OLD_RECORDS)("a change the server writes itself, the advancement mark of a dragon, stores a version %i character as the current version", async (_, text, abilities) => {
+  const { call, storedRecord } = await setup(text, () => 1);
 
   const check = (await call("roll", ALICE, { kind: "skill", skillIndex: 0 })) as CheckResult;
 
   expect(check.outcome).toBe("dragon");
-  expect([storedRecord().schemaVersion, storedRecord().abilities, storedRecord().skills[0]!.advancement]).toEqual([2, [], true]);
+  expect(asStored(storedRecord())).toEqual([CHARACTER_SCHEMA_VERSION, abilities, NO_DEATH_ROLLS, V1.notes]);
+  expect(storedRecord().skills[0]!.advancement).toBe(true);
 });
 
-test("joining voice with a version 1 active character pushes its public state", async () => {
-  const { events, pushes } = await setup();
+test.each(OLD_RECORDS)("joining voice with a version %i active character pushes its public state", async (_, text) => {
+  const { events, pushes } = await setup(text);
   await events.get("user:joined_voice")!({ userId: ALICE, channelId: VOICE });
   const names = pushes.flatMap(({ data }) => (data.type === "voiceState" ? [data.state?.name ?? null] : []));
   expect(names).toEqual(["Ylva Grünwald"]);
 });
 
-test("a stored record of the current version without abilities is invalid", () => {
-  expect(rejection(() => readStoredCharacter({ ...JSON.parse(V1_TEXT), schemaVersion: CHARACTER_SCHEMA_VERSION }, ID))).toBe(INVALID);
+test.each(["abilities", "deathRolls"])("a stored record of the current version without %s is invalid", (field) => {
+  const { [field]: _, ...incomplete } = { ...currentShape, schemaVersion: CHARACTER_SCHEMA_VERSION };
+  expect(rejection(() => readStoredCharacter(incomplete, ID))).toBe(INVALID);
+});
+
+test.each(OLD_RECORDS)("an update that a version %i character refuses leaves its stored text as it was", async (_, text) => {
+  const { call, stored } = await setup(text);
+
+  const refusal = await call("char.update", ALICE, { characterId: ID, patch: { deathRolls: { failures: 9 } } }).then(() => "accepted", (error: Error) => error.message);
+
+  expect(refusal).toBe("deathRolls.failures: Must be a whole number from 0 to 3.");
+  expect(stored.get(KEY) === text).toBe(true);
+});
+
+test("a record of a newer version is refused by every action that would write it and stays as stored", async () => {
+  const newer = JSON.stringify({ ...currentShape, schemaVersion: CHARACTER_SCHEMA_VERSION + 1 });
+  const { call, characters, stored } = await setup(newer);
+  const outcome = (attempt: Promise<unknown>) => attempt.then(() => "accepted", (error: Error) => error.message);
+
+  const update = await outcome(call("char.update", ALICE, { characterId: ID, patch: { notes: "x" } }) as Promise<unknown>);
+  const change = await outcome(characters.changeCharacter(ID, () => ({ notes: "x" })));
+
+  expect([update, change]).toEqual([NEWER, NEWER]);
+  expect(stored.get(KEY) === newer).toBe(true);
 });
 
 test("a line break in an ability's name or WP cost is refused", () => {

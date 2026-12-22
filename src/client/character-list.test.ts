@@ -106,6 +106,10 @@ describe("withPatch", () => {
     expect(withPatch(first, { hp: { current: 2 } }).hp).toEqual({ current: 2, max: 14 });
   });
 
+  test("one death roll count keeps the other", () => {
+    expect(withPatch(sampleCharacter({ deathRolls: { successes: 1, failures: 0 } }), { deathRolls: { failures: 2 } }).deathRolls).toEqual({ successes: 1, failures: 2 });
+  });
+
   test("lists are replaced whole", () => {
     expect(withPatch(first, { gear: [] }).gear).toEqual([]);
   });

@@ -3,6 +3,7 @@ import type { Character, CharacterPatch, CharacterView, GameMasterContract, Merg
 // A record, so the compiler flags a key the contract adds or drops.
 const MERGED_OBJECTS: Record<MergedObjectKey, true> = {
   hp: true,
+  deathRolls: true,
   wp: true,
   attributes: true,
   conditions: true,

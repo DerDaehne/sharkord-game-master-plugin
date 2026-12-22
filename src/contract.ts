@@ -84,7 +84,7 @@ export const DICE_ROLL_COMPONENT = "dice-roll";
 /** Name of the message component that draws a check's dice and outcome. */
 export const CHECK_ROLL_COMPONENT = "check-roll";
 
-export const CHARACTER_SCHEMA_VERSION = 2;
+export const CHARACTER_SCHEMA_VERSION = 3;
 export const MAX_CHARACTERS_PER_USER = 10;
 // Host role that owns the server; the SDK does not export it.
 export const OWNER_ROLE_ID = 1;
@@ -106,6 +106,9 @@ export type ConditionKey = keyof typeof CONDITION_ATTRIBUTE;
 export type DamageBonus = "none" | "d4" | "d6";
 export type DamageBonusKey = Extract<AttributeKey, "STR" | "AGL">;
 export type Pool = { current: number; max: number };
+/** Counted while hp.current is 0, up to MAX_DEATH_ROLLS each; the server sets both to 0 with any save above 0 HP. */
+export type DeathRolls = { successes: number; failures: number };
+export const MAX_DEATH_ROLLS = 3;
 export type Skill = {
   name: string;
   attribute: AttributeKey;
@@ -143,6 +146,7 @@ export type Character = {
   attributes: Record<AttributeKey, number>;
   conditions: Record<ConditionKey, boolean>;
   hp: Pool;
+  deathRolls: DeathRolls;
   wp: Pool;
   movement: number;
   damageBonus: Record<DamageBonusKey, DamageBonus>;
@@ -160,7 +164,7 @@ export type Character = {
 export type CharacterView = Character & { active: boolean };
 
 type Editable = Omit<Character, "schemaVersion" | "id" | "ownerUserId">;
-export type MergedObjectKey = "hp" | "wp" | "attributes" | "conditions" | "damageBonus" | "coins";
+export type MergedObjectKey = "hp" | "deathRolls" | "wp" | "attributes" | "conditions" | "damageBonus" | "coins";
 /** Objects in MergedObjectKey merge one level deep; every other field is replaced whole. */
 export type CharacterPatch = Partial<Omit<Editable, MergedObjectKey>> & {
   [K in MergedObjectKey]?: Partial<Editable[K]>;

@@ -3,6 +3,7 @@ import {
   ATTRIBUTE_KEYS,
   CHARACTER_SCHEMA_VERSION,
   CONDITION_ATTRIBUTE,
+  MAX_DEATH_ROLLS,
   type Character,
   type ConditionKey,
   type MergedObjectKey,
@@ -111,6 +112,7 @@ const editableShape: Record<string, Check> = {
   attributes: record(everyKey(ATTRIBUTE_KEYS, int(3, 18))),
   conditions: record(everyKey(CONDITION_KEYS, bool)),
   hp: pool,
+  deathRolls: record(everyKey(["successes", "failures"], int(0, MAX_DEATH_ROLLS))),
   wp: pool,
   movement: int(0, 30),
   damageBonus: record(everyKey(["STR", "AGL"], oneOf(["none", "d4", "d6"]))),
@@ -138,7 +140,7 @@ const editableShape: Record<string, Check> = {
 };
 
 const SERVER_FIELDS = ["schemaVersion", "id", "ownerUserId"] as const;
-const MERGED_OBJECTS: MergedObjectKey[] = ["hp", "wp", "attributes", "conditions", "damageBonus", "coins"];
+const MERGED_OBJECTS: MergedObjectKey[] = ["hp", "deathRolls", "wp", "attributes", "conditions", "damageBonus", "coins"];
 const CHARACTER_ID = /^\d+:[0-9a-f-]{36}$/;
 
 // A patch cannot set these fields, so only stored data fails here, and
@@ -169,6 +171,7 @@ export function newCharacter(id: string, ownerUserId: number): Character {
     attributes: { STR: 10, CON: 10, AGL: 10, INT: 10, WIL: 10, CHA: 10 },
     conditions: { exhausted: false, sickly: false, dazed: false, angry: false, scared: false, disheartened: false },
     hp: { current: 10, max: 10 },
+    deathRolls: { successes: 0, failures: 0 },
     wp: { current: 10, max: 10 },
     movement: 10,
     damageBonus: { STR: "none", AGL: "none" },
@@ -183,7 +186,7 @@ export function newCharacter(id: string, ownerUserId: number): Character {
   };
 }
 
-/** The patched character, validated whole; throws a CharacterError and leaves `base` untouched otherwise. */
+/** The patched character, validated whole and without death rolls above 0 HP; throws a CharacterError and leaves `base` untouched otherwise. */
 export function applyPatch(base: Character, patch: unknown): Character {
   if (!isPlainObject(patch)) return fail("patch", (t) => t.server.fields.object);
   for (const key of SERVER_FIELDS) {
@@ -196,7 +199,9 @@ export function applyPatch(base: Character, patch: unknown): Character {
     if (isPlainObject(part)) merged[key] = { ...base[key], ...part };
   }
   validateCharacter(merged, "");
-  return merged as Character;
+  const character = merged as Character;
+  // After the validation: a bad count is refused at any HP, never reset in silence.
+  return character.hp.current > 0 ? { ...character, deathRolls: { successes: 0, failures: 0 } } : character;
 }
 
 export function isCharacterId(value: unknown): value is string {
@@ -210,6 +215,7 @@ type StoredRecord = Record<string, unknown>;
 /** Step v turns a record of version v into one of version v + 1: a new object, its input left as it was. */
 const MIGRATIONS: Record<number, (old: StoredRecord) => StoredRecord> = {
   1: (old) => ({ ...old, schemaVersion: 2, abilities: [] }),
+  2: (old) => ({ ...old, schemaVersion: 3, deathRolls: { successes: 0, failures: 0 } }),
 };
 
 const isOlderVersion = (version: unknown): version is number =>
