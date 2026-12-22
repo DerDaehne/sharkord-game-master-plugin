@@ -1,0 +1,232 @@
+import "../test-dom";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { act } from "react";
+import type { CharacterPatch, CharacterView } from "../../contract";
+import { withPatch } from "../character-list";
+import { sampleCharacter } from "../sample-character";
+import { sdk } from "../sdk-mock";
+import { click, closeStage, named, openSheet, panel, resetStage, sheet, tab, toggleSheet } from "./stage";
+
+const asta = sampleCharacter({
+  active: true,
+  hp: { current: 14, max: 14 },
+  wp: { current: 2, max: 11 },
+  gear: [{ name: "Rope", quantity: 1 }],
+  skills: [{ name: "Sneaking", attribute: "AGL", value: 14, trained: true, advancement: false }],
+});
+const brann = sampleCharacter({ id: "7:00000000-0000-4000-8000-000000000002", name: "Brann", active: false });
+
+/** what the server holds */
+let stored: CharacterView;
+/** the updates that wait for their answer, oldest first */
+let held: { answer: () => void; refuse: (message: string) => void }[];
+
+beforeEach(() => {
+  resetStage();
+  held = [];
+});
+afterEach(() => {
+  setSystemTime();
+  closeStage();
+});
+
+/** opens the sheet on a server that answers each update only when told to */
+async function open(character: CharacterView = asta) {
+  stored = character;
+  sdk.answers["char.update"] = (payload) =>
+    new Promise((resolve, reject) =>
+      held.push({
+        answer: () => resolve((stored = withPatch(stored, (payload as { patch: CharacterPatch }).patch))),
+        refuse: (message) => reject(new Error(message)),
+      }),
+    );
+  await openSheet([character, brann]);
+}
+
+const answerNext = () => act(async () => held.shift()!.answer());
+const refuseNext = () => act(async () => held.shift()!.refuse("The server is busy."));
+const sent = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update").map((payload) => (payload as { patch: CharacterPatch }).patch);
+const field = (label: string) => {
+  const found = Array.from(sheet()!.querySelectorAll("label")).find((candidate) => candidate.textContent === label);
+  return document.getElementById(found!.htmlFor) as HTMLInputElement;
+};
+const button = (text: string) => Array.from(sheet()!.querySelectorAll("button")).find((candidate) => candidate.textContent === text);
+const alertText = () => sheet()!.querySelector('[role="alert"]')?.textContent;
+
+async function type(label: string, value: string) {
+  const input = field(label);
+  await act(async () => input.focus());
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+/** a click as the mouse makes it: the focus moves first, which saves what was typed */
+async function press(target: HTMLElement | undefined) {
+  await act(async () => target!.focus());
+  await click(target);
+}
+
+type Case = { name: string; tab?: string; label: string; typed: string; first: CharacterPatch; target: () => HTMLElement | undefined; second: CharacterPatch };
+
+const CASES: Case[] = [
+  { name: "HP +1, locked at the old value", label: "HP", typed: "7", first: { hp: { current: 7 } }, target: () => named("HP +1"), second: { hp: { current: 8 } } },
+  { name: "HP −1", label: "HP", typed: "7", first: { hp: { current: 7 } }, target: () => named("HP −1"), second: { hp: { current: 6 } } },
+  { name: "a condition", label: "HP", typed: "7", first: { hp: { current: 7 } }, target: () => button("Exhausted"), second: { conditions: { exhausted: true } } },
+  { name: "Use, short of WP before", label: "WP", typed: "9", first: { wp: { current: 9 } }, target: () => button("Use · 3 WP"), second: { wp: { current: 6 } } },
+  { name: "a quantity", tab: "Gear", label: "Gold", typed: "5", first: { coins: { gold: 5 } }, target: () => named("Rope +1"), second: { gear: [{ name: "Rope", quantity: 2 }] } },
+  { name: "the same coin", tab: "Gear", label: "Gold", typed: "5", first: { coins: { gold: 5 } }, target: () => named("Gold +1"), second: { coins: { gold: 6 } } },
+  { name: "Remove", tab: "Gear", label: "Gold", typed: "5", first: { coins: { gold: 5 } }, target: () => named("Remove Rope"), second: { gear: [] } },
+];
+
+test.each(CASES)("a click right after a typed number waits for it and counts from it: $name", async ({ tab: name, label, typed, first, target, second }) => {
+  await open();
+  if (name) await click(tab(name));
+  await type(label, typed);
+  await press(target());
+  expect(sent()).toEqual([first]);
+  await answerNext();
+  expect(sent()).toEqual([first, second]);
+  await answerNext();
+  expect(sent()).toHaveLength(2);
+  expect(stored).toEqual(withPatch(withPatch(asta, first), second));
+});
+
+test("a death roll circle right after a typed WP is filled once that is saved", async () => {
+  await open({ ...asta, hp: { current: 0, max: 14 } });
+  await type("WP", "5");
+  await press(sheet()!.querySelector<HTMLElement>('[role="group"] button[aria-pressed]') ?? undefined);
+  await answerNext();
+  expect(sent()).toEqual([{ wp: { current: 5 } }, { deathRolls: { successes: 1 } }]);
+});
+
+test("Add right after a typed coin adds the name once the coin is saved", async () => {
+  await open();
+  await click(tab("Gear"));
+  await type("Add item", "Lamp");
+  await type("Gold", "5");
+  await press(button("Add"));
+  expect(sent()).toHaveLength(1);
+  await answerNext();
+  expect(sent()[1]).toEqual({ gear: [{ name: "Rope", quantity: 1 }, { name: "Lamp", quantity: 1 }] });
+});
+
+test("only the first of several clicks waits, so a double click and a held key send once", async () => {
+  await open();
+  await type("HP", "7");
+  await press(named("HP +1"));
+  await click(named("HP +1"));
+  await click(named("HP −1"));
+  await click(named("HP +1"));
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }, { hp: { current: 8 } }]);
+  await answerNext();
+  expect(sent()).toHaveLength(2);
+});
+
+test("a click during a save that no typed number started is dropped, not kept", async () => {
+  await open();
+  await press(named("HP −1"));
+  await click(named("HP −1"));
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 13 } }]);
+});
+
+test("a click waits for every typed number on its way", async () => {
+  await open();
+  await type("HP", "7");
+  await type("WP", "5");
+  await press(named("HP +1"));
+  await answerNext();
+  expect(sent()).toHaveLength(2);
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }, { wp: { current: 5 } }, { hp: { current: 8 } }]);
+});
+
+test("a refused number drops the waiting click, and its message stays", async () => {
+  await open();
+  await type("HP", "7");
+  await press(named("HP −1"));
+  await refuseNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }]);
+  expect(alertText()).toBe("Not saved: The server is busy.");
+  await press(named("HP −1"));
+  expect(sent()[1]).toEqual({ hp: { current: 13 } });
+});
+
+test("a refused coin drops the waiting click too", async () => {
+  await open();
+  await click(tab("Gear"));
+  await type("Gold", "5");
+  await press(named("Gold +1"));
+  await refuseNext();
+  expect(sent()).toEqual([{ coins: { gold: 5 } }]);
+});
+
+test("one refused number of two drops the waiting click", async () => {
+  await open();
+  await type("HP", "7");
+  await type("WP", "5");
+  await press(named("HP −1"));
+  await refuseNext();
+  await answerNext();
+  expect(sent()).toHaveLength(2);
+});
+
+test("without an answer the click is not made, nor by an answer that comes after ten seconds", async () => {
+  setSystemTime(new Date("2026-01-01T12:00:00Z"));
+  await open();
+  await type("HP", "7");
+  await press(named("HP −1"));
+  expect(sent()).toHaveLength(1);
+  setSystemTime(new Date("2026-01-01T12:00:10Z"));
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }]);
+});
+
+test("another character made active meanwhile gets nothing of the waiting click, nor does the one before", async () => {
+  await open();
+  await type("HP", "7");
+  await press(named("HP −1"));
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: brann.id }));
+  stored = { ...stored, active: false };
+  expect(sheet()!.querySelector("h2")!.textContent).toBe("Brann");
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }]);
+  await press(named("HP −1"));
+  expect(sdk.payloads.at(-1)).toEqual({ characterId: brann.id, patch: { hp: { current: 8 } } });
+});
+
+test("closing the sheet drops the waiting click, also when it is open again before the answer", async () => {
+  await open();
+  await type("HP", "7");
+  await press(named("HP −1"));
+  await toggleSheet();
+  await toggleSheet();
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }]);
+});
+
+test("a waiting click is dropped when its button has come to do the opposite", async () => {
+  await open();
+  await type("HP", "7");
+  await press(button("Exhausted"));
+  stored = withPatch(stored, { conditions: { exhausted: true } });
+  await act(async () => sdk.push({ type: "character", character: stored, active: true }));
+  await answerNext();
+  expect(sent()).toHaveLength(1);
+});
+
+test("a roll and a change of tab right after a typed number do not wait and are not repeated", async () => {
+  await open();
+  sdk.answers.roll = () => new Promise(() => {});
+  await type("HP", "7");
+  await press(named("Roll Sneaking (14)"));
+  expect(sdk.calls.filter((name) => name === "roll")).toHaveLength(1);
+  await click(named("Roll Sneaking (14)"));
+  await click(tab("Gear"));
+  expect(panel()!.textContent).toContain("Gold");
+  await answerNext();
+  expect(sdk.calls.filter((name) => name === "roll")).toHaveLength(1);
+  expect(sent()).toHaveLength(1);
+});
