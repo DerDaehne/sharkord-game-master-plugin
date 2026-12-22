@@ -17,13 +17,13 @@ const { SheetView } = await import("./view");
 const { createRoot } = await import("react-dom/client");
 
 let roots: Root[] = [];
-let restoreWidth: (() => void) | undefined;
+let stage: ReturnType<typeof stageWidth> | undefined;
 
 afterEach(() => {
   act(() => roots.forEach((root) => root.unmount()));
   roots = [];
-  restoreWidth?.();
-  restoreWidth = undefined;
+  stage?.restore();
+  stage = undefined;
   document.body.innerHTML = "";
   resetUserData();
 });
@@ -110,7 +110,7 @@ test("without a kin an innate ability's kind stands alone, and blank names and v
 
 /** the view on a page this wide, its section bar 46 px high */
 function openView(width: number, { bar = true, character = nils as Character } = {}) {
-  restoreWidth = stageWidth(width, 46);
+  stage = stageWidth(width, 46);
   const scroller = document.createElement("div");
   const viewOf = (shown: Character) => <SheetView character={shown} sectionBar={bar ? { current: scroller } : undefined} />;
   const { rerender } = mount(viewOf(character), scroller);
@@ -183,11 +183,41 @@ test("Escape in the list closes the open card, keeps the focus and takes the key
   expect(await escape(document.activeElement!)).toBe(false);
 });
 
+test("another key in the list leaves the card open and goes on", async () => {
+  const { scroller } = openView(640);
+  await press(entry(scroller, "Bows"));
+  const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  await act(async () => document.activeElement!.dispatchEvent(tab));
+  expect([region(scroller)!.querySelector("h3")?.textContent, tab.defaultPrevented]).toEqual(["Bows", false]);
+});
+
+test("a view that grows wide hands the focus of the card to its row, the card staying open", async () => {
+  const { scroller } = openView(639);
+  await press(entry(scroller, "Torch"));
+  act(() => stage!.resize(640));
+  expect([region(scroller)!.querySelector("h3")?.textContent, focusText()]).toEqual(["Torch", "Torch ×3"]);
+});
+
+test("a view that grows narrow with a card open leaves a focus elsewhere where it is", async () => {
+  const outside = document.createElement("input");
+  document.body.append(outside);
+  const { scroller } = openView(640);
+  await press(entry(scroller, "Torch"));
+  outside.focus();
+  act(() => stage!.resize(639));
+  expect([scroller.querySelectorAll("section").length, region(scroller)!.querySelector("h3")?.textContent, document.activeElement === outside]).toEqual([0, "Torch", true]);
+});
+
+test("a weapon's name breaks between its words only", () => {
+  const name = entry(openView(640).scroller, "Longbow")!;
+  expect([name.style.whiteSpace, name.style.overflowWrap]).toEqual(["normal", ""]);
+});
+
 test("from 640 px on the card has a column of 18rem beside the list, below that none", () => {
   const wide = openView(640).scroller;
   const grid = wide.querySelector("nav")!.nextElementSibling as HTMLElement;
   expect([grid.style.display, grid.style.gridTemplateColumns, grid.children.length, region(wide)?.textContent]).toEqual(["grid", "minmax(0, 1fr) 18rem", 2, "Open an entry to see its card."]);
-  restoreWidth?.();
+  stage?.restore();
   const narrow = openView(639).scroller;
   const single = narrow.querySelector("nav")!.nextElementSibling as HTMLElement;
   expect([single.style.display, single.children.length, region(narrow) === undefined]).toEqual(["", 1, true]);

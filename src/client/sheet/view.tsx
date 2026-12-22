@@ -57,7 +57,7 @@ const headerCellStyle: CSSProperties = { textAlign: "left", fontWeight: 500, pad
 const cellStyle: CSSProperties = { padding: "5px 8px 5px 0", borderTop: "1px solid var(--border)" };
 const itemRowStyle: CSSProperties = { ...entryRowStyle, ...spreadStyle, padding: "5px 6px" };
 // A name inside a line of text or a table cell.
-const entryNameStyle: CSSProperties = { ...entryStyle, display: "inline", padding: "2px 6px", margin: "0 -6px", overflowWrap: "anywhere" };
+const entryNameStyle: CSSProperties = { ...entryStyle, display: "inline", padding: "2px 6px", margin: "0 -6px" };
 // The room at the sides keeps the names' own padding from being cut off.
 const tableFrameStyle: CSSProperties = { overflowX: "auto", margin: "0 -6px", padding: "0 6px" };
 const notesListStyle: CSSProperties = { display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "2px 12px", margin: 0 };

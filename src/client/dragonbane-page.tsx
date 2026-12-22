@@ -47,6 +47,8 @@ const workspaceStyle: CSSProperties = {
   padding: "0 16px 16px",
   height: "100%",
   overflowY: "auto",
+  // Without it a card switches between column and layer forever: each makes the scrollbar, and with it the width, that brings the other.
+  scrollbarGutter: "stable",
   color: "var(--foreground)",
 };
 // The empty page: the first-character panel with the introduction below it.

@@ -877,6 +877,11 @@ test("the page's scroll container is positioned, so the sr-only texts in it scro
   expect([reading, page.style.position]).toEqual([["relative", "auto", true], "relative"]);
 });
 
+test("the page keeps room for its scrollbar, so a card cannot switch between column and layer with it", async () => {
+  await mount([asta]);
+  expect((container.firstElementChild as HTMLElement).style.getPropertyValue("scrollbar-gutter")).toBe("stable");
+});
+
 test("the read view has the section bar in the page's own scroll container, the form has none, and the page's scroll padding follows the bar", async () => {
   const realResizeObserver = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class {

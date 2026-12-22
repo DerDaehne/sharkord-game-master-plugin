@@ -508,8 +508,14 @@ async function escapeKeepsPanelOpen() {
   return event.defaultPrevented;
 }
 
+test("the panel keeps room for its scrollbar, so a card cannot switch between column and layer with it", async () => {
+  await mount([asta, brann]);
+  await click(button("Brann"));
+  expect(container.querySelector<HTMLElement>("[data-sheet]")!.style.getPropertyValue("scrollbar-gutter")).toBe("stable");
+});
+
 test("in the panel Escape first closes the open card with the focus left on its row, and only then the panel", async () => {
-  const restoreWidth = stageWidth(727);
+  const { restore } = stageWidth(727);
   try {
     await mount([asta, brann]);
     await click(button("Brann"));
@@ -520,7 +526,7 @@ test("in the panel Escape first closes the open card with the focus left on its 
     const closed = [cardRegion()?.textContent, document.activeElement === skillRow()];
     expect([open, first, closed, await escapeKeepsPanelOpen()]).toEqual([["Sneaking", "16px"], true, ["Open an entry to see its card.", true], false]);
   } finally {
-    restoreWidth();
+    restore();
   }
 });
 
@@ -537,7 +543,7 @@ test("in a narrow panel Escape leads from the card back to its row, and a remove
 });
 
 test("Edit sheet closes the card: the form has no card button and no card column, and Escape closes the panel", async () => {
-  const restoreWidth = stageWidth(727);
+  const { restore } = stageWidth(727);
   try {
     await mount([asta, brann]);
     await click(button("Brann"));
@@ -547,6 +553,6 @@ test("Edit sheet closes the card: the form has no card button and no card column
     await click(button("Done"));
     expect([editing, cardRegion()?.textContent]).toEqual([[true, 0, false], "Open an entry to see its card."]);
   } finally {
-    restoreWidth();
+    restore();
   }
 });

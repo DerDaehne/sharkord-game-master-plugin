@@ -28,7 +28,8 @@ const mutedStyle: CSSProperties = { color: "var(--muted-foreground)" };
 const cellStyle: CSSProperties = { padding: "6px 12px", borderBottom: "1px solid var(--border)", textAlign: "left" };
 const numberStyle: CSSProperties = { ...cellStyle, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
 const nameStyle: CSSProperties = { padding: 0, height: "auto", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left" };
-const sheetStyle: CSSProperties = { width: "min(760px, 100vw)", maxWidth: "none", overflowY: "auto", padding: 16 };
+// The gutter keeps the width the same with and without a scrollbar, see the Dragonbane page.
+const sheetStyle: CSSProperties = { width: "min(760px, 100vw)", maxWidth: "none", overflowY: "auto", scrollbarGutter: "stable", padding: 16 };
 
 type Users = { id: number; name: string }[];
 
