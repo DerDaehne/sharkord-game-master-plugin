@@ -2,7 +2,7 @@ import { ChannelType } from "@sharkord/plugin-sdk";
 // Deep imports, as on the pages: the ui barrel breaks the type check.
 import { createCallAction, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RollPayload, type Skill } from "../../contract";
 import { marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
 import { shownNotation } from "../../dice/damage";
@@ -208,13 +208,19 @@ export function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetI
 
 export const rollName = (t: Texts, { name, value }: Skill) => t.voice.rollNamed(name.trim() || t.voice.unnamedSkillLower, value);
 
-/** When a button that rolls is locked: without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */
+// A held Enter clicks again with every repeat of the key, and the answer is often there before the next one: each would roll and post.
+const ignoreRepeat = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault();
+};
+
+/** What every button that rolls has: a held key rolls once. When it is locked: without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */
 export function lockProps(rolls: SkillRollsState, targetId: string) {
   const noChannel = rolls.target === undefined;
   return {
     "aria-describedby": targetId,
     "aria-disabled": noChannel || rolls.busy || undefined,
     style: noChannel ? lockedStyle : undefined,
+    onKeyDown: ignoreRepeat,
   };
 }
 

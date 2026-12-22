@@ -247,3 +247,21 @@ test("the weapon's card has the same choice and the same two buttons, which send
   await click(back());
   expect(rollLine(3)).toEqual(["button Attack · Swords 13", "button Damage d8 + 1 + d4"]);
 });
+
+test("a held key presses each button that rolls once, in the rows, on the cards and for the rests; −1 and +1 go on repeating", async () => {
+  /** whether a press of Enter on the button starting with this text would click it, the first one and a repeated one */
+  const presses = (start: string) =>
+    [false, true].map((repeat) => {
+      const button = Array.from(sheet()!.querySelectorAll("button")).find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent)!.startsWith(start))!;
+      return button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
+    });
+  const ONCE = [true, false];
+  await openFight();
+  expect([presses("Broadsword: Attack"), presses("Broadsword: Damage"), presses("HP +1")]).toEqual([ONCE, ONCE, [true, true]]);
+  await click(sheet()!.querySelector<HTMLElement>('[data-card="rest-0"]')!);
+  expect(["Round rest", "Stretch rest", "Shift rest"].map(presses)).toEqual([ONCE, ONCE, ONCE]);
+  await click(tab("Skills"));
+  expect(presses("Roll Swords (13)")).toEqual(ONCE);
+  await click(named("Card: Swords"));
+  expect(presses("Roll Swords (13)")).toEqual(ONCE);
+});
