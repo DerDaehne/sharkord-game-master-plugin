@@ -265,3 +265,13 @@ test("a held key presses each button that rolls once, in the rows, on the cards 
   await click(named("Card: Swords"));
   expect(presses("Roll Swords (13)")).toEqual(ONCE);
 });
+
+test("every select has an opaque background, which Chromium also paints its list in", async () => {
+  await openFight({ ...asta, conditions: { ...asta.conditions, scared: true, dazed: true } });
+  const backgrounds = () => Array.from(sheet()!.querySelectorAll("select"), (select) => select.style.backgroundColor);
+  const inFight = backgrounds();
+  await click(sheet()!.querySelector<HTMLElement>('[data-card="rest-0"]')!);
+  const OPAQUE = "var(--background)";
+  // The character and the own weapon's skill, then the character and the condition to heal.
+  expect([inFight, backgrounds()]).toEqual([[OPAQUE, OPAQUE], [OPAQUE, OPAQUE]]);
+});

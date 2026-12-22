@@ -225,7 +225,8 @@ export function NumberField({ path, label, value, min, max, readOnly = false, on
 }
 
 // Native controls draw in the page's color scheme, which the host leaves at light.
-export const nativeDarkStyle: CSSProperties = { colorScheme: "dark", accentColor: "var(--primary)" };
+// Chromium paints a select's list in the background of the select, over white: the host's translucent one would leave light text on white.
+export const nativeDarkStyle: CSSProperties = { colorScheme: "dark", accentColor: "var(--primary)", backgroundColor: "var(--background)" };
 
 export function CheckField({ path, label, checked, onChange }: { path: string; label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   const { control, message } = useControl(path);
