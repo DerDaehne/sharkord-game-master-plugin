@@ -121,6 +121,16 @@ test("stats show six tiles with value and bound condition, the pools with meters
   expect(stats.querySelector("p")?.textContent).toBe("Movement 10 · Damage bonus STR — · AGL +d4");
 });
 
+test("at 0 HP a line under the HP bar tells the death rolls, above 0 HP there is none", () => {
+  const dying = render(sampleCharacter({ hp: { current: 0, max: 14 }, deathRolls: { successes: 1, failures: 0 } }));
+  const healthy = render(sampleCharacter({ hp: { current: 1, max: 14 } }));
+  const afterMeters = (view: HTMLElement) => Array.from(view.querySelectorAll('[role="meter"]'), (meter) => meter.nextElementSibling?.textContent);
+
+  expect(afterMeters(dying)).toEqual(["Death rolls: 1/3 successes, 0/3 failures", undefined]);
+  expect(afterMeters(healthy)).toEqual([undefined, undefined]);
+  expect(healthy.textContent!.includes("Death rolls")).toBe(false);
+});
+
 test("the numbers that line up are tabular and sized inline, as the host's CSS may lack those classes", () => {
   const stats = sectionNamed(render(sampleCharacter()), "Stats")!;
   const value = stats.querySelector(".rounded-md")!.children[1] as HTMLElement;
@@ -280,6 +290,14 @@ test("in German the view shows the rulebook's terms and the catalog's groups, an
   const core = skillRows(sectionNamed(view, "Fertigkeiten"), "Grundfertigkeiten");
   expect(Array.isArray(core) ? core.map((row) => row.name[0]) : core).toEqual(["Heimlichkeit", "Awareness"]);
   expect(textsOf(sectionNamed(view, "Ausrüstung"), ":scope > p")).toEqual(["Rüstung: Leather vest (1) · Helm: —", "Münzen: 2 Gold · 37 Silber · 115 Kupfer"]);
+  expect(englishIn(shownTexts(view))).toEqual([]);
+});
+
+test("in German the read view tells the death rolls at 0 HP, and no English text", () => {
+  setUserData({ language: "de" });
+  const view = render(sampleCharacter({ hp: { current: 0, max: 14 }, deathRolls: { successes: 1, failures: 0 } }));
+
+  expect(view.querySelector('[role="meter"]')?.nextElementSibling?.textContent).toBe("Todeswürfe: 1/3 Erfolge, 0/3 Fehlschläge");
   expect(englishIn(shownTexts(view))).toEqual([]);
 });
 
@@ -707,7 +725,7 @@ function classesMissingFromHost(root: Element): string[] {
 }
 
 test("every class in the view occurs in the host's ui sources, and a class they lack is found", () => {
-  const view = render(sampleCharacter({ skills: mixedSkills }));
+  const view = render(sampleCharacter({ skills: mixedSkills, hp: { current: 0, max: 14 } }));
   const classes = new Set(Array.from(view.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList)));
   expect(["bg-destructive", "bg-primary", "text-amber-500", "sr-only", "rounded-md", "text-muted-foreground"].filter((token) => !classes.has(token))).toEqual([]);
   expect(classesMissingFromHost(view)).toEqual([]);

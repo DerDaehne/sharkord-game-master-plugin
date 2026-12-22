@@ -361,6 +361,35 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
   expect(englishLeft(voice)).toEqual([]);
 });
 
+const dying = { ...asta, hp: { current: 0, max: 14 }, deathRolls: { successes: 1, failures: 0 } };
+const TALLY = "Todeswürfe: 1/3 Erfolge, 0/3 Fehlschläge";
+
+test("the voice sheet's death rolls read in German, and no English text", async () => {
+  const voice = await openVoiceSheet([dying]);
+  const group = voice.querySelector('[data-sheet] [role="group"]')!;
+
+  expect(Array.from(group.children, (part) => part.textContent)).toEqual(["Todeswürfe", "Erfolge", "Fehlschläge", TALLY]);
+  expect(attributesOf(group, "button", "aria-label")).toEqual([
+    ...["Todeswurf-Erfolge: 1 von 3", "Todeswurf-Erfolge: 2 von 3", "Todeswurf-Erfolge: 3 von 3"],
+    ...["Todeswurf-Fehlschläge: 1 von 3", "Todeswurf-Fehlschläge: 2 von 3", "Todeswurf-Fehlschläge: 3 von 3"],
+  ]);
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("the GM page's table, panel and form tell the death rolls in German, and no English text", async () => {
+  sdk.answers["char.listParty"] = async () => [dying];
+  const gm = render(<GmPage />);
+  await act(async () => {});
+  await click(gm.querySelector("tbody button"));
+
+  expect(textsOf(gm, "td p")).toEqual([TALLY]);
+  expect(gm.querySelector('[data-sheet] [role="meter"]')?.nextElementSibling?.textContent).toBe(TALLY);
+  const readView = englishLeft(gm);
+  await click(buttonNamed(gm, "Bogen bearbeiten"));
+  expect([labelled(gm, "Todeswurf-Erfolge")?.value, labelled(gm, "Todeswurf-Fehlschläge")?.value]).toEqual(["1", "0"]);
+  expect([readView, englishLeft(gm)]).toEqual([[], []]);
+});
+
 test("before the first roll the voice sheet says in German where its result will show, and no English text", async () => {
   const voice = await openVoiceSheet([asta]);
   expect(textsOf(voice.querySelector("[data-sheet] section")!, "p")).toEqual(["", "Hier erscheint das Ergebnis deines Wurfs."]);

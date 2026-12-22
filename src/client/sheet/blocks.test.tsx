@@ -182,6 +182,28 @@ test("changing a pool's max sends only that value in merge form", () => {
   expect(patches).toEqual([{ hp: { max: 20 } }]);
 });
 
+const labelsOf = (container: HTMLElement) => Array.from(container.querySelectorAll("label"), (label) => label.textContent);
+
+test("at 0 HP two fields for the death rolls follow the HP row, each from 0 to 3 and sending only its own count", () => {
+  const patches: CharacterPatch[] = [];
+  const dying = sampleCharacter({ hp: { current: 0, max: 14 }, deathRolls: { successes: 1, failures: 2 } });
+  const container = render(<SheetPools character={dying} onChange={(patch) => patches.push(patch)} />);
+  const fields = ["Death roll successes", "Death roll failures"].map((label) => byLabel(container, label) as HTMLInputElement);
+
+  expect(labelsOf(container)).toEqual(["HP current", "HP max", "Death roll successes", "Death roll failures", "WP current", "WP max"]);
+  expect(fields.map(({ type, min, max, value }) => [type, min, max, value])).toEqual([
+    ["number", "0", "3", "1"],
+    ["number", "0", "3", "2"],
+  ]);
+  typeInto(fields[1]!, "3");
+  expect(patches).toEqual([{ deathRolls: { failures: 3 } }]);
+});
+
+test("above 0 HP the form has no fields for the death rolls", () => {
+  const container = render(<SheetPools character={sampleCharacter({ hp: { current: 1, max: 14 } })} onChange={() => {}} />);
+  expect(labelsOf(container)).toEqual(["HP current", "HP max", "WP current", "WP max"]);
+});
+
 test("renaming a skill sends the whole list with that entry changed", () => {
   const patches: CharacterPatch[] = [];
   const character = sampleCharacter({ skills: [{ ...sampleCharacter().skills[0]!, name: "Tracking" }] });
@@ -202,9 +224,9 @@ test.each([
   const uiDir = join(import.meta.dir, "../../../.repos/sharkord/packages/ui/src");
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
   const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
-  const errors = { name: "x", notes: "x", "hp.max": "x" };
+  const errors = { name: "x", notes: "x", "hp.max": "x", "deathRolls.failures": "x" };
   containerWidth(width);
-  const sheet = render(<CharacterSheet character={sampleCharacter()} onChange={() => {}} errors={errors} />);
+  const sheet = render(<CharacterSheet character={sampleCharacter({ hp: { current: 0, max: 14 } })} onChange={() => {}} errors={errors} />);
   const classes = Array.from(sheet.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
   expect(classes.length).toBeGreaterThan(100);
   expect([...new Set(classes)].filter((token) => !hostTokens.has(token))).toEqual([]);

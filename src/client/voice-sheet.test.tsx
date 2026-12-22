@@ -352,6 +352,85 @@ test("only the language switch, the choice, the value field, the choice of the n
   expect(sheetText()).not.toContain("You have unsaved changes");
 });
 
+/** at 0 HP with this many death roll successes and failures */
+const dying = (successes: number, failures: number): CharacterView => ({ ...asta, hp: { current: 0, max: 14 }, deathRolls: { successes, failures } });
+const deathRolls = () => valueField()?.querySelector<HTMLElement>('[role="group"]') ?? undefined;
+const circle = (count: "successes" | "failures", number: number) => named(`Death roll ${count}: ${number} of 3`);
+const circles = () => Array.from(deathRolls()?.querySelectorAll("button") ?? []);
+const saidDeathRolls = () => deathRolls()?.querySelector('[aria-live="polite"]')?.textContent;
+const CIRCLE_NAMES = ["successes", "failures"].flatMap((count) => [1, 2, 3].map((number) => `Death roll ${count}: ${number} of 3`));
+
+test("at 0 HP a group named Death rolls stands between the HP and the WP row, one wrapping row of both counts with three circles each", async () => {
+  await mount([dying(0, 0)]);
+  const parts = Array.from(valueField()!.children);
+  expect(parts.map((part) => part.getAttribute("role") ?? partOf(part))).toEqual(["H2", "row HP", "group", "row WP", CONDITION_NAMES.join(" "), "status"]);
+  const group = deathRolls()!;
+  expect(document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent).toBe("Death rolls");
+  expect(Array.from(group.children, (part) => [part.textContent, part.querySelectorAll("button").length])).toEqual([
+    ["Death rolls", 0],
+    ["Successes", 3],
+    ["Failures", 3],
+    ["Death rolls: 0/3 successes, 0/3 failures", 0],
+  ]);
+  expect([group.style.display, group.style.flexWrap]).toEqual(["flex", "wrap"]);
+  expect(circles().map((button) => button.getAttribute("aria-label"))).toEqual(CIRCLE_NAMES);
+  expect(circles().every((button) => parseFloat(button.style.width) >= 24 && parseFloat(button.style.height) >= 24)).toBe(true);
+});
+
+test("each circle up to the saved count is pressed and filled, the others are not, told apart by shape", async () => {
+  await mount([dying(1, 2)]);
+  const state = circles().map((button) => [button.getAttribute("aria-pressed"), button.querySelector("svg")!.getAttribute("fill")]);
+  const filled = ["true", "currentColor"];
+  const empty = ["false", "none"];
+  expect(state).toEqual([filled, empty, empty, filled, filled, empty]);
+});
+
+test.each([
+  ["successes", 0, 1, 1],
+  ["successes", 0, 3, 3],
+  ["failures", 1, 3, 3],
+  ["failures", 1, 1, 0],
+  ["failures", 3, 1, 1],
+  ["failures", 3, 3, 2],
+] as const)("with %s at %i a click on circle %i sends exactly that count as %i", async (count, saved, number, sent) => {
+  await mount([{ ...dying(0, 0), deathRolls: { successes: 0, failures: 0, [count]: saved } }]);
+  await click(circle(count, number));
+  expect(updates()).toEqual([{ characterId: asta.id, patch: { deathRolls: { [count]: sent } } }]);
+});
+
+test("while a change is on its way the circles are marked disabled, keep the focus and send nothing, then show the answer", async () => {
+  const finish = holdAnswer("char.update", dying(0, 1));
+  await mount([dying(0, 0)]);
+  await press(circle("failures", 1));
+  await click(circle("failures", 2));
+  expect(updates().length).toBe(1);
+  expect(circles().map((button) => button.getAttribute("aria-disabled"))).toEqual(Array(6).fill("true"));
+  expect([hasFocus(circle("failures", 1)), circle("failures", 1)!.disabled]).toEqual([true, false]);
+  await finish();
+  expect([circles().some((button) => button.hasAttribute("aria-disabled")), circle("failures", 1)!.getAttribute("aria-pressed")]).toEqual([false, "true"]);
+});
+
+test("a pushed death roll is said in the group's own live region, which only screen readers get", async () => {
+  await mount([dying(0, 0)]);
+  const region = deathRolls()!.querySelector('[aria-live="polite"]')!;
+  act(() => sdk.push({ type: "character", character: dying(0, 1), active: true }));
+  expect([saidDeathRolls(), region.className, region.isConnected]).toEqual(["Death rolls: 0/3 successes, 1/3 failures", "sr-only", true]);
+  expect(valueField()!.querySelectorAll('[aria-live="polite"]').length).toBe(3);
+});
+
+test("above 0 HP there are no death rolls, and a push that heals takes them away", async () => {
+  await mount([dying(2, 0)]);
+  const atZero = circles().length;
+  act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 1, max: 14 } }, active: true }));
+  expect([atZero, circles().length, sheetText().includes("Death rolls")]).toEqual([6, 0, false]);
+});
+
+test("at 0 HP the six circles follow HP +1 and come before WP −1 in reading order", async () => {
+  await mount([dying(0, 0)]);
+  const names = Array.from(valueField()!.querySelectorAll("button"), (button) => button.getAttribute("aria-label") ?? button.textContent);
+  expect(names).toEqual(["HP −1", "HP +1", ...CIRCLE_NAMES, "WP −1", "WP +1", ...CONDITION_NAMES]);
+});
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourceFiles(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
@@ -363,10 +442,10 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
   sdk.hotkeysEnabled = true;
   sdk.answers.roll = async () => ({ value: 14, rolls: [20], keptIndex: 0, outcome: "failure" });
-  await mount([asta, brann]);
+  await mount([dying(1, 0), brann]);
   // A failed roll adds the offer to push.
   await click(named("Roll Sneaking (14)"));
-  expect([hasPushGroup(), pushNames().length]).toEqual([true, 5]);
+  expect([circles().length, rollPlace().querySelectorAll('[role="group"] button').length]).toEqual([6, 5]);
   const classes = Array.from(container.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);

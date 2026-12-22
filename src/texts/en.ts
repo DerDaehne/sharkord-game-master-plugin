@@ -13,6 +13,16 @@ export const en = {
     disheartened: "Disheartened",
   },
   pools: { hp: "HP", wp: "WP" },
+  deathRolls: {
+    title: "Death rolls",
+    successes: "Successes",
+    failures: "Failures",
+    /** each count as the sheet's form labels it */
+    count: { successes: "Death roll successes", failures: "Death roll failures" },
+    /** one of the circles a count is marked with */
+    circle: (count: string, circle: number, max: number) => `${count}: ${circle} of ${max}`,
+    tally: (successes: number, failures: number, max: number) => `Death rolls: ${successes}/${max} successes, ${failures}/${max} failures`,
+  },
   outcomes: { success: "Success", failure: "Failure", dragon: "Dragon", demon: "Demon" },
   damageBonuses: { none: "none", d4: "d4", d6: "d6" },
   abilityKinds: { innate: "Innate", heroic: "Heroic" },

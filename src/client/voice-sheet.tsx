@@ -11,11 +11,13 @@ import {
   ABILITY_KINDS,
   CONDITION_ATTRIBUTE,
   isNoPush,
+  MAX_DEATH_ROLLS,
   type Ability,
   type CharacterPatch,
   type CharacterView,
   type CheckMode,
   type ConditionKey,
+  type DeathRolls,
   type GameMasterContract,
   type Pool,
   type Skill,
@@ -65,6 +67,7 @@ const valueFieldStyle: CSSProperties = {
   // The sheet is a flex column: a part that scrolls in itself would otherwise shrink to nothing once the sheet is full.
   flexShrink: 0,
 };
+const circleStyle: CSSProperties = { width: 28, height: 28, borderRadius: "50%" };
 const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
 // The rest of the pool's row; with less room than this the bar takes a line of its own.
 const barPlaceStyle: CSSProperties = { flex: "1 1 4rem" };
@@ -390,6 +393,7 @@ function ValueField({ character, busy, saveError, rolls, onChange, onSet }: Valu
         onStep={(current) => onChange({ hp: { current } })}
         onSet={(current) => onSet({ hp: { current } })}
       />
+      {character.hp.current === 0 && <DeathRollCircles rolls={character.deathRolls} busy={busy} onChange={onChange} />}
       <PoolRow
         label={t.pools.wp}
         meterLabel={t.view.willpowerPoints}
@@ -439,6 +443,50 @@ function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
     </div>
   );
 }
+
+type DeathRollCirclesProps = { rolls: DeathRolls; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+/** Both counts as circles to fill, as on a paper sheet. One line at the sheet's full width; the value field has no height to spare for a second. */
+function DeathRollCircles({ rolls, busy, onChange }: DeathRollCirclesProps) {
+  const t = useTexts().deathRolls;
+  const titleId = useId();
+  return (
+    <div role="group" aria-labelledby={titleId} style={lineStyle}>
+      <span id={titleId} className={LABEL_CLASS}>
+        {t.title}
+      </span>
+      {(["successes", "failures"] as const).map((key) => (
+        <span key={key} style={{ display: "inline-flex", alignItems: "center" }}>
+          <span style={{ ...mutedStyle, marginRight: 2 }}>{t[key]}</span>
+          {Array.from({ length: MAX_DEATH_ROLLS }, (_, index) => index + 1).map((circle) => (
+            <Button
+              key={circle}
+              variant="ghost"
+              size="icon"
+              aria-label={t.circle(t.count[key], circle, MAX_DEATH_ROLLS)}
+              aria-pressed={rolls[key] >= circle}
+              aria-disabled={busy || undefined}
+              style={circleStyle}
+              // the last filled circle takes itself back
+              onClick={() => onChange({ deathRolls: { [key]: rolls[key] === circle ? circle - 1 : circle } })}
+            >
+              <CircleIcon filled={rolls[key] >= circle} />
+            </Button>
+          ))}
+        </span>
+      ))}
+      <span aria-live="polite" className="sr-only">
+        {t.tally(rolls.successes, rolls.failures, MAX_DEATH_ROLLS)}
+      </span>
+    </div>
+  );
+}
+
+const CircleIcon = ({ filled }: { filled: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <circle cx="8" cy="8" r="6.5" />
+  </svg>
+);
 
 type ConditionTogglesProps = { conditions: CharacterView["conditions"]; busy: boolean; onChange: (patch: CharacterPatch) => void };
 

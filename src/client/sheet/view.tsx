@@ -2,7 +2,7 @@
 import { Button } from "@sharkord/ui/src/components/button";
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { findHeroic, findSkill } from "../../content";
-import { ATTRIBUTE_KEYS, type Ability, type AbilityKind, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
+import { ATTRIBUTE_KEYS, MAX_DEATH_ROLLS, type Ability, type AbilityKind, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
 import type { Language, Texts } from "../../texts";
 import { useLanguage, useTexts } from "../language";
 import { CONDITION_OF } from "./blocks";
@@ -378,7 +378,9 @@ function StatsSection({ character }: { character: Character }) {
     <ViewSection title={t.view.stats}>
       <AttributeTiles character={character} />
       <div style={poolsStyle}>
-        <PoolLine label={t.view.hitPoints} pool={character.hp} />
+        <PoolLine label={t.view.hitPoints} pool={character.hp}>
+          <DeathRollsLine character={character} />
+        </PoolLine>
         <PoolLine label={t.view.willpowerPoints} pool={character.wp} />
       </div>
       <p className="text-sm" style={lineStyle}>
@@ -429,7 +431,7 @@ function ConditionState({ name, active }: { name: string; active: boolean }) {
   );
 }
 
-function PoolLine({ label, pool }: { label: string; pool: Pool }) {
+function PoolLine({ label, pool, children }: { label: string; pool: Pool; children?: ReactNode }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <div style={spreadStyle}>
@@ -439,7 +441,20 @@ function PoolLine({ label, pool }: { label: string; pool: Pool }) {
         </span>
       </div>
       <Meter label={label} pool={pool} />
+      {children}
     </div>
+  );
+}
+
+/** Both counts of death rolls in words; nothing above 0 HP, where none are rolled. Wraps also in a table cell that does not. */
+export function DeathRollsLine({ character }: { character: Character }) {
+  const t = useTexts().deathRolls;
+  if (character.hp.current > 0) return null;
+  const { successes, failures } = character.deathRolls;
+  return (
+    <p className="text-sm" style={{ ...lineStyle, ...tabular, whiteSpace: "normal" }}>
+      {t.tally(successes, failures, MAX_DEATH_ROLLS)}
+    </p>
   );
 }
 

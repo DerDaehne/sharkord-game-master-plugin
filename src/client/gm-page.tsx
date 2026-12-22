@@ -10,7 +10,7 @@ import { useLanguage, useTexts } from "./language";
 import { partyActions, useParty, type PartyState } from "./party-store";
 import { PatchEditor } from "./patch-editor";
 import type { EscapeRef, OpenCard } from "./sheet/card";
-import { IdentityLine } from "./sheet/view";
+import { DeathRollsLine, IdentityLine } from "./sheet/view";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const pageStyle: CSSProperties = {
@@ -157,6 +157,7 @@ function PartyRow({ character, player, onOpen }: { character: CharacterView; pla
       <td style={cellStyle}>{player}</td>
       <td style={numberStyle}>
         <PoolReading pool={character.hp} />
+        <DeathRollsLine character={character} />
       </td>
       <td style={numberStyle}>
         <PoolReading pool={character.wp} />

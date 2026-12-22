@@ -27,6 +27,9 @@ What works:
   game, a short text in this project's own words with the page in the German
   rulebook; what a thing costs, and where an ability or a weapon asks for
   something, whether the character has it
+- death rolls: at 0 HP the sheet counts successes and failures, up to three
+  each, as circles in the character sheet beside the voice controls; it only
+  counts, what follows is up to the table
 - `/roll` for dice, shown as a card in the channel
 - `/check` for a Dragonbane skill or attribute check with an optional boon or
   bane, shown as a card in the channel
@@ -205,12 +208,13 @@ they reload the page.
 
 ### Going back to an older version
 
-The version that added abilities to the sheet also changed how a character is
-stored. A character from before opens as it was, with no abilities, and is
+The version that added abilities to the sheet changed how a character is
+stored, and so did the later one that added death rolls. A character from before
+opens as it was, with no abilities or no death rolls yet, and is
 stored the new way the next time it is saved: on a page, or by a quick change,
 a roll that marks a skill for advancement or a push in the character sheet
-beside the voice controls. An older build of the plugin cannot read a character
-saved that way. If you install an older build again:
+beside the voice controls. A build from before such a change cannot read a
+character saved since. If you install an older build again:
 
 - the character is missing from its player's list on the "Dragonbane" page and
   from the party on the "GM" page; a page that still shows it from before
@@ -224,8 +228,8 @@ saved that way. If you install an older build again:
 Nothing is deleted: install the newer build again and every character is back.
 A character not saved since the update still works in the older build.
 Players reload the page afterwards, as after an update: a tab that still runs
-the newer client code expects abilities on every character and does not work
-with what the older build sends.
+the newer client code expects abilities and death rolls on every character and
+does not work with what the older build sends.
 
 ### Renamed commands
 
@@ -308,7 +312,13 @@ up as described under Requirements, and the plugin switched on.
    bar, the six conditions and the last roll's result. Type a number into "HP"
    or "WP" and press Enter or leave the field to set it (it is held to 0 and the
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each
-   condition is a button that is on or off. Every change is saved at once and
+   condition is a button that is on or off. At 0 HP a line "Death rolls" appears
+   below "HP", with three circles each for "Successes" and "Failures": roll your
+   CON with `/check` (step 8), then click the next circle; a click on the last
+   filled one takes it back. The plugin does not see damage taken at 0 HP, so
+   click a failure for it yourself. With HP above 0 the line goes and both
+   counts start again at 0. After three successes or failures nothing happens by
+   itself: type the HP you regain into "HP". Every change is saved at once and
    shown on your voice card and the "GM" page. Below it, "Next roll" offers "No
    boon or bane", "Boon" and "Bane" (the arrow keys move between them); choose
    one first if it applies, it goes back to "No boon or bane" after each roll.
@@ -366,7 +376,9 @@ up as described under Requirements, and the plugin switched on.
    Anyone but the game master gets an error when using `/combat`.
 4. Open the "GM" page: the party table lists every character with its player, hit
    points, willpower, conditions, movement and damage bonus, live as players
-   change their sheets. Click a
+   change their sheets. At 0 HP the "HP" column also shows the death rolls, e.g.
+   "Death rolls: 1/3 successes, 0/3 failures"; "Edit sheet" has a field for each
+   count then. Click a
    name to open the whole sheet in a panel, to read; "Edit sheet" below "Played
    by" makes it a form to edit and save, and a click on an entry opens its card,
    as on the "Dragonbane" page. "Only my voice channel" narrows the list

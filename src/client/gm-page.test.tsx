@@ -122,6 +122,28 @@ test("each row shows player, pools, conditions in words, movement and damage bon
   expect(cells("Brann")).toEqual(["Unknown user (#8)", "9 / 14", "11 / 11", "None", "10", "None"]);
 });
 
+test("at 0 HP the HP cell and the open panel tell the death rolls, follow a push without a reload, and lose the line with HP above 0", async () => {
+  const dying = (failures: number) => ({ ...brann, hp: { current: 0, max: 14 }, deathRolls: { successes: 0, failures } });
+  const inPanel = () => container.querySelector('[data-sheet] [role="meter"]')?.nextElementSibling?.textContent;
+  await mount([asta, dying(1)]);
+  await click(button("Brann"));
+  const line = rowOf("Brann")!.querySelectorAll("td")[1]!.querySelector("p")!;
+  // the cell itself keeps its numbers on one line
+  expect([line.parentElement!.style.whiteSpace, line.style.whiteSpace]).toEqual(["nowrap", "normal"]);
+  const seen = [[cells("Asta")[1], cells("Brann")[1], inPanel()]];
+  act(() => sdk.push({ type: "character", character: dying(2), active: true }));
+  seen.push([cells("Asta")[1], cells("Brann")[1], inPanel()]);
+  act(() => sdk.push({ type: "character", character: { ...brann, hp: { current: 3, max: 14 } }, active: true }));
+  seen.push([cells("Asta")[1], cells("Brann")[1], inPanel()]);
+
+  expect(seen).toEqual([
+    ["9 / 14", "0 / 14Death rolls: 0/3 successes, 1/3 failures", "Death rolls: 0/3 successes, 1/3 failures"],
+    ["9 / 14", "0 / 14Death rolls: 0/3 successes, 2/3 failures", "Death rolls: 0/3 successes, 2/3 failures"],
+    ["9 / 14", "3 / 14", undefined],
+  ]);
+  expect(partyRequests()).toHaveLength(1);
+});
+
 test("an active character's name carries an Active badge, another one's none", async () => {
   await mount([asta, { ...brann, active: false }]);
   const badge = (name: string) => rowOf(name)?.querySelector("th [data-badge]")?.textContent;

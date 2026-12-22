@@ -2,6 +2,7 @@ import {
   ABILITY_KINDS,
   ATTRIBUTE_KEYS,
   CONDITION_ATTRIBUTE,
+  MAX_DEATH_ROLLS,
   type Ability,
   type AttributeKey,
   type ConditionKey,
@@ -11,7 +12,7 @@ import {
   type Skill,
   type Weapon,
 } from "../../contract";
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { findHeroic, findSkill, HEROIC_ABILITIES, SKILLS, type HeroicEntry, type SkillEntry } from "../../content";
 import { LANGUAGES, TEXTS, type Language, type Texts } from "../../texts";
 import { useLanguage, useTexts } from "../language";
@@ -129,26 +130,48 @@ export function SheetPools(props: SheetBlockProps) {
   return (
     <Section title={t.sheet.pools} props={props}>
       {pools.map(({ key, label }) => (
-        <div key={key} style={rowStyle}>
-          <NumberField
-            path={`${key}.current`}
-            label={t.sheet.poolCurrent(label)}
-            value={character[key].current}
-            min={0}
-            max={character[key].max}
-            onChange={(current) => onChange({ [key]: { current } })}
-          />
-          <NumberField
-            path={`${key}.max`}
-            label={t.sheet.poolMax(label)}
-            value={character[key].max}
-            min={1}
-            max={30}
-            onChange={(max) => onChange({ [key]: { max } })}
-          />
-        </div>
+        <Fragment key={key}>
+          <div style={rowStyle}>
+            <NumberField
+              path={`${key}.current`}
+              label={t.sheet.poolCurrent(label)}
+              value={character[key].current}
+              min={0}
+              max={character[key].max}
+              onChange={(current) => onChange({ [key]: { current } })}
+            />
+            <NumberField
+              path={`${key}.max`}
+              label={t.sheet.poolMax(label)}
+              value={character[key].max}
+              min={1}
+              max={30}
+              onChange={(max) => onChange({ [key]: { max } })}
+            />
+          </div>
+          {key === "hp" && character.hp.current === 0 && <DeathRollFields {...props} />}
+        </Fragment>
       ))}
     </Section>
+  );
+}
+
+function DeathRollFields({ character, onChange }: SheetBlockProps) {
+  const t = useTexts().deathRolls;
+  return (
+    <div style={rowStyle}>
+      {(["successes", "failures"] as const).map((key) => (
+        <NumberField
+          key={key}
+          path={`deathRolls.${key}`}
+          label={t.count[key]}
+          value={character.deathRolls[key]}
+          min={0}
+          max={MAX_DEATH_ROLLS}
+          onChange={(count) => onChange({ deathRolls: { [key]: count } })}
+        />
+      ))}
+    </div>
   );
 }
 

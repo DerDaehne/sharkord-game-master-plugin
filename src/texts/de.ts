@@ -17,6 +17,15 @@ export const de = {
     disheartened: "Verzagt",
   },
   pools: { hp: "TP", wp: "WP" },
+  // "Todeswurf" is unconfirmed: the chapter on damage and death was not at hand; a human corrects it.
+  deathRolls: {
+    title: "Todeswürfe",
+    successes: "Erfolge",
+    failures: "Fehlschläge",
+    count: { successes: "Todeswurf-Erfolge", failures: "Todeswurf-Fehlschläge" },
+    circle: (count: string, circle: number, max: number) => `${count}: ${circle} von ${max}`,
+    tally: (successes: number, failures: number, max: number) => `Todeswürfe: ${successes}/${max} Erfolge, ${failures}/${max} Fehlschläge`,
+  },
   outcomes: { success: "Erfolg", failure: "Fehlschlag", dragon: "Drache", demon: "Dämon" },
   damageBonuses: { none: "keiner", d4: "d4", d6: "d6" },
   abilityKinds: { innate: "Angeborene Fähigkeit", heroic: "Heroisches Talent" },

@@ -251,6 +251,38 @@ test("a rejected save stays in the form, focuses its field, scrolled into view, 
   expect([button("Edit sheet") === undefined, hasBar(), statusTexts()]).toEqual([true, true, ["", ""]]);
 });
 
+test("the death roll fields come with 0 HP in the draft and go with HP above 0, and Save sends HP and the changed count", async () => {
+  answerSaves({ ...asta, hp: { current: 0, max: 14 }, deathRolls: { successes: 0, failures: 2 } });
+  const hasFields = () => textsOf(container, "label").filter((label) => label!.startsWith("Death roll")).length;
+  await mount([asta]);
+  await editSheet();
+  const shown = [hasFields()];
+  typeInto(field("HP current"), "0");
+  shown.push(hasFields());
+  typeInto(field("HP current"), "3");
+  shown.push(hasFields());
+  typeInto(field("HP current"), "0");
+  typeInto(field("Death roll failures"), "2");
+  await press(button("Save"));
+
+  expect(shown).toEqual([0, 2, 0]);
+  expect(sdk.payloads[sdk.calls.indexOf("char.update")]).toEqual({ characterId: asta.id, patch: { hp: { current: 0 }, deathRolls: { failures: 2 } } });
+  expect(container.querySelector('[role="meter"]')?.nextElementSibling?.textContent).toBe("Death rolls: 0/3 successes, 2/3 failures");
+});
+
+test("a rejected death roll count is marked at its field, which has the focus", async () => {
+  reject("char.update", "deathRolls.successes: Must be a whole number from 0 to 3.");
+  await mount([{ ...asta, hp: { current: 0, max: 14 } }]);
+  await editSheet();
+  typeInto(field("Death roll successes"), "9");
+  await press(button("Save"));
+
+  const successes = field("Death roll successes");
+  expect([successes.getAttribute("aria-invalid"), hasFocus(successes)]).toEqual(["true", true]);
+  expect(document.getElementById(successes.getAttribute("aria-describedby")!)?.textContent).toBe("Must be a whole number from 0 to 3.");
+  expect(field("Death roll failures").hasAttribute("aria-invalid")).toBe(false);
+});
+
 test("a rejection of a skill that is not saved yet lands at that skill's field", async () => {
   reject("char.update", "skills[1].name: Must be 1 to 40 characters long.");
   await mount([asta]);
