@@ -2,6 +2,7 @@
 import { Button } from "@sharkord/ui/src/components/button";
 import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
 import { isCharChanged, type CharacterPatch, type CharacterView } from "../../contract";
+import type { Texts } from "../../texts";
 import { useTexts } from "../language";
 import { cardButton, cardSection, cardTitle, Chevron, type CardKind } from "../sheet/card";
 
@@ -16,13 +17,27 @@ const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 }
 // As high as the rest of its row, never higher: the rows without a button of their own would grow, and fewer of them would show.
 const cardButtonStyle: CSSProperties = { flex: "none", alignSelf: "stretch", width: 36, height: "auto" };
 
-// The server's message as it came, behind the client's own prefix; a change that came first gets a shorter line, as the new values show already.
+/** The server's message with the field it is about ("gear[3].name: …") named as the sheet names it. */
+export function inPlayersWords(message: string, t: Texts) {
+  const fields: { [Field in keyof CharacterPatch]: string } = {
+    hp: t.pools.hp,
+    wp: t.pools.wp,
+    conditions: t.gm.conditions,
+    deathRolls: t.deathRolls.title,
+    coins: t.sheet.coins,
+    gear: t.voice.tabs.gear,
+    notes: t.sheet.notes,
+  };
+  return message.replace(/^(\w+)[\w.[\]]*(?=: )/, (path, field) => fields[field as keyof CharacterPatch] ?? path);
+}
+
+// The server's message behind the client's own prefix; a change that came first gets a shorter line, as the new values show already.
 export function SaveError({ error }: { error: string | undefined }) {
   const t = useTexts();
   if (!error) return null;
   return (
     <p role="alert" style={errorStyle}>
-      {isCharChanged(error) ? t.voice.changedMeanwhile : t.common.notSaved(error)}
+      {isCharChanged(error) ? t.voice.changedMeanwhile : t.common.notSaved(inPlayersWords(error, t))}
     </p>
   );
 }

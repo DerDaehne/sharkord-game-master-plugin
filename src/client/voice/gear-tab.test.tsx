@@ -170,7 +170,7 @@ test("a refused entry shows the server's reason, and its name stays in the field
     throw new Error(`gear: ${en.server.fields.atMostEntries(50)}`);
   };
   await add("Beer mug");
-  expect([alertText(), addField().value, shownRows().length]).toEqual([`Not saved: gear: ${en.server.fields.atMostEntries(50)}`, "Beer mug", 3]);
+  expect([alertText(), addField().value, shownRows().length]).toEqual([`Not saved: Gear: ${en.server.fields.atMostEntries(50)}`, "Beer mug", 3]);
 });
 
 test("what is typed while an entry is being added stays in the field", async () => {
