@@ -13,7 +13,7 @@ import {
   type Entry,
   type RandomBelow,
 } from "./combat-core";
-import { CharacterStore, voiceUserIds, type Characters } from "./characters";
+import { CharacterStore, isInVoice, voiceUserIds, type Characters } from "./characters";
 import { answerInCallerLanguage, inCallerLanguage, type Answer, type Languages } from "./language";
 import { COMBAT_PERMISSION, isGm } from "./rights";
 import { createWriteQueue, type WriteQueue } from "./write-queue";
@@ -107,7 +107,7 @@ class CombatCommand {
   state = async (invoker: TInvokerContext, payload: unknown): Promise<InitiativeProps | null> => {
     const { channelId } = (payload ?? {}) as { channelId?: unknown };
     if (!Number.isInteger(channelId)) throw new TextError("channelId", (t) => t.server.fields.wholeNumber);
-    if (channelId !== invoker.currentVoiceChannelId) throw new TextError("", (t) => t.server.characters.notInVoice);
+    if (!isInVoice(this.ctx, channelId as number, invoker.userId)) throw new TextError("", (t) => t.server.characters.notInVoice);
     return this.combatIn(channelId as number);
   };
 

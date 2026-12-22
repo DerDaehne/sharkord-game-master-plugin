@@ -11,7 +11,9 @@ type VoiceStatePush = Extract<CharacterPush, { type: "voiceState" }>;
 type States = Map<number, PublicCharacterState>;
 
 // The public state of everyone with an active character in the viewer's voice
-// channel, shared by every card and row: one snapshot per channel, then pushes.
+// channel, shared by every card and row: one snapshot per channel, then pushes. The
+// server also pushes everyone's on a join, so a snapshot refused before the join or
+// missed changes after a reconnect are made up for.
 let states: States = new Map();
 let loadedChannelId: number | undefined;
 let loadRun = 0;

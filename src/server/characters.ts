@@ -240,7 +240,7 @@ class CharacterActions {
     await this.caller(invoker);
     const channelId = field(payload, "channelId");
     if (!Number.isInteger(channelId)) return reject("channelId", (t) => t.server.fields.wholeNumber);
-    if (channelId !== invoker.currentVoiceChannelId) refuse((t) => t.server.characters.notInVoice);
+    if (!isInVoice(this.ctx, channelId as number, invoker.userId)) refuse((t) => t.server.characters.notInVoice);
     const states = await Promise.all(
       voiceUserIds(this.ctx, channelId as number).map(async (userId) => {
         const character = await this.store.activeCharacterOf(userId);
@@ -251,8 +251,14 @@ class CharacterActions {
     return this.showsValues(channelId as number) ? states.filter(isDefined) : [];
   };
 
-  // Those who stayed in the channel may still hold the values from an earlier visit, so a join always says something.
-  onJoinedVoice = ({ userId, channelId }: VoiceMember): Promise<void> => this.tellVoice({ userId, channelId });
+  /**
+   * Those who stayed in the channel may still hold the joiner's values from an earlier visit, so a join always
+   * says something. The joiner gets everyone else's: a client asks for the snapshot before the host has
+   * finished its join, and not again after a reconnect, which joins anew.
+   */
+  onJoinedVoice = async ({ userId, channelId }: VoiceMember): Promise<void> => {
+    await Promise.all([this.tellVoice({ userId, channelId }), this.tellJoiner(userId, channelId)]);
+  };
 
   /** Takes the values off those who stay, so nothing old shows for a moment when the user comes back. */
   onLeftVoice = ({ userId, channelId }: VoiceMember): Promise<void> =>
@@ -270,6 +276,24 @@ class CharacterActions {
     this.queue.run(userId, async () => {
       const character = await this.store.activeCharacterOf(userId);
       await this.announce.voiceStateOrClear(channelId, userId, character ? publicState(character) : null);
+    });
+
+  // Whoever has an active character but is not in the channel is cleared: they may have left while the joiner was away.
+  private async tellJoiner(joinerId: number, channelId: number): Promise<void> {
+    const pointers = await this.store.listAll(ACTIVE_PREFIX);
+    const players = pointers.map(({ key }) => Number(key.slice(ACTIVE_PREFIX.length)));
+    const others = new Set([...players, ...voiceUserIds(this.ctx, channelId)]);
+    others.delete(joinerId);
+    await Promise.all([...others].map((userId) => this.tellJoinerAbout(userId, joinerId, channelId)));
+  }
+
+  // In the queue of the user it is about, as tellVoice, and who is in the channel is asked after the read.
+  private tellJoinerAbout = (userId: number, joinerId: number, channelId: number): Promise<void> =>
+    this.queue.run(userId, async () => {
+      const character = await this.store.activeCharacterOf(userId);
+      if (!isInVoice(this.ctx, channelId, joinerId)) return;
+      const state = character && isInVoice(this.ctx, channelId, userId) ? publicState(character) : null;
+      await this.announce.voiceStateToJoiner(joinerId, channelId, userId, state);
     });
 
   private async caller(invoker: TInvokerContext): Promise<Caller> {
@@ -320,6 +344,12 @@ export function voiceUserIds(ctx: Context, channelId: number): number[] {
     return [];
   }
 }
+
+/**
+ * Whether the user is connected to the channel. Asked of the host, not read from the caller's
+ * currentVoiceChannelId, which stays set when the server takes someone out of voice.
+ */
+export const isInVoice = (ctx: Context, channelId: number, userId: number) => voiceUserIds(ctx, channelId).includes(userId);
 
 export class CharacterStore {
   constructor(private readonly ctx: Context) {}
@@ -410,13 +440,20 @@ class Announcer {
     );
   }
 
+  /** voiceStateOrClear for one member of the channel, who has just joined it. */
+  voiceStateToJoiner(joinerId: number, channelId: number, userId: number, state: PublicCharacterState | null) {
+    return this.safely(async () =>
+      this.ctx.push.toUser(joinerId, { type: "voiceState", userId, state: this.showsValues(channelId) ? state : null }),
+    );
+  }
+
   private async toOwnerAndGms(ownerUserId: number, data: CharacterPush) {
     const gms = gmUserIds(await this.ctx.users.list(), this.gmRoleId());
     this.ctx.push.toUsers([...new Set([ownerUserId, ...gms])], data);
   }
 
   private async toOwnersVoiceChannel(userId: number, state: PublicCharacterState | null) {
-    const channel = (await voiceChannels(this.ctx)).find(({ id }) => voiceUserIds(this.ctx, id).includes(userId));
+    const channel = (await voiceChannels(this.ctx)).find(({ id }) => isInVoice(this.ctx, id, userId));
     if (channel && this.showsValues(channel.id)) this.ctx.push.toVoiceChannel(channel.id, { type: "voiceState", userId, state });
   }
 

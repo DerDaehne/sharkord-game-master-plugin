@@ -248,7 +248,7 @@ test.each(OLD_RECORDS)("a change the server writes itself, the advancement mark 
 test.each(OLD_RECORDS)("joining voice with a version %i active character pushes its public state", async (_, text) => {
   const { events, pushes } = await setup(text);
   await events.get("user:joined_voice")!({ userId: ALICE, channelId: VOICE });
-  const names = pushes.flatMap(({ data }) => (data.type === "voiceState" ? [data.state?.name ?? null] : []));
+  const names = pushes.flatMap(({ to, data }) => (to === "voice" && data.type === "voiceState" ? [data.state?.name ?? null] : []));
   expect(names).toEqual(["Ylva Grünwald"]);
 });
 

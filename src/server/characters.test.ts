@@ -183,12 +183,23 @@ test("voiceState for a channel the caller is not connected to is rejected", asyn
   expect(await rejection(call("char.voiceState", GM, { channelId: VOICE }, { currentVoiceChannelId: 21 }))).toBe(NOT_IN_VOICE);
 });
 
-test("without a voice runtime voiceState and listParty with voiceOnly return an empty list", async () => {
+// The host leaves currentVoiceChannelId as it was when it takes someone out of voice.
+test("voiceState is rejected once the server took the caller out of the channel", async () => {
+  const { call, voice } = await setup();
+  const ask = () => call("char.voiceState", ALICE, { channelId: VOICE }, { currentVoiceChannelId: VOICE });
+  expect(await ask()).toEqual([]);
+
+  voice.set(VOICE, [BOB]);
+
+  expect(await rejection(ask())).toBe(NOT_IN_VOICE);
+});
+
+test("without a voice runtime nobody is connected: voiceState is rejected and listParty with voiceOnly is empty", async () => {
   const { call, create } = await setup({ voice: new Map() });
   await create(ALICE, "Ylva");
   const inVoice = { currentVoiceChannelId: VOICE };
 
-  expect(await call("char.voiceState", ALICE, { channelId: VOICE }, inVoice)).toEqual([]);
+  expect(await rejection(call("char.voiceState", ALICE, { channelId: VOICE }, inVoice))).toBe(NOT_IN_VOICE);
   expect(await call("char.listParty", GM, { voiceOnly: true }, inVoice)).toEqual([]);
 });
 
@@ -761,8 +772,8 @@ test("who leaves takes the values along, and brings them back to a channel that 
   expect(onReturn).toMatchObject([{ type: "voiceState", userId: ALICE, state: { characterId: id } }]);
 });
 
-test("a sheet saved while its owner joins is not overwritten by the values read before it", async () => {
-  const { ctx, call, create, events, pushes } = await setup();
+test.each([["its owner", ALICE], ["someone else", GM]])("a sheet saved while %s joins is not overwritten by the values read before it", async (_who, joiner) => {
+  const { ctx, call, create, events, pushes } = await setup({ voice: new Map([[VOICE, [ALICE, GM]]]) });
   const alices = await create(ALICE, "Ylva");
   pushes.length = 0;
   const { get } = ctx.storage;
@@ -778,14 +789,78 @@ test("a sheet saved while its owner joins is not overwritten by the values read 
     return value;
   };
 
-  const joining = events.get("user:joined_voice")!({ userId: ALICE, channelId: VOICE });
+  const joining = events.get("user:joined_voice")!({ userId: joiner, channelId: VOICE });
   await Bun.sleep(1);
   const saving = call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 2 } } });
   await Bun.sleep(5);
   answerJoin();
   await Promise.all([joining, saving]);
 
-  expect(voicePushes(pushes).at(-1)?.data).toMatchObject({ userId: ALICE, state: { hp: { current: 2 } } });
+  const about = pushes.filter(({ data }) => data.type === "voiceState" && data.userId === ALICE);
+  expect(about.at(-1)?.data).toMatchObject({ state: { hp: { current: 2 } } });
+});
+
+/** What the server told GM alone about the others, by user id: the last state of each, reduced to its name and HP. */
+function toldJoiner(pushes: SentPush[]) {
+  const told = pushes.flatMap((push) => (push.to === "users" && push.data.type === "voiceState" ? [{ userIds: push.userIds, ...push.data }] : []));
+  expect(told.filter(({ userIds }) => userIds.join() !== String(GM))).toEqual([]);
+  return Object.fromEntries(told.map(({ userId, state }) => [userId, state && `${state.name} ${state.hp.current}`]));
+}
+
+test("who joins is told the current values of everyone in the channel, and that the others who play are not there", async () => {
+  const { call, create, voice, events, pushes } = await setup({ voice: new Map([[VOICE, [ALICE, BOB, OWNER]], [21, [NEIGHBOUR]]]) });
+  const alices = await create(ALICE, "Ylva");
+  await create(BOB, "Brann");
+  await create(NEIGHBOUR, "Elsewhere");
+  // While GM is away ALICE is hurt and BOB plays no character any more.
+  await call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 4 } } });
+  await call("char.setActive", BOB, { characterId: null });
+  voice.set(VOICE, [ALICE, BOB, OWNER, GM]);
+  pushes.length = 0;
+
+  await events.get("user:joined_voice")!({ userId: GM, channelId: VOICE });
+
+  expect(toldJoiner(pushes)).toEqual({ [ALICE]: "Ylva 4", [BOB]: null, [OWNER]: null, [NEIGHBOUR]: null });
+  expect(voicePushes(pushes)).toEqual([{ channelId: VOICE, data: { type: "voiceState", userId: GM, state: null } }]);
+});
+
+test("who joins a channel left out by the setting is told no values", async () => {
+  const { create, voice, settings, events, pushes } = await setup();
+  await create(ALICE, "Ylva");
+  await create(BOB, "Brann");
+  settings.valueChannels = [OTHER_VOICE];
+  voice.set(VOICE, [ALICE, BOB, GM]);
+  pushes.length = 0;
+
+  await events.get("user:joined_voice")!({ userId: GM, channelId: VOICE });
+
+  expect(toldJoiner(pushes)).toEqual({ [ALICE]: null, [BOB]: null });
+});
+
+test("who leaves while the values for a joiner are read is told to that joiner as gone", async () => {
+  const { create, voice, events, pushes } = await setup({ slowStorage: true });
+  await create(ALICE, "Ylva");
+  voice.set(VOICE, [ALICE, GM]);
+  pushes.length = 0;
+
+  const joining = events.get("user:joined_voice")!({ userId: GM, channelId: VOICE });
+  voice.set(VOICE, [GM]);
+  await joining;
+
+  expect(toldJoiner(pushes)).toEqual({ [ALICE]: null });
+});
+
+test("who left again while the values were read is told nothing", async () => {
+  const { create, voice, events, pushes } = await setup({ slowStorage: true });
+  await create(ALICE, "Ylva");
+  voice.set(VOICE, [ALICE, GM]);
+  pushes.length = 0;
+
+  const joining = events.get("user:joined_voice")!({ userId: GM, channelId: VOICE });
+  voice.set(VOICE, [ALICE]);
+  await joining;
+
+  expect(toldJoiner(pushes)).toEqual({});
 });
 
 test("another setting saved pushes nothing", async () => {

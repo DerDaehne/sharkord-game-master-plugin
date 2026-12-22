@@ -438,14 +438,15 @@ test("combat.state answers only who is in that voice channel, in the caller's la
   const refusal = async (channelId: unknown, invoker: Partial<TInvokerContext> = {}) =>
     ((await state(channelId, invoker).catch((thrown) => thrown)) as Error).message;
 
-  expect(await refusal(VOICE, { currentVoiceChannelId: undefined })).toBe("You are not connected to this voice channel.");
-  expect(await refusal(VOICE, { currentVoiceChannelId: 11 })).toBe("You are not connected to this voice channel.");
-  // The game master gets no exception, and the tracker's text channel is no voice channel.
-  expect(await refusal(VOICE, { userId: GM_ID, currentVoiceChannelId: 11 })).toBe("You are not connected to this voice channel.");
+  // Taken out by the server, where the host leaves currentVoiceChannelId as it was. The game master gets no exception.
+  fake.voice.set(VOICE, [PLAYER_B]);
+  expect(await refusal(VOICE)).toBe("You are not connected to this voice channel.");
+  expect(await refusal(VOICE, { userId: GM_ID })).toBe("You are not connected to this voice channel.");
+  // The tracker's text channel is no voice channel.
   expect(await refusal(CHANNEL)).toBe("You are not connected to this voice channel.");
   expect(await refusal(undefined, { currentVoiceChannelId: undefined })).toBe("channelId: Must be a whole number.");
   fake.userData.set(PLAYER, { language: "de" });
-  expect(await refusal(VOICE, { currentVoiceChannelId: 11 })).toBe("Du bist nicht mit diesem Voice-Kanal verbunden.");
+  expect(await refusal(VOICE)).toBe("Du bist nicht mit diesem Voice-Kanal verbunden.");
 });
 
 test("a combat stored without a voice channel is shown to no client, and next and end still work on it", async () => {
@@ -533,7 +534,7 @@ test("joining the voice channel pushes the running combat there once, beside the
 
   await join(PLAYER);
 
-  const inOrder = fake.pushes.toSorted((a, b) => a.data.type.localeCompare(b.data.type));
+  const inOrder = fake.pushes.filter(({ to }) => to === "voice").toSorted((a, b) => a.data.type.localeCompare(b.data.type));
   expect(inOrder).toEqual([
     { to: "voice", channelId: VOICE, data: { type: "combat", channelId: VOICE, combat: { round, current, participants } } },
     { to: "voice", channelId: VOICE, data: { type: "voiceState", userId: PLAYER, state: null } },
@@ -579,7 +580,7 @@ test("a combat in another voice channel is not shown in this one", async () => {
   await run({ ...gmInvoker, currentVoiceChannelId: 11 }, { sub: "start" });
 
   expect(await state(VOICE)).toBeNull();
-  expect((await state(11, { currentVoiceChannelId: 11 }))!.participants.map(({ userId }) => userId)).toEqual([PLAYER_B]);
+  expect((await state(11, { userId: PLAYER_B, currentVoiceChannelId: 11 }))!.participants.map(({ userId }) => userId)).toEqual([PLAYER_B]);
 });
 
 test("a combat whose text channel was deleted, where nobody can end it, is no longer shown", async () => {
