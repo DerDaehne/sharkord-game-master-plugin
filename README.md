@@ -45,7 +45,8 @@ What works:
   open channel and says its result, a Dragon or Demon marks the skill for
   advancement, a failed check can be pushed once for a condition you choose, and
   "Use" beside an ability spends its WP; the tab "Fight" shows movement, damage
-  bonus, armor, helmet and weapons; the whole sheet is edited on the page
+  bonus, armor, helmet and weapons, each weapon with a button for its attack and
+  one for its damage; the whole sheet is edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
@@ -363,9 +364,22 @@ up as described under Requirements, and the plugin switched on.
    "Back" or Esc leads back to the list, a click on a tab does too. The tab
    "Fight" shows your movement, damage bonuses and the ratings of armor and
    helmet, and below them each weapon with its damage, range, durability and
-   grip; the arrow beside armor, helmet or a weapon opens its card. The whole sheet is edited on the
-   "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
-   there.
+   grip; the arrow beside armor, helmet or a weapon opens its card. Each weapon,
+   and its card, has two buttons that say what they roll. "Attack · Swords 14"
+   rolls the weapon's skill like a click on the skill, with the boon or bane you
+   chose, the mark and the offer to push; a shield uses your best STR-based melee
+   skill. "Damage 2d8 + d4" rolls the weapon's damage plus the damage bonus of the
+   attribute that skill is based on, for ranged weapons too; a weapon with the
+   feature "No damage bonus" (or "Kein Schadensbonus"), such as a crossbow, gets
+   none. The result reads "Damage Broadsword: 11 (2d8 + d4)", and the card in the
+   channel names the weapon. For a weapon the plugin does not know, pick its skill
+   under "Skill" first: until then it has no attack and its damage no bonus; the
+   choice is remembered on this device for this character. A damage such as "2d8",
+   "2W8" or "D8+1" can be rolled; any other text shows "Damage not readable as a
+   roll". Not included: the extra damage a Dragon on the attack can bring, a
+   weapon's STR requirement, its durability and a change of grip; roll or note
+   those yourself. The whole sheet is edited on the "Dragonbane" page: "Open the
+   Dragonbane page" closes the panel and takes you there.
    "Active character" switches between your characters. "No character" there, or
    "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
    voice card for everyone at once; the character itself stays as it is, and
