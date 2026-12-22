@@ -552,12 +552,10 @@ function AbilityList({ rows }: { rows: IndexedAbility[] }) {
   );
 }
 
-/** What stands beside an ability's name: what it asks for where the catalog knows it, else its kind. */
+/** What stands beside an ability's name: what it asks for where the catalog names something, else its kind. */
 function abilityNote(t: Texts, language: Language, { name, kind }: Ability): string {
   const catalog = kind === "heroic" ? findHeroic(name) : undefined;
-  if (!catalog) return t.abilityKinds[kind];
-  const text = requirementText(t, language, catalog);
-  return catalog.requirement ? text : `${t.card.requirement}: ${text}`;
+  return catalog?.requirement ? requirementText(t, language, catalog) : t.abilityKinds[kind];
 }
 
 function AbilityLine({ ability, index }: IndexedAbility) {

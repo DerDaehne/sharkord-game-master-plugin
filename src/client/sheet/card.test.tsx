@@ -129,9 +129,22 @@ test("a screen reader hears the word in place of the sign", () => {
   expect([textsOf(met, '[aria-hidden="true"]'), textsOf(met, ".sr-only")]).toEqual([["✓"], ["met"]]);
 });
 
-test("the character's value and its sign stay on one line", () => {
+test("the character's own value goes to the next line as a whole, and value and sign never part", () => {
   const requirement = valueOf(cardOf(talented("Defensive", [skill("Knives", { value: 12 })]), "ability", 0, "Defensive"), "Requirement")!;
-  expect(Array.from(requirement.querySelectorAll<HTMLElement>("[style]"), (part) => [part.textContent, part.style.whiteSpace])).toEqual([["Knives 12 ✓met)", "nowrap"]]);
+  expect(Array.from(requirement.querySelectorAll<HTMLElement>("[style]"), (part) => [part.textContent, part.style.display, part.style.whiteSpace])).toEqual([
+    ["(Asta: Knives 12 ✓met)", "inline-block", ""],
+    ["Knives 12 ✓met)", "", "nowrap"],
+  ]);
+});
+
+test.each([
+  ["Wuchtschlag", "Beliebige Nahkampffertigkeit auf STÄ 12 (Asta: —)"],
+  ["Meisterzauberer", "Beliebige Magieschule 12"],
+  ["Veteran", "Beliebige Waffenfertigkeit 12 (Asta: —)"],
+  ["Schlachtruf", "keine"],
+])("in German %s asks for %p", (name, text) => {
+  setUserData({ language: "de" });
+  expect(valueOf(cardOf(talented(name, []), "ability", 0, name), "Voraussetzung")?.textContent).toBe(text);
 });
 
 test("a character without a name is addressed", () => {
@@ -143,6 +156,7 @@ test("a character without a name is addressed", () => {
 
 test.each([
   ["Double Slash", " 3 ", " 3 ", undefined],
+  ["Double Slash", "03", "03", undefined],
   ["Double Slash", "2", "2 Rulebook: 3 WP", "Rulebook: 3 WP"],
   ["Double Slash", "", "— Rulebook: 3 WP", "Rulebook: 3 WP"],
   ["Catlike", "Variabel", "Variabel", undefined],
@@ -150,6 +164,7 @@ test.each([
   ["Catlike", "1", "1 Rulebook: variable", "Rulebook: variable"],
   ["Focused", "", "—", undefined],
   ["Focused", "—", "—", undefined],
+  ["Focused", "0", "0", undefined],
   ["Focused", "1", "1 Rulebook: —", "Rulebook: —"],
 ])("%s with the cost %p on the sheet reads %p", (name, wpCost, text, muted) => {
   const cost = valueOf(cardOf(talented(name, [], wpCost), "ability", 0, name), "WP")!;
@@ -231,13 +246,15 @@ test.each([
 
 const packed = (name: string, quantity = 2) => ({ ...nils, gear: [{ name, quantity }] });
 
-test("an item of the catalog shows the sheet's quantity, its price, text and page; one of the player's own only the quantity", () => {
+test("an item of the catalog shows the sheet's quantity, its price, text and page; one of the player's own, or a weapon among the gear, only the quantity", () => {
   const torch = cardOf(packed("Torch"), "item", 0, "Torch");
   expect(readCard(torch)).toEqual(["Torch", "Item", "Quantity 2", "Price 5 copper"]);
   expect(textsOf(torch, "p").slice(1)).toEqual([findGear("Torch")!.text.en, "Rulebook p. 78 (German edition)"]);
-  const own = cardOf(packed("Juggling balls"), "item", 0, "Juggling balls");
-  expect(readCard(own)).toEqual(["Juggling balls", "Item", "Quantity 2"]);
-  expect(textsOf(own, "p").slice(1)).toEqual(["No short text for this entry."]);
+  for (const name of ["Juggling balls", "Dagger"]) {
+    const plain = cardOf(packed(name), "item", 0, name);
+    expect(readCard(plain)).toEqual([name, "Item", "Quantity 2"]);
+    expect(textsOf(plain, "p").slice(1)).toEqual(["No short text for this entry."]);
+  }
 });
 
 test.each([

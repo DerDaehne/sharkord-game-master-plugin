@@ -20,6 +20,7 @@ import {
 import type { Ability, Character, GearItem, Protection, Skill, Weapon } from "../../contract";
 import { TEXTS, type Language, type Texts } from "../../texts";
 import { useLanguage, useTexts } from "../language";
+import { wpCostOf } from "./controls";
 
 const MUTED_XS = "text-xs text-muted-foreground";
 const cardStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 8, minWidth: 0 };
@@ -155,15 +156,15 @@ type OwnValueProps = { character: Character; /** absent where the sheet has noth
 function OwnValue({ character, value, met }: OwnValueProps) {
   const t = useTexts().card;
   const sign = met ? <Sign sign="✓" word={t.met} /> : <Sign sign="✗" word={t.notMet} />;
+  // The parenthesis goes to the next line as a whole; one too long for a line breaks inside, but not between value and sign.
   return (
-    <>
+    <span style={{ display: "inline-block" }}>
       ({character.name.trim() || t.you}:{" "}
-      {/* a sign alone on the next line would read as nobody's */}
       <span style={{ whiteSpace: "nowrap" }}>
         {value ?? "—"}
         {value !== undefined && <> {sign}</>})
       </span>
-    </>
+    </span>
   );
 }
 
@@ -198,12 +199,17 @@ function catalogCost(t: Texts, wp: HeroicEntry["wp"]): string {
   return wp === "variable" ? t.sheet.variableCost : String(wp);
 }
 
-/** The sheet's cost, which counts; beside it the rulebook's where the two differ, a word counting in every language. */
+/** Whether the sheet asks for the rulebook's cost: the same points, nothing for nothing, or the same word in any language. */
+function isRulebookCost(wpCost: string, wp: HeroicEntry["wp"]): boolean {
+  if (wpCostOf(wpCost) === (wp === "none" ? "passive" : wp)) return true;
+  return Object.values(TEXTS).some((texts) => catalogCost(texts, wp) === wpCost.trim().toLowerCase());
+}
+
+/** The sheet's cost, which counts; beside it the rulebook's where the two differ. */
 function AbilityCost({ wpCost, wp }: { wpCost: string; wp: HeroicEntry["wp"] }) {
   const t = useTexts();
   const cost = orDash(wpCost);
-  const isRulebooks = Object.values(TEXTS).some((texts) => catalogCost(texts, wp) === cost.trim().toLowerCase());
-  if (isRulebooks) return cost;
+  if (isRulebookCost(wpCost, wp)) return cost;
   const inRulebook = typeof wp === "number" ? `${wp} ${t.pools.wp}` : catalogCost(t, wp);
   return (
     <>
