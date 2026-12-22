@@ -214,6 +214,7 @@ export const de = {
     notesSaved: "Gespeichert",
     notesSaving: "Speichert …",
     saveAgain: "Erneut versuchen",
+    noAnswer: "Keine Antwort vom Server.",
     notesWait: "deine Notizen. Im Reiter „Notizen“ steht, warum.",
     notesConflict: "Nicht gespeichert: Die Notizen wurden inzwischen geändert. Welcher Text soll bleiben?",
     otherNotes: "Der andere Text",

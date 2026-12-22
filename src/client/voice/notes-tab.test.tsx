@@ -43,7 +43,8 @@ function store({ characterId, patch, expected }: Update) {
   stored[characterId] = patch.notes!;
   return viewOf(characterId);
 }
-const refuse = (message: string) => (sdk.answers["char.update"] = async () => Promise.reject(new Error(message)));
+// The server's own errors carry `data`.
+const refuse = (message: string) => (sdk.answers["char.update"] = async () => Promise.reject(Object.assign(new Error(message), { data: {} })));
 /** holds each update back until its turn is let go, in order */
 function holdUpdates() {
   const waiting: (() => void)[] = [];
@@ -260,7 +261,71 @@ test("a save whose answer was lost is no conflict on the next try", async () => 
   const lost = alertText();
   serve();
   await press(button("Try again"));
-  expect([lost, alertText(), status(), stored[asta.id]]).toEqual(["Not saved: The connection was lost.", undefined, "Saved", "New"]);
+  expect([lost, alertText(), status(), stored[asta.id]]).toEqual(["Not saved: No answer from the server.", undefined, "Saved", "New"]);
+});
+
+test("a save without an answer for ten seconds has failed: the text stays, and the next save goes through", async () => {
+  await openNotes();
+  sdk.answers["char.update"] = () => new Promise(() => {});
+  await type("New");
+  await wait(1000);
+  await type("New one");
+  await wait(9999);
+  const waiting = [status(), alertText()];
+  await wait(1);
+  const failed = [alertText(), field().value, button("Try again") !== undefined];
+  serve();
+  await type("New ones");
+  await wait(1000);
+  expect([waiting, failed]).toEqual([["Saving…", undefined], ["Not saved: No answer from the server.", "New one", true]]);
+  expect([stored[asta.id], alertText(), status()]).toEqual(["New ones", undefined, "Saved"]);
+});
+
+test("an answer after ten seconds changes nothing of what was typed since, and that is saved over it", async () => {
+  await openNotes();
+  const answer = holdUpdates();
+  await type("New");
+  await wait(11_000);
+  await type("New one");
+  await answer();
+  const late = [stored[asta.id], field().value, alertText()];
+  serve();
+  await wait(1000);
+  expect(late).toEqual(["New", "New one", "Not saved: No answer from the server."]);
+  expect([stored[asta.id], field().value, alertText(), status()]).toEqual(["New one", "New one", undefined, "Saved"]);
+});
+
+test("notes typed back to the start are saved over an unanswered text that had arrived", async () => {
+  await openNotes();
+  sdk.answers["char.update"] = async (payload) => {
+    store(payload as Update);
+    throw new Error("The connection was lost.");
+  };
+  await type("Oops");
+  await wait(1000);
+  serve();
+  await type("Old");
+  await wait(1000);
+  expect([stored[asta.id], field().value, status()]).toEqual(["Old", "Old", "Saved"]);
+});
+
+test("after a lost answer another's notes are still not overwritten", async () => {
+  await openNotes();
+  sdk.answers["char.update"] = async () => Promise.reject(new Error("The connection was lost."));
+  await type("Mine");
+  await wait(1000);
+  serve();
+  await pushNotes("Theirs");
+  await press(button("Try again"));
+  expect([stored[asta.id], field().value, alertText()]).toEqual(["Theirs", "Mine", CONFLICT]);
+});
+
+test("the server's reason names the field as the sheet does", async () => {
+  await openNotes();
+  refuse(`notes: ${en.server.fields.atMost(4000)}`);
+  await type("New");
+  await wait(1000);
+  expect(alertText()).toBe(`Not saved: Notes: ${en.server.fields.atMost(4000)}`);
 });
 
 test("the field takes 4000 characters and counts from 3800", async () => {

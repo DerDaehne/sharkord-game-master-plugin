@@ -438,9 +438,9 @@ test("the voice sheet's Notes tab is German, saved, refused, in conflict and wai
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect(status()).toBe("Speichert …");
-  sdk.answers["char.update"] = async () => Promise.reject(new Error("Kaputt."));
+  sdk.answers["char.update"] = async () => Promise.reject(new Error("Unknown error"));
   await act(async () => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-  expect(status()).toBe("Nicht gespeichert: Kaputt.Erneut versuchen");
+  expect(status()).toBe("Nicht gespeichert: Keine Antwort vom Server.Erneut versuchen");
   expect(englishLeft(voice)).toEqual([]);
 
   sdk.answers["char.update"] = async () => Promise.reject(new Error(`CHAR_CHANGED: ${TEXTS.de.server.characters.changed}`));

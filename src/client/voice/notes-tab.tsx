@@ -5,8 +5,8 @@ import type { CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { orDash } from "../sheet/card";
 import { TEXTAREA_CLASS } from "../sheet/fields";
-import { dropNotes, flushNotes, saveNotesAgain, typeNotes, useNotesDraft, type NotesDraft } from "./notes-draft";
-import { columnStyle, errorStyle, lineStyle, mutedStyle } from "./parts";
+import { dropNotes, flushNotes, NO_ANSWER, saveNotesAgain, typeNotes, useNotesDraft, type NotesDraft } from "./notes-draft";
+import { columnStyle, errorStyle, inPlayersWords, lineStyle, mutedStyle } from "./parts";
 import type { TabProps } from "./tabs";
 
 const MAX_NOTES = 4000;
@@ -109,7 +109,7 @@ function Status({ draft, onRetry }: { draft: NotesDraft | undefined; onRetry: ()
   return (
     <>
       <p role="alert" style={errorStyle}>
-        {t.common.notSaved(draft.error)}
+        {t.common.notSaved(draft.error === NO_ANSWER ? t.voice.noAnswer : inPlayersWords(draft.error, t))}
       </p>
       <Button variant="outline" size="sm" onClick={onRetry}>
         {t.voice.saveAgain}

@@ -8,14 +8,20 @@ export type NotesDraft = {
   text: string;
   /** the saved notes it was written over; it is saved only while they still stand */
   base: string;
-  /** why the last save failed */
+  /** why the last save failed: the server's words, or NO_ANSWER */
   error?: string;
+  /** what earlier saves sent without success: the server may hold any of it all the same */
+  tried?: string[];
   /** another change came first: nothing is saved until the user picks one of the two texts */
   conflict?: true;
 };
 
 /** How long the typing rests before it is saved, in ms. */
 const PAUSE = 1000;
+/** How long a save waits for its answer, in ms; the host itself takes over half a minute to give up a connection gone silent. */
+const PATIENCE = 10_000;
+/** The error of a save that nobody answered: it may have reached the server or not. */
+export const NO_ANSWER = "NO_ANSWER";
 
 // Outside any component: a draft lives on while its tab, the sheet or the voice channel is closed or another character is active.
 const drafts = new Map<string, NotesDraft>();
@@ -46,34 +52,49 @@ export async function flushNotes(characterId: string): Promise<void> {
   stopTimer(characterId);
   const draft = drafts.get(characterId);
   if (!draft || draft.conflict || saving.has(characterId)) return;
-  if (draft.text === draft.base) return setDraft(characterId, undefined);
+  // Typed back to the start, but the server may hold a text tried since.
+  if (draft.text === draft.base && !draft.tried) return setDraft(characterId, undefined);
   saving.add(characterId);
   const failure = await save(characterId, draft);
   saving.delete(characterId);
   const text = drafts.get(characterId)?.text;
   // Given up meanwhile.
   if (text === undefined) return;
-  if (failure) return setDraft(characterId, { text, base: draft.base, ...failure });
+  if (failure) return setDraft(characterId, { text, base: draft.base, tried: [...(draft.tried ?? []), draft.text], ...failure });
   setDraft(characterId, text === draft.text ? undefined : { text, base: draft.text });
   // With the timer running, the typing has not rested yet.
   if (!timers.has(characterId)) await flushNotes(characterId);
 }
 
-async function save(characterId: string, { text, base }: NotesDraft): Promise<Pick<NotesDraft, "error" | "conflict"> | undefined> {
+async function save(characterId: string, { text, base, tried }: NotesDraft): Promise<Pick<NotesDraft, "error" | "conflict"> | undefined> {
   try {
-    await characterActions.update(characterId, { notes: text }, { notes: base });
+    await inTime(characterActions.update(characterId, { notes: text }, { notes: base }));
   } catch (error) {
-    // Saved after all, by a try whose answer was lost.
-    if (savedCharacter(characterId)?.notes === text) return undefined;
     const message = errorMessage(error);
-    return isCharChanged(message) ? { conflict: true } : { error: message };
+    if (!isCharChanged(message)) return { error: isAnswer(error) ? message : NO_ANSWER };
+    const saved = savedCharacter(characterId)?.notes;
+    // Saved after all, by a try whose answer was lost.
+    if (saved === text) return undefined;
+    // The change that came first is an earlier try of ours.
+    if (saved !== undefined && tried?.includes(saved)) return save(characterId, { text, base: saved });
+    return { conflict: true };
   }
 }
 
+/** Rejects once PATIENCE is over; what `answer` brings later is no longer about the draft. */
+function inTime(answer: Promise<unknown>) {
+  let timer: ReturnType<typeof setTimeout>;
+  const silence = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(NO_ANSWER)), PATIENCE)));
+  return Promise.race([answer, silence]).finally(() => clearTimeout(timer));
+}
+
+/** Whether the server itself refused: only its errors carry `data`, a lost connection's do not. */
+const isAnswer = (error: unknown) => Boolean((error as { data?: unknown }).data);
+
 /** After a failed save, or in a conflict with the notes `over` which it then replaces. */
 export function saveNotesAgain(characterId: string, over?: string) {
-  const { text, base } = drafts.get(characterId)!;
-  setDraft(characterId, { text, base: over ?? base });
+  const { text, base, tried } = drafts.get(characterId)!;
+  setDraft(characterId, { text, base: over ?? base, tried });
   return flushNotes(characterId);
 }
 

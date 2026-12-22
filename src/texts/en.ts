@@ -220,6 +220,8 @@ export const en = {
     notesSaved: "Saved",
     notesSaving: "Saving…",
     saveAgain: "Try again",
+    /** behind "Not saved:" */
+    noAnswer: "No answer from the server.",
     /** behind "Not saved:", outside the Notes tab */
     notesWait: "your notes. The tab “Notes” says why.",
     notesConflict: "Not saved: the notes were changed in the meantime. Which text should stay?",
