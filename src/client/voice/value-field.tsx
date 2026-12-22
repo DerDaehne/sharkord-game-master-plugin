@@ -22,7 +22,7 @@ const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns
 // The rest of the pool's row; with less room than this the bar takes a line of its own.
 const barPlaceStyle: CSSProperties = { flex: "1 1 4rem" };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
-const wideInputStyle: CSSProperties = { ...poolInputStyle, width: "5.5rem" };
+const wideInputStyle: CSSProperties = { ...poolInputStyle, width: "6.5rem" };
 /** Holds one line of result and the offer to push with two rows of buttons. */
 const ROLL_PLACE_HEIGHT = "8.625rem";
 // Never follows its content: a height that did would move the rows below under the pointer, and the next click would roll another skill.
