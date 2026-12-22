@@ -3,6 +3,8 @@ import { mock } from "bun:test";
 import { createContext, createElement, Fragment, useContext, useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { CharacterView, GameMasterContract } from "../contract";
 
+const pushHandlers = new Set<(push: GameMasterContract["push"]) => void>();
+
 /** Stands in for the plugin SDK in client tests; bun test shares this module, so every test file drives the same one. */
 export const sdk = {
   ownUserId: 7,
@@ -15,8 +17,8 @@ export const sdk = {
   calls: [] as string[],
   /** each call's payload, in the order of `calls` */
   payloads: [] as unknown[],
-  /** the handler the most recently rendered component passed to usePush */
-  push: (_push: GameMasterContract["push"]) => {},
+  /** hands a push to every mounted component that called usePush, as the host does */
+  push: (push: GameMasterContract["push"]) => [...pushHandlers].forEach((handle) => handle(push)),
   /** settles the pending char.listMine request */
   resolveList: (_list: CharacterView[]) => {},
   /** fails the pending char.listMine request */
@@ -89,7 +91,13 @@ export function installSdkMock() {
       return sdk.answers[name]?.(payload) ?? Promise.resolve();
     },
     usePush: (handler: (push: GameMasterContract["push"]) => void) => {
-      sdk.push = handler;
+      const latest = useRef(handler);
+      latest.current = handler;
+      useEffect(() => {
+        const handle = (push: GameMasterContract["push"]) => latest.current(push);
+        pushHandlers.add(handle);
+        return () => void pushHandlers.delete(handle);
+      }, []);
     },
     useStoreSelector: <T,>(
       select: (state: Pick<typeof sdk, "ownUserId" | "users" | "currentVoiceChannelId" | "selectedChannelId" | "channels" | "hotkeysEnabled">) => T,

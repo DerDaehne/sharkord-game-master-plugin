@@ -2,7 +2,8 @@ import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sd
 import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { CharacterPush, GameMasterContract, Pool, PublicCharacterState } from "../contract";
 import type { Texts } from "../texts";
-import { useLanguage } from "./language";
+import { useIsOnTurn } from "./combat-store";
+import { useLanguage, useTexts } from "./language";
 import { meterWidth } from "./sheet/controls";
 
 const callAction = createCallAction<GameMasterContract>();
@@ -116,7 +117,13 @@ const BADGE: CSSProperties = {
 // One line that ends in an ellipsis. Not white-space: nowrap, which would make the host's box around the badge
 // at least as wide as the text, and so wider than a small card.
 const ONE_LINE: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 1, wordBreak: "break-all", overflow: "hidden" };
-const NAME: CSSProperties = { ...ONE_LINE, fontSize: 12, fontWeight: 600 };
+const TOP_LINE: CSSProperties = { display: "flex", alignItems: "center", gap: 6 };
+const NAME: CSSProperties = { ...ONE_LINE, minWidth: 0, fontSize: 12, fontWeight: 600 };
+// The host's colours follow its theme, the badge is dark in both.
+const TURN_COLOR = "#fcd34d";
+// Drawn inside the badge, so nothing moves with the turn.
+const BADGE_ON_TURN: CSSProperties = { ...BADGE, boxShadow: `inset 0 0 0 2px ${TURN_COLOR}` };
+const TURN_MARK: CSSProperties = { flex: "none", padding: "0 5px", borderRadius: 3, background: TURN_COLOR, color: "black", fontWeight: 600, whiteSpace: "nowrap" };
 const LINE: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 2, whiteSpace: "nowrap" };
 const HP_TRACK: CSSProperties = { display: "block", height: 3, borderRadius: 2, overflow: "hidden", background: "rgb(255 255 255 / 0.3)" };
 const CONDITIONS: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 2 };
@@ -142,23 +149,45 @@ function useSmallCard() {
   return [ref, small] as const;
 }
 
-/** Name, HP, WP and the active conditions of the user's active character, in the corner of their video card. */
+/**
+ * In the corner of the user's video card: whether it is their turn, and the name, HP, WP and active conditions of
+ * their active character. The turn shows without a character too, and in a channel that shows no values.
+ */
 export function VoiceCardBadge({ channelId, userId }: SlotProps) {
   const state = useVoiceState(channelId, userId);
+  const isOwnChannel = useStoreSelector((store) => store.currentVoiceChannelId) === channelId;
+  const onTurn = useIsOnTurn(userId) && isOwnChannel;
   const { language, texts: t } = useLanguage();
   const [ref, small] = useSmallCard();
-  if (!state) return null;
-  // Lower case in the text, capitalised by the style, as the condition keys always showed.
-  const conditions = state.conditions.map((condition) => ({ key: condition, text: t.conditions[condition].toLowerCase() }));
-  const hp = hpText(t, state.hp);
-  const description = [state.name, hp, pool(t.pools.wp, state.wp), ...conditions.map(({ text }) => text)].join(", ");
+  if (!state && !onTurn) return null;
+  const description = [...(onTurn ? [t.cards.onTurn] : []), ...(state ? [stateText(t, state)] : [])].join(", ");
+  return (
+    <span ref={ref} lang={language} role="img" aria-label={description} title={description} style={onTurn ? BADGE_ON_TURN : BADGE}>
+      <span style={TOP_LINE}>
+        {state && <span style={NAME}>{state.name}</span>}
+        {onTurn && <span style={TURN_MARK}>{t.cards.onTurn}</span>}
+      </span>
+      {state && <CharacterValues state={state} small={small} />}
+    </span>
+  );
+}
+
+// Lower case in the text, capitalised by the style, as the condition keys always showed.
+const conditionTexts = (t: Texts, state: PublicCharacterState) => state.conditions.map((condition) => ({ key: condition, text: t.conditions[condition].toLowerCase() }));
+
+const stateText = (t: Texts, state: PublicCharacterState) =>
+  [state.name, hpText(t, state.hp), pool(t.pools.wp, state.wp), ...conditionTexts(t, state).map(({ text }) => text)].join(", ");
+
+/** The badge's lines below the name. */
+function CharacterValues({ state, small }: { state: PublicCharacterState; small: boolean }) {
+  const t = useTexts();
+  const conditions = conditionTexts(t, state);
   const inWords = [...(state.hp.current === 0 ? [t.voice.down] : []), ...conditions.map(({ text }) => text)];
   return (
-    <span ref={ref} lang={language} role="img" aria-label={description} title={description} style={BADGE}>
-      <span style={NAME}>{state.name}</span>
+    <>
       <span style={LINE}>
         <span>
-          {small ? pool(t.pools.hp, state.hp) : hp}
+          {small ? pool(t.pools.hp, state.hp) : hpText(t, state.hp)}
           <span style={HP_TRACK}>
             <span style={{ display: "block", height: "100%", width: meterWidth(state.hp), background: "currentColor" }} />
           </span>
@@ -175,7 +204,7 @@ export function VoiceCardBadge({ channelId, userId }: SlotProps) {
           ))}
         </span>
       )}
-    </span>
+    </>
   );
 }
 

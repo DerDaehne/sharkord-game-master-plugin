@@ -69,3 +69,9 @@ export function useCombat(): InitiativeProps | null {
   // The render between a move and the effect must not show the old channel's combat.
   return useSyncExternalStore(subscribe, () => (channelId === loadedChannelId ? combat : null));
 }
+
+/** Whether the turn in the viewer's voice channel is this user's; never for a non-player character's turn. */
+export function useIsOnTurn(userId: number | undefined): boolean {
+  const combat = useCombat();
+  return userId !== undefined && combat?.participants[combat.current]?.userId === userId;
+}
