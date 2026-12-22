@@ -312,6 +312,9 @@ function CardButton({ kind, index, name }: { kind: CardKind; index: number; name
   );
 }
 
+// As wide as its text up to the sheet's width, where a long name wraps; the padding gives one line the small button's 32 px.
+const cardRollStyle: CSSProperties = { alignSelf: "flex-start", maxWidth: "100%", height: "auto", padding: "6px 12px", whiteSpace: "normal", overflowWrap: "anywhere" };
+
 type CardActionProps = Omit<AbilityCostProps, "ability" | "wp"> & { character: CharacterView; card: CardRef; rolls: SkillRollsState; targetId: string };
 
 /** What the entry's row does, from its card: the roll, or Use for a cost in whole WP. */
@@ -321,7 +324,7 @@ function CardAction({ character, card, rolls, targetId, busy, onChange }: CardAc
     const skill = character.skills[card.index]!;
     const roll = rollProps(skill, card.index, rolls, targetId);
     return (
-      <Button size="sm" {...roll} style={{ alignSelf: "flex-start", ...roll.style }}>
+      <Button size="sm" {...roll} style={{ ...cardRollStyle, ...roll.style }}>
         {rollName(t, skill)}
       </Button>
     );

@@ -2033,10 +2033,11 @@ test("the card's Use is locked while a change is on its way", async () => {
   expect([saving, cardAction()!.hasAttribute("aria-disabled")]).toEqual(["true", false]);
 });
 
-test("the card's Roll is as wide as its text, as Use is", async () => {
+test("the card's Roll is as wide as its text, as Use is, and a long name wraps inside the sheet", async () => {
   await mount([asta]);
   await press(named("Card: Sneaking"));
-  expect(cardAction()!.style.alignSelf).toBe("flex-start");
+  const { alignSelf, maxWidth, height, padding, whiteSpace, overflowWrap } = cardAction()!.style;
+  expect([alignSelf, maxWidth, height, padding, whiteSpace, overflowWrap]).toEqual(["flex-start", "100%", "auto", "6px 12px", "normal", "anywhere"]);
 });
 
 test("the card of an ability without whole WP has only Back", async () => {
