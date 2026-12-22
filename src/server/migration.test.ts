@@ -257,6 +257,29 @@ test.each(["abilities", "deathRolls"])("a stored record of the current version w
   expect(rejection(() => readStoredCharacter(incomplete, ID))).toBe(INVALID);
 });
 
+test("a stored death roll count above 3 is reported by every action that reads or writes it, and stays as stored", async () => {
+  const text = JSON.stringify({ ...currentShape, schemaVersion: CHARACTER_SCHEMA_VERSION, hp: { current: 0, max: 14 }, deathRolls: { successes: 0, failures: 4 } });
+  const { call, characters, errors, stored } = await setup(text);
+  const outcome = (attempt: Promise<unknown>) => attempt.then(() => "accepted", (error: Error) => error.message);
+
+  const refusals = [
+    await outcome(call("char.get", ALICE, { characterId: ID }) as Promise<unknown>),
+    await outcome(call("char.update", ALICE, { characterId: ID, patch: { hp: { current: 5 } } }) as Promise<unknown>),
+    await outcome(characters.changeCharacter(ID, () => ({ notes: "x" }))),
+  ];
+  const loggedBefore = errors.length;
+  const mine = await call("char.listMine", ALICE, {});
+
+  expect(refusals).toEqual([INVALID, INVALID, INVALID]);
+  expect([mine, errors.length > loggedBefore]).toEqual([[], true]);
+  expect(stored.get(KEY) === text).toBe(true);
+});
+
+test("reading does not reset death rolls stored with HP above 0", () => {
+  const stored = { ...currentShape, schemaVersion: CHARACTER_SCHEMA_VERSION, hp: { current: 5, max: 14 }, deathRolls: { successes: 1, failures: 2 } };
+  expect(readStoredCharacter(stored, ID).deathRolls).toEqual({ successes: 1, failures: 2 });
+});
+
 test.each(OLD_RECORDS)("an update that a version %i character refuses leaves its stored text as it was", async (_, text) => {
   const { call, stored } = await setup(text);
 

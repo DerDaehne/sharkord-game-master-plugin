@@ -283,6 +283,22 @@ test("a rejected death roll count is marked at its field, which has the focus", 
   expect(field("Death roll failures").hasAttribute("aria-invalid")).toBe(false);
 });
 
+test("a rejected death roll count keeps its field with HP above 0 in the same draft, marked and with the focus, until Discard", async () => {
+  reject("char.update", "deathRolls.failures: Must be a whole number from 0 to 3.");
+  await mount([{ ...asta, hp: { current: 0, max: 14 } }]);
+  await editSheet();
+  typeInto(field("Death roll failures"), "9");
+  typeInto(field("HP current"), "3");
+  await press(button("Save"));
+
+  const failures = field("Death roll failures");
+  expect([failures.value, failures.getAttribute("aria-invalid"), hasFocus(failures)]).toEqual(["9", "true", true]);
+  await press(button("Discard"));
+  await editSheet();
+  typeInto(field("HP current"), "3");
+  expect(textsOf(container, "label").filter((label) => label!.startsWith("Death roll"))).toEqual([]);
+});
+
 test("a rejection of a skill that is not saved yet lands at that skill's field", async () => {
   reject("char.update", "skills[1].name: Must be 1 to 40 characters long.");
   await mount([asta]);

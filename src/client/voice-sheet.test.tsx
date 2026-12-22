@@ -425,6 +425,36 @@ test("above 0 HP there are no death rolls, and a push that heals takes them away
   expect([atZero, circles().length, sheetText().includes("Death rolls")]).toEqual([6, 0, false]);
 });
 
+const heal = () => act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 1, max: 14 } }, active: true }));
+
+test("healing that takes away the circle with the focus hands the focus to the HP field", async () => {
+  await mount([dying(0, 1)]);
+  circle("failures", 2)!.focus();
+  const before = hasFocus(circle("failures", 2));
+  heal();
+  expect([before, circles().length, hasFocus(labelled("HP"))]).toEqual([true, 0, true]);
+});
+
+test("healing leaves the focus where it is outside the circles, in the sheet and in the chat", async () => {
+  await mount([dying(0, 1)]);
+  const chat = document.body.appendChild(document.createElement("input"));
+  const kept = [named("WP −1")!, chat].map((elsewhere) => {
+    act(() => sdk.push({ type: "character", character: dying(0, 1), active: true }));
+    elsewhere.focus();
+    const atZero = circles().length;
+    // React gives a focus taken during its update back, so only the blur tells of it.
+    let blurs = 0;
+    elsewhere.addEventListener("blur", () => blurs++);
+    heal();
+    return [atZero, circles().length, hasFocus(elsewhere), blurs];
+  });
+  chat.remove();
+  expect(kept).toEqual([
+    [6, 0, true, 0],
+    [6, 0, true, 0],
+  ]);
+});
+
 test("at 0 HP the six circles follow HP +1 and come before WP −1 in reading order", async () => {
   await mount([dying(0, 0)]);
   const names = Array.from(valueField()!.querySelectorAll("button"), (button) => button.getAttribute("aria-label") ?? button.textContent);

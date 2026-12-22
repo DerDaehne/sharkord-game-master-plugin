@@ -127,6 +127,8 @@ export function SheetPools(props: SheetBlockProps) {
   const { character, onChange } = props;
   const t = useTexts();
   const pools = (["hp", "wp"] as const).map((key) => ({ key, label: t.pools[key] }));
+  // A refused count keeps its field until the next save or discard, also with HP above 0 in the draft: the error needs its place.
+  const refusedCount = Object.keys(props.errors ?? {}).some((path) => path.startsWith("deathRolls."));
   return (
     <Section title={t.sheet.pools} props={props}>
       {pools.map(({ key, label }) => (
@@ -149,7 +151,7 @@ export function SheetPools(props: SheetBlockProps) {
               onChange={(max) => onChange({ [key]: { max } })}
             />
           </div>
-          {key === "hp" && character.hp.current === 0 && <DeathRollFields {...props} />}
+          {key === "hp" && (character.hp.current === 0 || refusedCount) && <DeathRollFields {...props} />}
         </Fragment>
       ))}
     </Section>

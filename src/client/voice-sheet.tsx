@@ -5,7 +5,7 @@ import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import manifest from "../../manifest.json";
 import {
   ABILITY_KINDS,
@@ -446,8 +446,17 @@ type DeathRollCirclesProps = { rolls: DeathRolls; busy: boolean; onChange: (patc
 function DeathRollCircles({ rolls, busy, onChange }: DeathRollCirclesProps) {
   const t = useTexts().deathRolls;
   const titleId = useId();
+  const group = useRef<HTMLDivElement>(null);
+  // HP above 0 takes the circles away, also from under the focus; the HP field before them takes it over.
+  // A layout effect cleans up while the circles are still in the page and one of them still has the focus.
+  useLayoutEffect(() => {
+    const row = group.current;
+    return () => {
+      if (row?.contains(document.activeElement)) row.previousElementSibling?.querySelector("input")?.focus();
+    };
+  }, []);
   return (
-    <div role="group" aria-labelledby={titleId} style={lineStyle}>
+    <div ref={group} role="group" aria-labelledby={titleId} style={lineStyle}>
       <span id={titleId} className={LABEL_CLASS}>
         {t.title}
       </span>
