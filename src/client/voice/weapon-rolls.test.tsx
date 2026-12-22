@@ -55,7 +55,7 @@ test("each weapon's buttons say the skill with its value and the whole notation 
     ["button Damage d8 + 1"],
     ["Spears not on the sheet", "Damage not readable as a roll"],
   ]);
-  expect(blocks()[4]!.textContent).toContain("Damage 2W6+SB · Range 2");
+  expect(blocks()[4]!.textContent).toContain("Damage\u00a02W6+SB · Range");
   expect(named("Broadsword: Attack · Swords 13")?.textContent).toBe("Attack · Swords 13");
 });
 
@@ -116,6 +116,8 @@ test("a weapon the catalog does not know gets its attack and its bonus from the 
   expect(panel()!.querySelectorAll("select").length).toBe(1);
 
   await pick("bows");
+  // written out: a user's choice is stored under this key
+  expect(localStorage.getItem(`game-master:weapon-skill:${asta.id}:family blade`)).toBe("bows");
   const picked = ["button Attack · Bows 12", "button Damage d8 + 1 + d6"];
   expect([choice()!.value, rollLine(3)]).toEqual(["bows", picked]);
   await click(named("Family blade: Damage d8 + 1 + d6"));

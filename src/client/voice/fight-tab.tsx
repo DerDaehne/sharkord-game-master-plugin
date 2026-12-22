@@ -19,6 +19,9 @@ const weaponsStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, 
 const weaponStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "6px 0 6px 10px" };
 const weaponTextStyle: CSSProperties = { ...columnStyle, flex: 1, minWidth: 0, overflowWrap: "anywhere" };
 
+/** A space where no line ends, so a value stays beside its label. */
+const NO_BREAK = "\u00a0";
+
 /** What the character fights with: the values that count for every attack and hit, then each weapon with its attack and damage to roll. */
 export function FightTab({ character, rolls, targetId }: TabProps) {
   const t = useTexts().voice;
@@ -98,7 +101,7 @@ function WeaponBlock({ character, index, rolls, targetId }: Pick<TabProps, "char
       <div style={weaponTextStyle}>
         <div>
           <div style={{ fontWeight: 500 }}>{cardTitle(t, "weapon", name)}</div>
-          <div style={mutedStyle}>{values.map(([label, value]) => `${label} ${value}`).join(" · ")}</div>
+          <div style={mutedStyle}>{values.map(([label, value]) => `${label}${NO_BREAK}${value}`).join(" · ")}</div>
         </div>
         <WeaponRolls character={character} index={index} rolls={rolls} targetId={targetId} />
       </div>

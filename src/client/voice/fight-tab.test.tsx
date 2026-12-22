@@ -16,9 +16,11 @@ async function openFight(character: CharacterView) {
   await openSheet([character]);
   await click(tab("Fight"));
 }
+/** the text with a plain space for each one where no line ends */
+const spaced = (text: string | null) => text!.replaceAll("\u00a0", " ");
 const section = () => panel()!.querySelector("section")!;
 const values = () => section().querySelector("h2")!.nextElementSibling!.textContent;
-const weapons = () => Array.from(section().querySelectorAll("li"), (block) => Array.from(block.firstElementChild!.firstElementChild!.children, (line) => line.textContent));
+const weapons = () => Array.from(section().querySelectorAll("li"), (block) => Array.from(block.firstElementChild!.firstElementChild!.children, (line) => spaced(line.textContent)));
 const buttonNames = () => Array.from(section().querySelectorAll("button"), (button) => button.getAttribute("aria-label"));
 
 test("Fight shows movement, both damage bonuses, the ratings of armor and helmet and each weapon in saved order", async () => {
@@ -41,6 +43,11 @@ test("a weapon with nothing but its grip and durability shows as unnamed with da
   await openFight({ ...asta, weapons: [{ ...sword, name: " ", range: "", damage: " " }] });
   expect(weapons()).toEqual([["Unnamed entry", "Damage — · Range — · Durability 15 · Grip 1h"]]);
   expect(section().textContent).not.toContain("No weapons yet");
+});
+
+test("no line of a weapon ends between a label and its value, only after one", async () => {
+  await openFight({ ...asta, weapons: [sword] });
+  expect(section().querySelector("li")!.textContent).toContain("Damage\u00a02d6 · Range\u00a02 · Durability\u00a015 · Grip\u00a01h");
 });
 
 test("a character push changes the values, the ratings and the weapons shown", async () => {

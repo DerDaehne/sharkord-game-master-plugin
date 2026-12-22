@@ -90,6 +90,34 @@ test("the chosen tab is still chosen after closing the sheet, after a reload and
   expect([reopened, reloaded, sheet()!.querySelector("h2")?.textContent, chosenTab()]).toEqual(["Fight", "Fight", "Brann", "Fight"]);
 });
 
+test("the chosen tab is stored under its key and read from there", async () => {
+  await openSheet([asta]);
+  await click(tab("Fight"));
+  const stored = localStorage.getItem(STORAGE_KEY);
+  localStorage.setItem(STORAGE_KEY, "fight");
+  await openSheet([asta]);
+  expect([stored, chosenTab()]).toEqual(["fight", "Fight"]);
+});
+
+test("a failed roll with its offer to push stays over a change of tab", async () => {
+  sdk.answers.roll = async () => ({ value: 14, rolls: [17], keptIndex: 0, outcome: "failure" });
+  await openSheet([asta]);
+  await click(named("Roll Sneaking (14)"));
+  const shown = () => sheet()!.querySelector('[role="status"]')!.parentElement!.textContent;
+  const before = shown();
+  await click(tab("Fight"));
+  expect([before?.includes("17 · Failure"), before?.includes("Angry"), shown()]).toEqual([true, true, before]);
+});
+
+test("the chosen tab is still chosen after No character", async () => {
+  await openSheet([asta]);
+  await click(tab("Fight"));
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: null }));
+  const none = tabs().length;
+  await activate(asta.id);
+  expect([none, chosenTab()]).toEqual([0, "Fight"]);
+});
+
 test.each(["luggage", "", "constructor"])("the stored tab %p, which there is not, gives Skills", async (stored) => {
   localStorage.setItem(STORAGE_KEY, stored);
   await openSheet([asta]);

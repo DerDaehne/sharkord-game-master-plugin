@@ -368,7 +368,7 @@ test("the voice sheet's tabs and the Fight tab are German, with and without weap
   expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf"]]);
   await click(sheet.querySelectorAll('[role="tab"]')[1]);
   const fight = sheet.querySelector('[role="tabpanel"] section')!;
-  expect(fight.textContent).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +W4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2hFertigkeit Bögen fehlt im BogenSchaden W12 + W4");
+  expect(fight.textContent!.replaceAll("\u00a0", " ")).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +W4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2hFertigkeit Bögen fehlt im BogenSchaden W12 + W4");
   expect(attributesOf(fight, "button", "aria-label")).toEqual(["Rüstung 1, Karte: Leather vest", "Helm 2, Karte: Topfhelm", "Longbow: Schaden W12 + W4", "Karte: Longbow"]);
   expect(englishLeft(voice)).toEqual([]);
 
