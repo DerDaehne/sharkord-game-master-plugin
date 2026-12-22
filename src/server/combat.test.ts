@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
-import { INITIATIVE_COMPONENT, type CombatArgs } from "../contract";
+import { INITIATIVE_COMPONENT, type CombatArgs, type InitiativeProps } from "../contract";
 import { registerCharacters } from "./characters";
 import { registerCombat, trackerText } from "./combat";
 import { MAX_NAME_LENGTH, type Combat } from "./combat-core";
@@ -39,7 +39,11 @@ async function setup(extraPlayers: number[] = []) {
   await load();
   const run = (invoker: TInvokerContext, args: CombatArgs) => fake.commands.get("combat")!.executes(invoker, args);
   const stored = () => JSON.parse(fake.stored.get(`combat:${CHANNEL}`) ?? "null") as (Combat & { messageId: number }) | null;
-  return { fake, run, stored, reload: load };
+  const state = (channelId: unknown, invoker: Partial<TInvokerContext> = {}) =>
+    fake.actions.get("combat.state")!({ ...playerInvoker, ...invoker }, { channelId }) as Promise<InitiativeProps | null>;
+  const turnPushes = () => fake.pushes.filter(({ data }) => data.type === "yourTurn");
+  const combatPushes = () => fake.pushes.filter(({ data }) => data.type === "combat");
+  return { fake, run, stored, state, turnPushes, combatPushes, reload: load };
 }
 
 const turnHolder = (combat: Combat) => combat.participants[combat.current]!;
@@ -258,35 +262,38 @@ test("the German end of a one-round combat counts one round", async () => {
   expect(await run(gmInvoker, { sub: "end" })).toBe("Kampf nach 1 Runde beendet");
 });
 
-test("next pushes only to the player whose turn it is, never to the other one", async () => {
-  const { fake, run, stored } = await setup();
+test("start and next push the turn only to the player whose turn it is, never to the other one", async () => {
+  const { fake, run, stored, turnPushes } = await setup();
   await run(gmInvoker, { sub: "start" });
+  const starter = turnHolder(stored()!);
+  expect(turnPushes()).toEqual([{ to: "users", userIds: [starter.userId!], data: { type: "yourTurn", channelId: CHANNEL, name: starter.name } }]);
+  fake.pushes.length = 0;
   const second = stored()!.participants[1]!;
   const first = stored()!.participants[0]!;
 
   await run(gmInvoker, { sub: "next" });
-  expect(fake.pushes).toEqual([{ to: "users", userIds: [second.userId!], data: { type: "yourTurn", channelId: CHANNEL, name: second.name } }]);
+  expect(turnPushes()).toEqual([{ to: "users", userIds: [second.userId!], data: { type: "yourTurn", channelId: CHANNEL, name: second.name } }]);
 
   await run(gmInvoker, { sub: "next" });
   const wrapped = stored()!;
-  expect(fake.pushes).toHaveLength(2);
-  expect(fake.pushes[1]).toEqual({ to: "users", userIds: [turnHolder(wrapped).userId!], data: { type: "yourTurn", channelId: CHANNEL, name: turnHolder(wrapped).name } });
+  expect(turnPushes()).toHaveLength(2);
+  expect(turnPushes()[1]).toEqual({ to: "users", userIds: [turnHolder(wrapped).userId!], data: { type: "yourTurn", channelId: CHANNEL, name: turnHolder(wrapped).name } });
   expect(new Set([first.userId, second.userId])).toEqual(new Set([PLAYER, PLAYER_B]));
 });
 
-test("next onto an NPC pushes to nobody", async () => {
-  const { fake, run, stored } = await setup();
+test("next onto an NPC pushes the turn to nobody", async () => {
+  const { run, stored, turnPushes } = await setup();
   await run(gmInvoker, { sub: "start" });
   await run(gmInvoker, { sub: "add", who: "Orc" });
   const turns = stored()!.participants.length;
-  const before = fake.pushes.length;
+  const before = turnPushes().length;
 
   for (let step = 0; step < turns; step++) await run(gmInvoker, { sub: "next" });
 
   const npcTurns = turns - 2;
   expect(npcTurns).toBe(1);
-  expect(fake.pushes.length - before).toBe(turns - npcTurns);
-  expect(fake.pushes.every((push) => push.to === "users" && push.userIds.length === 1)).toBe(true);
+  expect(turnPushes().length - before).toBe(turns - npcTurns);
+  expect(turnPushes().every((push) => push.to === "users" && push.userIds.length === 1)).toBe(true);
 });
 
 test("a failing push does not undo the turn", async () => {
@@ -369,16 +376,170 @@ test("add refuses an empty or overlong name", async () => {
   await expect(run(gmInvoker, { sub: "add", who: "x".repeat(41) })).rejects.toThrow(/COMBAT_BAD_NAME/);
 });
 
-test("add and swap in a running combat push to nobody", async () => {
-  const { fake, run } = await setup();
+test("add and swap in a running combat tell nobody that it is their turn", async () => {
+  const { fake, run, turnPushes } = await setup();
   await run(gmInvoker, { sub: "start" });
-  expect(fake.pushes).toEqual([]);
+  fake.pushes.length = 0;
 
   await run(gmInvoker, { sub: "add", who: "Orc" });
-  expect(fake.pushes).toEqual([]);
-
   await run(gmInvoker, { sub: "swap", who: "1", with: "2" });
-  expect(fake.pushes).toEqual([]);
+
+  expect(turnPushes()).toEqual([]);
+});
+
+test("start, add, next and swap each push the combat once to the voice channel of the start, and end pushes null, wherever the game master is by then", async () => {
+  const { fake, run, stored, state } = await setup();
+  const elsewhere = { ...gmInvoker, currentVoiceChannelId: undefined };
+  // With three participants the third next begins a new round.
+  const steps: CombatArgs[] = [{ sub: "start" }, { sub: "add", who: "Orc" }, { sub: "next" }, { sub: "swap", who: "1", with: "3" }, { sub: "next" }, { sub: "next" }, { sub: "next" }];
+
+  for (const args of steps) {
+    fake.pushes.length = 0;
+    await run(args.sub === "start" ? gmInvoker : elsewhere, args);
+    const { round, current, participants } = stored()!;
+    const combat = { round, current, participants };
+    expect(fake.pushes.filter(({ data }) => data.type === "combat")).toEqual([{ to: "voice", channelId: VOICE, data: { type: "combat", channelId: VOICE, combat } }]);
+    expect(await state(VOICE)).toEqual(combat);
+  }
+  expect([stored()!.round, stored()!.participants.length]).toEqual([2, 3]);
+  fake.pushes.length = 0;
+  await run(elsewhere, { sub: "end" });
+
+  expect(fake.pushes).toEqual([{ to: "voice", channelId: VOICE, data: { type: "combat", channelId: VOICE, combat: null } }]);
+  expect(await state(VOICE)).toBeNull();
+});
+
+test("a combat started in the voice channel's own chat is pushed there", async () => {
+  const { run, combatPushes } = await setup();
+
+  await run({ ...gmInvoker, channelId: VOICE }, { sub: "start" });
+
+  expect(combatPushes().map((push) => push.to === "voice" && push.channelId)).toEqual([VOICE]);
+});
+
+test("a failing combat push is logged and leaves the change in place", async () => {
+  const { fake, run, stored, turnPushes } = await setup();
+  fake.ctx.push.toVoiceChannel = () => {
+    throw new Error("voice push down");
+  };
+
+  await run(gmInvoker, { sub: "start" });
+  await run(gmInvoker, { sub: "next" });
+
+  expect(stored()!.current).toBe(1);
+  expect(turnPushes()).toHaveLength(2);
+  expect(fake.errors.filter((error) => error.includes("voice push down"))).toHaveLength(2);
+});
+
+test("combat.state answers only who is in that voice channel, in the caller's language", async () => {
+  const { fake, run, state } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const refusal = async (channelId: unknown, invoker: Partial<TInvokerContext> = {}) =>
+    ((await state(channelId, invoker).catch((thrown) => thrown)) as Error).message;
+
+  expect(await refusal(VOICE, { currentVoiceChannelId: undefined })).toBe("You are not connected to this voice channel.");
+  expect(await refusal(VOICE, { currentVoiceChannelId: 11 })).toBe("You are not connected to this voice channel.");
+  // The game master gets no exception, and the tracker's text channel is no voice channel.
+  expect(await refusal(VOICE, { userId: GM_ID, currentVoiceChannelId: 11 })).toBe("You are not connected to this voice channel.");
+  expect(await refusal(CHANNEL)).toBe("You are not connected to this voice channel.");
+  expect(await refusal(undefined, { currentVoiceChannelId: undefined })).toBe("channelId: Must be a whole number.");
+  fake.userData.set(PLAYER, { language: "de" });
+  expect(await refusal(VOICE, { currentVoiceChannelId: 11 })).toBe("Du bist nicht mit diesem Voice-Kanal verbunden.");
+});
+
+test("a combat stored without a voice channel is shown to no client, and next and end still work on it", async () => {
+  const { fake, run, stored, state, combatPushes } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  const { voiceChannelId: _voice, updatedAt: _changed, ...old } = stored() as Combat & { messageId: number; voiceChannelId?: number; updatedAt?: number };
+  fake.stored.set(`combat:${CHANNEL}`, JSON.stringify(old));
+  fake.pushes.length = 0;
+
+  expect(await state(VOICE)).toBeNull();
+  await run(gmInvoker, { sub: "next" });
+  expect(stored()!.current).toBe(1);
+  expect(await state(VOICE)).toBeNull();
+  await run(gmInvoker, { sub: "end" });
+
+  expect(stored()).toBeNull();
+  expect(combatPushes()).toEqual([]);
+  expect(fake.errors).toEqual([]);
+});
+
+/** Two combats of the same voice channel, told apart by their NPC: "Orc" in CHANNEL, then "Troll" in channel 4. */
+async function setupTwoCombats() {
+  const test = await setup();
+  const second = { ...gmInvoker, channelId: 4 };
+  await test.run(gmInvoker, { sub: "start" });
+  await test.run(gmInvoker, { sub: "add", who: "Orc" });
+  await test.run(second, { sub: "start" });
+  await test.run(second, { sub: "add", who: "Troll" });
+  const npc = (combat: InitiativeProps | null) => combat && combat.participants.find(({ userId }) => userId === undefined)!.name;
+  const shown = async () => npc(await test.state(VOICE));
+  const lastPushed = () => {
+    const data = test.combatPushes().at(-1)!.data;
+    return data.type === "combat" ? npc(data.combat) : undefined;
+  };
+  return { ...test, second, shown, lastPushed };
+}
+
+test("of two combats in one voice channel the last changed one counts, after its end the other, then none", async () => {
+  const { run, second, shown, lastPushed } = await setupTwoCombats();
+  expect([await shown(), lastPushed()]).toEqual(["Troll", "Troll"]);
+
+  await run(gmInvoker, { sub: "next" });
+  expect([await shown(), lastPushed()]).toEqual(["Orc", "Orc"]);
+  await run(gmInvoker, { sub: "end" });
+  expect([await shown(), lastPushed()]).toEqual(["Troll", "Troll"]);
+  await run(second, { sub: "end" });
+
+  expect([await shown(), lastPushed()]).toEqual([null, null]);
+});
+
+test("ending the combat that was changed earlier keeps the other one shown", async () => {
+  const { run, shown, lastPushed } = await setupTwoCombats();
+
+  await run(gmInvoker, { sub: "end" });
+
+  expect([await shown(), lastPushed()]).toEqual(["Troll", "Troll"]);
+});
+
+test("when two combats of one voice channel change at once, the last push is what combat.state answers", async () => {
+  const { fake, run, second, state, combatPushes } = await setupTwoCombats();
+  const list = fake.ctx.storage.list;
+  let slow = true;
+  // The first read of the combats answers late, with what was stored when it was asked.
+  fake.ctx.storage.list = (async (options: never) => {
+    const entries = await list(options);
+    if (slow) {
+      slow = false;
+      await Bun.sleep(20);
+    }
+    return entries;
+  }) as typeof list;
+
+  await Promise.all([run(gmInvoker, { sub: "end" }), run(second, { sub: "next" })]);
+
+  expect(combatPushes().at(-1)!.data).toEqual({ type: "combat", channelId: VOICE, combat: await state(VOICE) });
+});
+
+test("a combat in another voice channel is not shown in this one", async () => {
+  const { fake, run, state } = await setup();
+  fake.voice.set(11, [GM_ID, PLAYER_B]);
+
+  await run({ ...gmInvoker, currentVoiceChannelId: 11 }, { sub: "start" });
+
+  expect(await state(VOICE)).toBeNull();
+  expect((await state(11, { currentVoiceChannelId: 11 }))!.participants.map(({ userId }) => userId)).toEqual([PLAYER_B]);
+});
+
+test("a combat whose text channel was deleted, where nobody can end it, is no longer shown", async () => {
+  const { fake, run, state } = await setup();
+  await run(gmInvoker, { sub: "start" });
+  expect(await state(VOICE)).not.toBeNull();
+
+  fake.ctx.channels.get = async () => undefined;
+
+  expect(await state(VOICE)).toBeNull();
 });
 
 test("add accepts a name of exactly the maximum length and refuses one character more", async () => {

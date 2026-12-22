@@ -94,6 +94,7 @@ test("rolling asks for the permission roll, the combat command for combat, and n
     ["command:check", "roll", null],
     ["action:roll", "roll", null],
     ["command:combat", "combat", null],
+    ["action:combat.state", null, null],
     ["command:help-gamemaster", null, null],
     ["action:language.adopt", null, null],
   ]);

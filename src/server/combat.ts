@@ -1,7 +1,7 @@
 import type { PluginContext, TCommandArg, TInvokerContext, TPluginMessageComponent } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import { INITIATIVE_COMPONENT, type CombatArgs, type GameMasterContract, type InitiativeProps } from "../contract";
-import { TEXTS, type Language, type Texts } from "../texts";
+import { TextError, TEXTS, type Language, type Texts } from "../texts";
 import {
   addParticipant,
   CombatError,
@@ -14,12 +14,18 @@ import {
   type RandomBelow,
 } from "./combat-core";
 import { CharacterStore, voiceUserIds, type Characters } from "./characters";
-import { answerInCallerLanguage, type Answer, type Languages } from "./language";
+import { answerInCallerLanguage, inCallerLanguage, type Answer, type Languages } from "./language";
 import { COMBAT_PERMISSION, isGm } from "./rights";
-import type { WriteQueue } from "./write-queue";
+import { createWriteQueue, type WriteQueue } from "./write-queue";
 
 type Context = PluginContext<GameMasterContract>;
-type StoredCombat = Combat & { messageId: number };
+type StoredCombat = Combat & {
+  messageId: number;
+  /** where the players sat at the start; missing on a combat from before it was stored, which only its tracker shows */
+  voiceChannelId?: number;
+  /** when it last changed, in ms, different for every change */
+  updatedAt?: number;
+};
 type Subcommand = "start" | "add" | "next" | "swap" | "end";
 
 const STORAGE_PREFIX = "combat:";
@@ -59,10 +65,18 @@ export function registerCombat(
     requiresPermission: COMBAT_PERMISSION,
     executes: answerInCallerLanguage(languages, combat.execute),
   });
+  ctx.actions.register({
+    name: "combat.state",
+    description: "The combat that runs in the caller's voice channel, or null.",
+    executes: inCallerLanguage(languages, combat.state),
+  });
 }
 
 class CombatCommand {
   private readonly characters: CharacterStore;
+  /** By voice channel, and apart from `queue`, whose task waits for the push. */
+  private readonly pushes = createWriteQueue();
+  private lastChange = 0;
 
   constructor(
     private readonly ctx: Context,
@@ -86,6 +100,13 @@ class CombatCommand {
     return this.queue.run(channelId, () => this[sub](channelId, invoker, args));
   };
 
+  state = async (invoker: TInvokerContext, payload: unknown): Promise<InitiativeProps | null> => {
+    const { channelId } = (payload ?? {}) as { channelId?: unknown };
+    if (!Number.isInteger(channelId)) throw new TextError("channelId", (t) => t.server.fields.wholeNumber);
+    if (channelId !== invoker.currentVoiceChannelId) throw new TextError("", (t) => t.server.characters.notInVoice);
+    return this.combatIn(channelId as number);
+  };
+
   private readSubcommand({ sub, who, with: second, extra }: CombatArgs): Subcommand {
     if (!sub || !Object.hasOwn(ARGUMENT_COUNT, sub)) return fail("COMBAT_BAD_SUBCOMMAND", (t) => t.server.combat.badSubcommand(t.server.combat.help));
     const given = [who, second].filter((word) => word !== undefined).length;
@@ -105,7 +126,8 @@ class CombatCommand {
     if (await this.load(channelId)) fail("COMBAT_RUNNING", (t) => t.server.combat.running);
     const combat = startCombat(await this.voiceEntries(invoker), this.randomBelow);
     const messageId = await this.postTracker(channelId, combat);
-    await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
+    await this.store(channelId, combat, messageId, invoker.currentVoiceChannelId);
+    this.announceTurn(channelId, combat);
     return (language) => answersIn(language).combatStarted(turnLine(combat, language));
   }
 
@@ -140,6 +162,7 @@ class CombatCommand {
   private async end(channelId: number): Promise<Answer> {
     const stored = await this.loadRunning(channelId);
     await this.ctx.storage.delete(combatKey(channelId));
+    await this.announceCombat(stored.voiceChannelId);
     try {
       const { chat, rounds } = TEXTS[this.languages.server()].server;
       const text = `<p>${chat.combatOver(strong(chat.initiative), rounds(stored.round))}</p>`;
@@ -160,10 +183,47 @@ class CombatCommand {
     return (await this.load(channelId)) ?? fail("COMBAT_NOT_RUNNING", (t) => t.server.combat.notRunning);
   }
 
-  /** Shows `combat` in the tracker message, then stores it. */
+  /** Shows `combat` in the tracker message, then stores and announces it. */
   private async save(channelId: number, previous: StoredCombat, combat: Combat) {
     const messageId = await this.publish(channelId, previous, combat);
-    await this.ctx.storage.set(combatKey(channelId), { ...combat, messageId });
+    await this.store(channelId, combat, messageId, previous.voiceChannelId);
+  }
+
+  private async store(channelId: number, combat: Combat, messageId: number, voiceChannelId: number | undefined) {
+    // Two changes in the same millisecond still have an order.
+    this.lastChange = Math.max(Date.now(), this.lastChange + 1);
+    const stored: StoredCombat = { ...combat, messageId, voiceChannelId, updatedAt: this.lastChange };
+    await this.ctx.storage.set(combatKey(channelId), stored);
+    await this.announceCombat(voiceChannelId);
+  }
+
+  /** The combat clients in the voice channel show: the last changed one whose tracker channel still exists, since only there it can be ended. */
+  private async combatIn(voiceChannelId: number): Promise<InitiativeProps | null> {
+    const entries = await this.characters.listAll(STORAGE_PREFIX);
+    const lastChangedFirst = entries
+      .map(({ key, value }) => ({ channelId: Number(key.slice(STORAGE_PREFIX.length)), combat: value as StoredCombat }))
+      .filter(({ combat }) => combat.voiceChannelId === voiceChannelId)
+      .sort((a, b) => (b.combat.updatedAt ?? 0) - (a.combat.updatedAt ?? 0));
+    for (const { channelId, combat } of lastChangedFirst) {
+      if (await this.ctx.channels.get(channelId)) return initiativeProps(combat);
+    }
+    return null;
+  }
+
+  /**
+   * Pushes what combat.state answers now. Read and pushed one after another per voice channel, so
+   * changes of two combats there cannot leave the older state as the last push.
+   */
+  private async announceCombat(voiceChannelId: number | undefined) {
+    if (voiceChannelId === undefined) return;
+    await this.pushes.run(voiceChannelId, async () => {
+      try {
+        const combat = await this.combatIn(voiceChannelId);
+        this.ctx.push.toVoiceChannel(voiceChannelId, { type: "combat", channelId: voiceChannelId, combat });
+      } catch (error) {
+        this.ctx.logger.error(`Combat push failed, the change is saved: ${(error as Error).message}`);
+      }
+    });
   }
 
   private async publish(channelId: number, previous: StoredCombat, combat: Combat): Promise<number> {
@@ -241,7 +301,9 @@ function turnLine(combat: Combat, language: Language): string {
   return answersIn(language).turn(combat.round, combat.participants[combat.current]!.name);
 }
 
+/** Only what players may see: a stored combat holds more. */
+const initiativeProps = ({ round, current, participants }: Combat): InitiativeProps => ({ round, current, participants });
+
 export function trackerComponent(combat: Combat): TPluginMessageComponent {
-  const props: InitiativeProps = { round: combat.round, current: combat.current, participants: combat.participants };
-  return { name: INITIATIVE_COMPONENT, props };
+  return { name: INITIATIVE_COMPONENT, props: initiativeProps(combat) };
 }

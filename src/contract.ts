@@ -17,6 +17,8 @@ export type GameMasterContract = {
     "char.delete": { payload: { characterId: string }; response: void };
     "char.setActive": { payload: { characterId: string | null }; response: void };
     "char.voiceState": { payload: { channelId: number }; response: VoiceStateEntry[] };
+    /** the combat that runs in the caller's voice channel `channelId`, the last changed one if there are several */
+    "combat.state": { payload: { channelId: number }; response: InitiativeProps | null };
     /** stores `language` as the caller's choice unless they have one */
     "language.adopt": { payload: { language: Language }; response: void };
   };
@@ -37,7 +39,7 @@ export type CombatArgs = { sub?: string; who?: string; with?: string; extra?: st
 /** Name of the message component that draws the initiative order. */
 export const INITIATIVE_COMPONENT = "initiative-tracker";
 
-/** What the tracker component draws; every reader of the channel sees it. */
+/** What the tracker component draws; every reader of the channel and everyone in the combat's voice channel sees it. */
 export type InitiativeProps = {
   round: number;
   /** index into `participants`, which are sorted by card, lowest first */
@@ -45,8 +47,11 @@ export type InitiativeProps = {
   participants: { name: string; card: number; userId?: number }[];
 };
 
-/** Sent to the one user whose turn it is. */
-export type CombatPush = { type: "yourTurn"; channelId: number; name: string };
+export type CombatPush =
+  /** sent to the one user whose turn it is; `channelId` is the tracker's channel */
+  | { type: "yourTurn"; channelId: number; name: string }
+  /** sent to everyone in the voice channel `channelId` after each change: what combat.state answers there now */
+  | { type: "combat"; channelId: number; combat: InitiativeProps | null };
 
 /**
  * A roll with `secret`, sent to every game master; `text` is plain text in the server's language `lang`,
