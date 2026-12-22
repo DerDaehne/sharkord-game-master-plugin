@@ -1,7 +1,9 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
 import type { CharacterPush, GameMasterContract, Pool, PublicCharacterState } from "../contract";
+import type { Texts } from "../texts";
 import { useLanguage } from "./language";
+import { meterWidth } from "./sheet/controls";
 
 const callAction = createCallAction<GameMasterContract>();
 
@@ -92,51 +94,73 @@ type SlotProps = { channelId: number; userId: number };
 
 const pool = (label: string, { current, max }: Pool) => `${label} ${current}/${max}`;
 
+/** The HP as both slots write them; at 0 a word says it too. */
+const hpText = (t: Texts, hp: Pool) => (hp.current === 0 ? `${pool(t.pools.hp, hp)} ${t.voice.down}` : pool(t.pools.hp, hp));
+
 const BADGE: CSSProperties = {
   display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: 4,
+  flexDirection: "column",
+  gap: 2,
+  // Shrinks with the card instead of running out of it.
+  minWidth: 0,
   maxWidth: 220,
-  padding: "1px 6px",
+  padding: "2px 6px 3px",
   borderRadius: 4,
   background: "rgb(0 0 0 / 0.65)",
   color: "white",
   fontSize: 11,
   lineHeight: "16px",
 };
+const NAME: CSSProperties = { fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+const LINE: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 2, whiteSpace: "nowrap" };
+const HP_TRACK: CSSProperties = { display: "block", height: 3, borderRadius: 2, overflow: "hidden", background: "rgb(255 255 255 / 0.3)" };
+const CONDITIONS: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 2 };
 const CONDITION: CSSProperties = { padding: "0 4px", border: "1px solid currentColor", borderRadius: 3, textTransform: "capitalize" };
 const ROW: CSSProperties = { fontSize: 11, color: "var(--muted-foreground)", whiteSpace: "nowrap" };
 
-/** HP, WP and the active conditions of the user's active character, in the corner of their video card. */
+/** Name, HP, WP and the active conditions of the user's active character, in the corner of their video card. */
 export function VoiceCardBadge({ channelId, userId }: SlotProps) {
   const state = useVoiceState(channelId, userId);
   const { language, texts: t } = useLanguage();
   if (!state) return null;
   // Lower case in the text, capitalised by the style, as the condition keys always showed.
   const conditions = state.conditions.map((condition) => ({ key: condition, text: t.conditions[condition].toLowerCase() }));
-  const description = [state.name, pool(t.pools.hp, state.hp), pool(t.pools.wp, state.wp), ...conditions.map(({ text }) => text)].join(", ");
+  const hp = hpText(t, state.hp);
+  const description = [state.name, hp, pool(t.pools.wp, state.wp), ...conditions.map(({ text }) => text)].join(", ");
   return (
     <span lang={language} role="img" aria-label={description} title={description} style={BADGE}>
-      <span>
-        {pool(t.pools.hp, state.hp)} {pool(t.pools.wp, state.wp)}
-      </span>
-      {conditions.map(({ key, text }) => (
-        <span key={key} style={CONDITION}>
-          {text}
+      <span style={NAME}>{state.name}</span>
+      <span style={LINE}>
+        <span>
+          {hp}
+          <span style={HP_TRACK}>
+            <span style={{ display: "block", height: "100%", width: meterWidth(state.hp), background: "currentColor" }} />
+          </span>
         </span>
-      ))}
+        <span>{pool(t.pools.wp, state.wp)}</span>
+      </span>
+      {conditions.length > 0 && (
+        <span style={CONDITIONS}>
+          {conditions.map(({ key, text }) => (
+            <span key={key} style={CONDITION}>
+              {text}
+            </span>
+          ))}
+        </span>
+      )}
     </span>
   );
 }
 
-/** The HP of the user's active character in their sidebar row, as text only: one renders per user in every voice channel. */
+/** The HP of the user's active character in their sidebar row, as text only: one renders per user in every voice channel. The name has no room there, so only the title and the label say it. */
 export function VoiceRowHp({ channelId, userId }: SlotProps) {
   const state = useVoiceState(channelId, userId);
   const { language, texts: t } = useLanguage();
-  return state ? (
-    <span lang={language} style={ROW}>
+  if (!state) return null;
+  const description = `${state.name}, ${hpText(t, state.hp)}`;
+  return (
+    <span lang={language} role="img" aria-label={description} title={description} style={ROW}>
       {pool(t.pools.hp, state.hp)}
     </span>
-  ) : null;
+  );
 }

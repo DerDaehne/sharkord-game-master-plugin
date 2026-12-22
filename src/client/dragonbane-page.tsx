@@ -422,14 +422,14 @@ type EditorProps = {
 };
 
 function CharacterEditor({ character, choice, notice, hint, page, handlers }: EditorProps) {
-  const { headingRef, busy, formError, activate, remove } = useCharacterActions(character, handlers);
+  const { headingRef, busy, formError, activate, deactivate, remove } = useCharacterActions(character, handlers);
   const newCharacter = useDisclosure();
   const help = useDisclosure();
   // The actions in reading order; what opens or reports sits below the header, so no action moves.
   const header = (controls: ReactNode) => (
     <>
       <div style={headerStyle}>
-        <Identity character={character} headingRef={headingRef} busy={busy} onActivate={activate} />
+        <Identity character={character} headingRef={headingRef} busy={busy} onActivate={activate} onDeactivate={deactivate} />
         <div style={{ ...actionsStyle, textAlign: "right" }}>
           {choice}
           <NewCharacterButton disclosure={newCharacter} />
@@ -452,28 +452,29 @@ function CharacterEditor({ character, choice, notice, hint, page, handlers }: Ed
   return <PatchEditor character={character} save={(patch) => characterActions.update(character.id, patch)} header={header} sectionBar={page} avoidVoiceSheet />;
 }
 
-/** Set as active and delete, with the heading that takes the focus once Set as active is gone. */
+/** Set as active, Deselect and delete, with the heading that takes the focus once the pressed one of the first two is gone. */
 function useCharacterActions(character: CharacterView, handlers: Handlers) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { run, busy, formError } = useActionErrors({});
-  const activate = async () => {
+  const setActive = async (id: string | null, notice: Notice) => {
     if (busy) return;
-    if (!(await run(() => characterActions.setActive(character.id).then(() => true)))) return;
+    if (!(await run(() => characterActions.setActive(id).then(() => true)))) return;
     headingRef.current?.focus();
-    handlers.announce((texts) => texts.page.activated(character.name));
+    handlers.announce(notice);
   };
+  const activate = () => setActive(character.id, (texts) => texts.page.activated(character.name));
+  const deactivate = () => setActive(null, (texts) => texts.page.deactivated(character.name));
   const remove = async () => {
     handlers.deleting(character.id);
     if (await run(() => characterActions.remove(character.id).then(() => true))) handlers.deleted(character);
     handlers.deleteAnswered(character.id);
   };
-  return { headingRef, busy, formError, activate, remove };
+  return { headingRef, busy, formError, activate, deactivate, remove };
 }
 
-type IdentityProps = { character: CharacterView; headingRef: RefObject<HTMLHeadingElement | null>; busy: boolean; onActivate: () => void };
+type IdentityProps = { character: CharacterView; headingRef: RefObject<HTMLHeadingElement | null>; busy: boolean; onActivate: () => void; onDeactivate: () => void };
 
-// The badge takes the button's place beside the name.
-function Identity({ character, headingRef, busy, onActivate }: IdentityProps) {
+function Identity({ character, headingRef, busy, onActivate, onDeactivate }: IdentityProps) {
   const t = useTexts();
   return (
     <div style={identityStyle}>
@@ -482,7 +483,12 @@ function Identity({ character, headingRef, busy, onActivate }: IdentityProps) {
           {character.name}
         </h2>
         {character.active ? (
-          <Badge variant="outline">{t.common.active}</Badge>
+          <>
+            <Badge variant="outline">{t.common.active}</Badge>
+            <Button variant="ghost" size="sm" aria-disabled={busy || undefined} onClick={onDeactivate}>
+              {t.page.deactivate}
+            </Button>
+          </>
         ) : (
           <Button variant="outline" aria-disabled={busy || undefined} onClick={onActivate}>
             {t.page.setActive}

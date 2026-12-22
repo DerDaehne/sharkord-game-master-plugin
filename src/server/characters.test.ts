@@ -13,7 +13,7 @@ import { errorField } from "../client/character-list";
 import { sampleCharacter } from "../client/sample-character";
 import { applyPatch, newCharacter } from "./character-schema";
 import { registerCharacters } from "./characters";
-import { fakeContext, type FakeOptions } from "./fake-context";
+import { fakeContext, type FakeOptions, type SentPush } from "./fake-context";
 import { createWriteQueue } from "./write-queue";
 
 const GM_ROLE = 5;
@@ -532,6 +532,111 @@ test("joining a voice channel pushes the joiner's public state to that channel",
   await events.get("user:joined_voice")!({ userId: ALICE, channelId: 30 });
 
   expect(pushes).toMatchObject([{ to: "voice", channelId: 30, data: { type: "voiceState", userId: ALICE, state: { characterId: alices.id } } }]);
+});
+
+const OTHER_VOICE = 21;
+const DELETED_VOICE = 404;
+const voicePushes = (pushes: SentPush[]) => pushes.flatMap((push) => (push.to === "voice" ? [{ channelId: push.channelId, data: push.data }] : []));
+
+/** ALICE plays in VOICE and BOB in OTHER_VOICE, each with an active character; the setting is as given. */
+async function setupTwoChannels(valueChannels: number[]) {
+  const game = await setup({ voice: new Map([[VOICE, [ALICE]], [OTHER_VOICE, [BOB]]]) });
+  const alices = await game.create(ALICE, "Ylva");
+  const bobs = await game.create(BOB, "Brann");
+  game.settings.valueChannels = valueChannels;
+  game.pushes.length = 0;
+  const snapshot = (userId: number, channelId: number) =>
+    game.call("char.voiceState", userId, { channelId }, { currentVoiceChannelId: channelId }) as Promise<VoiceStateEntry[]>;
+  const save = async (channels: number[]) => {
+    game.settings.valueChannels = channels;
+    game.pushes.length = 0;
+    await game.events.get("setting:set")!({ key: "valueChannels", value: channels });
+  };
+  return { ...game, alices, bobs, snapshot, save };
+}
+
+test.each([
+  ["no channel chosen", [], true, true],
+  ["one chosen", [VOICE], true, false],
+  ["a deleted one beside it", [DELETED_VOICE, VOICE], true, false],
+  ["only a deleted one", [DELETED_VOICE], false, false],
+])("with %s the snapshot holds values only where they may show", async (_case, chosen, inVoice, inOther) => {
+  const { snapshot } = await setupTwoChannels(chosen);
+
+  expect((await snapshot(ALICE, VOICE)).map(({ userId }) => userId)).toEqual(inVoice ? [ALICE] : []);
+  expect((await snapshot(BOB, OTHER_VOICE)).map(({ userId }) => userId)).toEqual(inOther ? [BOB] : []);
+});
+
+test.each([
+  ["no channel chosen", [], [VOICE, OTHER_VOICE]],
+  ["one chosen", [VOICE], [VOICE]],
+  ["a deleted one beside it", [DELETED_VOICE, VOICE], [VOICE]],
+  ["only a deleted one", [DELETED_VOICE], []],
+])("with %s a change, a choice, a join and a delete push only to the channels that may show values", async (_case, chosen, shown) => {
+  const { call, alices, bobs, events, pushes } = await setupTwoChannels(chosen);
+  const both = [
+    { userId: ALICE, id: alices.id, channelId: VOICE },
+    { userId: BOB, id: bobs.id, channelId: OTHER_VOICE },
+  ];
+  const steps: ((of: (typeof both)[number]) => unknown)[] = [
+    ({ userId, id }) => call("char.update", userId, { characterId: id, patch: { hp: { current: 3 } } }),
+    ({ userId }) => call("char.setActive", userId, { characterId: null }),
+    ({ userId, id }) => call("char.setActive", userId, { characterId: id }),
+    ({ userId, channelId }) => events.get("user:joined_voice")!({ userId, channelId }),
+    ({ userId, id }) => call("char.delete", userId, { characterId: id }),
+  ];
+
+  for (const step of steps) {
+    pushes.length = 0;
+    for (const player of both) await step(player);
+    expect(voicePushes(pushes).map(({ channelId }) => channelId)).toEqual(shown);
+  }
+});
+
+test("a changed choice of channels takes the values out of the channels left out and brings them back, at once", async () => {
+  const { save, pushes, alices, bobs } = await setupTwoChannels([]);
+
+  await save([VOICE]);
+  expect(voicePushes(pushes)).toMatchObject([
+    { channelId: VOICE, data: { type: "voiceState", userId: ALICE, state: { characterId: alices.id } } },
+    { channelId: OTHER_VOICE, data: { type: "voiceState", userId: BOB, state: null } },
+  ]);
+
+  await save([]);
+  expect(voicePushes(pushes)).toMatchObject([
+    { channelId: VOICE, data: { userId: ALICE, state: { characterId: alices.id } } },
+    { channelId: OTHER_VOICE, data: { userId: BOB, state: { characterId: bobs.id } } },
+  ]);
+});
+
+test("another setting saved pushes nothing", async () => {
+  const { events, pushes } = await setupTwoChannels([VOICE]);
+
+  await events.get("setting:set")!({ key: "language", value: "de" });
+
+  expect(pushes).toEqual([]);
+});
+
+test("a choice of channels saved while a snapshot is read counts for that snapshot", async () => {
+  const { snapshot, settings } = await setupTwoChannels([]);
+
+  const reading = snapshot(BOB, OTHER_VOICE);
+  settings.valueChannels = [VOICE];
+
+  expect(await reading).toEqual([]);
+});
+
+test("a sheet saved while the choice of channels changes is not overwritten by its older values", async () => {
+  const game = await setup({ slowStorage: true });
+  const alices = await game.create(ALICE, "Ylva");
+  game.pushes.length = 0;
+
+  await Promise.all([
+    game.call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 2 } } }),
+    game.events.get("setting:set")!({ key: "valueChannels", value: [] }),
+  ]);
+
+  expect(voicePushes(game.pushes).at(-1)?.data).toMatchObject({ userId: ALICE, state: { hp: { current: 2 } } });
 });
 
 test("a failed push is logged and the saved change stays", async () => {

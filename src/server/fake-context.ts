@@ -48,7 +48,7 @@ export function fakeContext(options: FakeOptions) {
   let lastMessageId = 0;
   const errors: string[] = [];
   /** the settings as an admin saved them; a test may change one between calls */
-  const settings: Record<string, unknown> = { gmRole: options.gmRole, language: options.language ?? "en" };
+  const settings: Record<string, unknown> = { gmRole: options.gmRole, language: options.language ?? "en", valueChannels: [] };
   /** each settings.register call's definitions, oldest first */
   const settingRegistrations: unknown[][] = [];
   /** each user's plugin data as a client or the server stored it */

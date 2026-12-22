@@ -12,14 +12,15 @@ async function setup(serverLanguage: string) {
   return { fake, languages };
 }
 
-test("the loaded plugin registers its settings in one call: the game master role and the language, English by default", async () => {
+test("the loaded plugin registers its settings in one call: the game master role, the language, English by default, and the voice channels with values, all by default", async () => {
   const fake = fakeContext({ users: [], gmRole: 0 });
 
   await onLoad(fake.ctx);
 
   expect(fake.settingRegistrations.length).toBe(1);
   const definitions = fake.settingRegistrations[0] as { key: string; type: string; defaultValue: unknown; options?: unknown; description?: string }[];
-  expect(definitions.map(({ key }) => key)).toEqual(["gmRole", "language"]);
+  expect(definitions.map(({ key }) => key)).toEqual(["gmRole", "language", "valueChannels"]);
+  expect(definitions[2]).toMatchObject({ type: "channel", multiple: true, defaultValue: [], noneLabel: "All voice channels" });
   const language = definitions[1]!;
   expect([language.type, language.defaultValue, language.options]).toEqual([
     "enum",

@@ -172,7 +172,7 @@ test("with an active character the sheet shows its name, the quick changes, the 
   expect(subheadings).toEqual(["Core skills", "Innate abilities", "Heroic abilities"]);
   expect([reading("HP"), reading("WP")]).toEqual(["HP 9 / 14", "WP 11 / 11"]);
   const fields = Array.from(sheet()!.querySelectorAll("input, select, textarea"), (field) => sheet()!.querySelector(`label[for="${field.id}"]`)?.textContent);
-  expect([pageButton() !== undefined, fields]).toEqual([true, ["HP", "WP"]]);
+  expect([pageButton() !== undefined, fields]).toEqual([true, ["Active character", "HP", "WP"]]);
   expect(sheetText()).not.toContain("Edit the whole sheet");
 });
 
@@ -871,9 +871,18 @@ test("without characters the sheet points to the page and has no quick changes",
   expect(headings()).toEqual(["Character sheet"]);
 });
 
-test("one active character shows its name without a choice", async () => {
+test("a single character can be deselected with No character, which sends null, and be chosen again", async () => {
   await mount([asta]);
-  expect([title(), labelled("Active character") === undefined]).toEqual(["Asta", true]);
+  const options = () => Array.from(labelled("Active character")!.querySelectorAll("option"), (option) => option.textContent);
+  expect([options(), labelled("Active character")!.value]).toEqual([["No character", "Asta"], asta.id]);
+
+  await choose(labelled("Active character")!, "");
+  expect([sdk.calls.at(-1), sdk.payloads.at(-1)]).toEqual(["char.setActive", { characterId: null }]);
+  expect([title(), labelled("Active character")!.value, headings()]).toEqual(["Character sheet", "", ["Character sheet"]]);
+
+  await choose(labelled("Active character")!, asta.id);
+  expect(sdk.payloads.at(-1)).toEqual({ characterId: asta.id });
+  expect([title(), labelled("Active character")!.value]).toEqual(["Asta", asta.id]);
 });
 
 test("with two characters the choice sends one setActive and the sheet shows the chosen one", async () => {
@@ -886,10 +895,10 @@ test("with two characters the choice sends one setActive and the sheet shows the
   expect([title(), labelled("Active character")!.value]).toEqual(["Brann", brann.id]);
 });
 
-test("characters without an active one show the choice with an empty entry and no quick changes", async () => {
+test("characters without an active one show the choice on No character and no quick changes", async () => {
   await mount([{ ...asta, active: false }, brann]);
   const select = labelled("Active character")!;
-  expect([select.value, select.selectedOptions[0]?.textContent]).toEqual(["", "Choose a character"]);
+  expect([select.value, select.selectedOptions[0]?.textContent]).toEqual(["", "No character"]);
   expect(headings()).toEqual(["Character sheet"]);
 });
 

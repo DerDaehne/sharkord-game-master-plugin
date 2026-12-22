@@ -337,14 +337,14 @@ function CardAction({ character, card, rolls, targetId, busy, onChange }: CardAc
   return <UseButton variant="default" name={card.name} cost={cost} wp={character.wp} busy={busy} onChange={onChange} />;
 }
 
-type ChoiceProps = { characters: CharacterView[]; active: CharacterView | undefined; busy: boolean; onPick: (id: string) => void };
+type ChoiceProps = { characters: CharacterView[]; active: CharacterView | undefined; busy: boolean; onPick: (id: string | null) => void };
 
-// No active character is chosen for the user: after the active one is deleted, none is.
+// Shown for a single character too, as it is also the way to play none. No active character is chosen
+// for the user: after the active one is deleted, none is.
 function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
   const id = useId();
   const t = useTexts().voice;
   if (characters.length === 0) return <p style={{ margin: 0 }}>{t.noCharacter}</p>;
-  if (characters.length === 1 && active) return null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <label htmlFor={id} className={LABEL_CLASS}>
@@ -356,13 +356,9 @@ function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
         aria-disabled={busy || undefined}
         className={INPUT_CLASS}
         style={{ ...nativeDarkStyle, width: "auto" }}
-        onChange={(event) => onPick(event.currentTarget.value)}
+        onChange={(event) => onPick(event.currentTarget.value || null)}
       >
-        {!active && (
-          <option value="" disabled>
-            {t.chooseCharacter}
-          </option>
-        )}
+        <option value="">{t.noneActive}</option>
         {characters.map((character) => (
           <option key={character.id} value={character.id}>
             {character.name}

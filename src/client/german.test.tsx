@@ -443,7 +443,7 @@ test("the voice sheet's other states are German: no active character, no skill, 
     "Hier öffnet sich dein aktiver Charakter.",
     true,
   ]);
-  expect(optionTexts(labelled(sheet, "Aktiver Charakter"))[0]).toBe("Charakter wählen");
+  expect(optionTexts(labelled(sheet, "Aktiver Charakter"))[0]).toBe("Kein Charakter");
   expect(sheet.textContent).toContain("Schalte in deinen Einstellungen die Hotkeys ein, um diesem Bogen eine Taste zuzuweisen.");
   expect(englishLeft(voice)).toEqual([]);
   act(() => roots.pop()!.unmount());
@@ -535,9 +535,11 @@ test("the badges show TP and the conditions in German, and no English text", asy
 
   expect([card?.getAttribute("aria-label"), card?.textContent, row?.textContent]).toEqual([
     "Asta, TP 9/14, WP 11/11, benommen, verängstigt",
-    "TP 9/14 WP 11/11benommenverängstigt",
+    "AstaTP 9/14WP 11/11benommenverängstigt",
     "TP 9/14",
   ]);
+  act(() => sdk.push({ type: "voiceState", userId: 7, state: { ...state, hp: { current: 0, max: 14 } } }));
+  expect(card?.textContent).toContain("TP 0/14 am Boden");
   expect(englishLeft(badges)).toEqual([]);
 });
 

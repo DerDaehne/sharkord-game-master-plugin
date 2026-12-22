@@ -569,6 +569,23 @@ test("after setting a character active the focus is on its heading, its badge sa
   expect(status("Brann is now your active character.")).toBeDefined();
 });
 
+test("Deselect sends null, then the focus is on the heading, a status says so and Set as active is back", async () => {
+  await mount([asta]);
+  await press(button("Deselect"));
+  expect([sdk.calls.at(-1), sdk.payloads.at(-1)]).toEqual(["char.setActive", { characterId: null }]);
+  const name = container.querySelector("h2")!;
+  expect([hasFocus(name), name.textContent, name.parentElement!.querySelector("[data-badge]") === null]).toEqual([true, "Asta", true]);
+  expect(status("Asta is no longer your active character.")).toBeDefined();
+  expect([button("Deselect") === undefined, button("Set as active") !== undefined]).toEqual([true, true]);
+});
+
+test("a rejected Deselect keeps the character active and says why as an alert", async () => {
+  reject("char.setActive", "Your account was not found. Sign in again.");
+  await mount([asta]);
+  await press(button("Deselect"));
+  expect([alertText(), button("Deselect") !== undefined]).toEqual(["Your account was not found. Sign in again.", true]);
+});
+
 test("while setting a character active, Set as active says it is busy and sends no second call", async () => {
   const finish = holdAnswer("char.setActive", undefined);
   await mount([brann]);
@@ -840,9 +857,10 @@ test("the header shows name, Active, kin, profession and age and what active mea
     "Active",
   ]);
   expect(textsOf(identity, "p")).toEqual(["Human · Hunter · adult", "Your active character's name is used in combat."]);
+  expect(controlNames(identity)).toEqual(["Deselect"]);
   expect(controlNames(actions)).toEqual(["Character", "New character", "Edit sheet", "Help", "Deutsch", "English", "More actions for Asta"]);
   expect([controlNames(container.firstElementChild!).slice(0, 7), container.querySelectorAll("[tabindex]:not([tabindex='-1'], [role=radio])").length]).toEqual([
-    ["Character", "New character", "Edit sheet", "Help", "Deutsch", "English", "More actions for Asta"],
+    ["Deselect", "Character", "New character", "Edit sheet", "Help", "Deutsch", "English"],
     0,
   ]);
 });

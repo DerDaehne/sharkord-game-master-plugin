@@ -114,8 +114,44 @@ test("the badge names HP, WP and every active condition in its text, title and l
   expect(badge.getAttribute("role")).toBe("img");
   expect(badge.getAttribute("aria-label")).toBe("Asta, HP 9/14, WP 11/11, dazed, scared");
   expect(badge.title).toBe("Asta, HP 9/14, WP 11/11, dazed, scared");
-  expect(badge.textContent).toBe("HP 9/14 WP 11/11dazedscared");
+  expect(badge.textContent).toBe("AstaHP 9/14WP 11/11dazedscared");
   expect(badge.tabIndex).toBe(-1);
+});
+
+/** The filled part of the HP bar on the card: the one element with a width. */
+const barWidth = (userId: number) =>
+  Array.from(slot("card", userId).querySelectorAll<HTMLElement>("span"), (element) => element.style.width).filter((width) => width !== "");
+
+test("the card's bar is as full as the HP, and at 0 HP a word says the character is down", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 7, max: 14 } } }]);
+  expect([barWidth(ASTA), slot("card", ASTA).textContent!.includes("down")]).toEqual([["50%"], false]);
+
+  push(ASTA, { ...asta, hp: { current: 0, max: 14 } });
+
+  expect(barWidth(ASTA)).toEqual(["0%"]);
+  expect(slot("card", ASTA).textContent).toContain("HP 0/14 down");
+  expect(slot("card", ASTA).firstElementChild!.getAttribute("aria-label")).toBe("Asta, HP 0/14 down, WP 11/11, dazed, scared");
+});
+
+test("a long name stays on one line of the card and ends in an ellipsis, and the title holds it whole", async () => {
+  const name = "Wilhelmina von und zu Hohenstein-Drachenfels";
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: { ...asta, name } }]);
+  const badge = slot("card", ASTA).firstElementChild as HTMLElement;
+  const line = badge.firstElementChild as HTMLElement;
+
+  expect(line.textContent).toBe(name);
+  expect([line.style.whiteSpace, line.style.overflow, line.style.textOverflow, badge.style.minWidth]).toEqual(["nowrap", "hidden", "ellipsis", "0"]);
+  expect(badge.title).toStartWith(name);
+});
+
+test("the sidebar row shows the HP alone and names the character in its title and label", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 0, max: 14 } } }]);
+  const row = slot("row", ASTA).firstElementChild as HTMLElement;
+
+  expect([row.textContent, row.title, row.getAttribute("aria-label")]).toEqual(["HP 0/14", "Asta, HP 0/14 down", "Asta, HP 0/14 down"]);
 });
 
 test("a changed or cleared active character changes or removes the badge", async () => {

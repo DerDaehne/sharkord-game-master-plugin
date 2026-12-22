@@ -58,7 +58,7 @@ test("the short answer fits the host's four-second toast and names the page, rol
   expect([HELP_SHORT.en.length <= SHORT_LIMIT, HELP_SHORT.de.length <= SHORT_LIMIT]).toEqual([true, true]);
 });
 
-test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, its skill rolls, the advancement mark, the push, the abilities, the cards and the death rolls", () => {
+test("the full text explains the form, the page, roll with term, check with value and mode, combat with sub, who and with, the help command, the game master role, notifications, the voice sheet, the voice card and its limits, the sheet's skill rolls, the advancement mark, the push, the abilities, the cards and the death rolls", () => {
   expect(HELP_LINES.en).toEqual([
     "Game master helper for pen and paper sessions.",
     "Commands open a small form: type the command, press Enter, fill in the fields and send.",
@@ -73,6 +73,8 @@ test("the full text explains the form, the page, roll with term, check with valu
     'Game master: the server owner, plus the role set in the plugin setting "Game master role".',
     'The "your turn" notification needs plugin notifications switched on in your client.',
     "In a voice channel, the character sheet button at the bottom of the left sidebar, beside camera and screen share, opens your active character: HP, WP and conditions change with one click and are saved at once.",
+    "Your voice card shows everyone in the channel your active character's name, HP, WP and conditions; to show nothing, choose No character in the voice sheet or press Deselect on the Dragonbane page; the character stays as it is.",
+    'Server owner: the plugin setting "Voice channels with character values" limits these values to the channels you play in.',
     "In the sheet, a click on a skill rolls a check into the channel you have open; choose Boon or Bane first if one applies; a Dragon or Demon marks the skill for advancement.",
     "After a failed roll in the sheet, a condition button below the result rolls it once more and gives your character that condition.",
     "On the sheet, Abilities lists your innate and heroic abilities with their WP cost; Use beside one in the voice sheet spends its WP.",
@@ -97,6 +99,8 @@ test("the German text says the same in as many lines, in the same order, with th
     "Spielleitung: der Besitzer des Servers und dazu die Rolle aus der Plugin-Einstellung „Game master role“.",
     "Die Benachrichtigung „Du bist dran“ braucht eingeschaltete Plugin-Benachrichtigungen in deinem Client.",
     "Im Voice-Kanal öffnet der Knopf für den Charakterbogen unten in der linken Seitenleiste, neben Kamera und Bildschirmfreigabe, deinen aktiven Charakter: TP, WP und Zustände ändern sich mit einem Klick und werden sofort gespeichert.",
+    "Deine Voice-Kachel zeigt allen im Kanal Name, TP, WP und Zustände deines aktiven Charakters; soll nichts erscheinen, wähle „Kein Charakter“ im Charakterbogen am Voice-Kanal oder „Abwählen“ auf der Seite Dragonbane; der Charakter bleibt unverändert.",
+    "Besitzer des Servers: Die Plugin-Einstellung „Voice channels with character values“ beschränkt diese Werte auf die Kanäle, in denen ihr spielt.",
     "Im Bogen würfelt ein Klick auf eine Fertigkeit eine Probe in den offenen Kanal; wähle vorher Vorteil oder Nachteil, falls einer gilt; ein Drache oder Dämon markiert die Fertigkeit für eine Steigerung.",
     "Nach einem misslungenen Wurf im Bogen würfelt ein Zustandsknopf unter dem Ergebnis ihn einmal neu und gibt deinem Charakter diesen Zustand.",
     "Im Bogen stehen unter „Fähigkeiten“ deine angeborenen Fähigkeiten und Heroischen Talente mit ihren WP-Kosten; „Einsetzen“ neben einer davon im Charakterbogen am Voice-Kanal zieht ihre WP-Kosten ab.",
@@ -110,7 +114,7 @@ test("the German text says the same in as many lines, in the same order, with th
 test("the German help quotes the voice sheet's buttons, the top bar's list and the turn notification as they show", () => {
   const text = HELP_LINES.de.join(" ");
 
-  for (const label of [de.voice.use, de.secret.title, de.common.yourTurn]) {
+  for (const label of [de.voice.use, de.voice.noneActive, de.page.deactivate, de.secret.title, de.common.yourTurn]) {
     expect({ label, quoted: text.includes(`„${label}“`) }).toEqual({ label, quoted: true });
   }
 });
