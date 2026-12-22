@@ -45,7 +45,6 @@ function isStillThere(character: Character | undefined, card: CardRef): boolean 
   return entryAt(character, card.kind, card.index)?.name === card.name;
 }
 
-
 const entryKey = ({ kind, index }: Pick<CardRef, "kind" | "index">) => `${kind}-${index}`;
 /** Marks the button that opens an entry's card, so the focus finds it again after the list was away. */
 export const cardButton = (entry: Pick<CardRef, "kind" | "index">) => ({ "data-card": entryKey(entry) });
@@ -56,7 +55,8 @@ function focusAfterCard(surface: HTMLElement | null, character: Character | unde
   const button = surface?.querySelector<HTMLElement>(`[data-card="${entryKey(card)}"]`);
   if (button && isStillThere(character, card)) return button.focus();
   const section = surface?.querySelector(`[data-cards~="${card.kind}"]`) ?? surface?.querySelector("[data-cards]");
-  section?.querySelector<HTMLElement>("h2")?.focus();
+  const heading = section?.querySelector<HTMLElement>("h2");
+  (heading ?? surface)?.focus();
 }
 
 export type OpenCard = ReturnType<typeof useOpenCard>;

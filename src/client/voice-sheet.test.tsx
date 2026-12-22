@@ -2023,6 +2023,22 @@ test("the card's Use spends the WP as the row's does and is locked with too few"
   expect([updates(), reading("WP"), cardAction()?.title]).toEqual([[{ characterId: asta.id, patch: { wp: { current: 2 } } }], "WP 2 / 11", "1 more WP needed"]);
 });
 
+test("the card's Use is locked while a change is on its way", async () => {
+  const finish = holdAnswer("char.update", { ...asta, wp: { current: 8, max: 11 } });
+  await mount([asta]);
+  await press(named("Card: Steady hand"));
+  await click(cardAction());
+  const saving = cardAction()!.getAttribute("aria-disabled");
+  await finish();
+  expect([saving, cardAction()!.hasAttribute("aria-disabled")]).toEqual(["true", false]);
+});
+
+test("the card's Roll is as wide as its text, as Use is", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  expect(cardAction()!.style.alignSelf).toBe("flex-start");
+});
+
 test("the card of an ability without whole WP has only Back", async () => {
   await mount([asta]);
   await press(named("Card: Night eyes"));
@@ -2049,6 +2065,23 @@ test("an ability's card hands the focus to the heading Abilities, or to Skills w
   await press(named("Card: Night eyes"));
   act(() => sdk.push({ type: "character", character: { ...asta, abilities: [] }, active: true }));
   expect([oneLeft, focusedName()]).toEqual(["Abilities", "Skills"]);
+});
+
+test("the last active character gone, the focus of its card goes to the sheet", async () => {
+  await mount([asta]);
+  await press(named("Card: Sneaking"));
+  act(() => sdk.push({ type: "characterDeleted", characterId: asta.id }));
+  expect([cardLayer() === undefined, document.activeElement === sheet()]).toEqual([true, true]);
+});
+
+test("after Back a card that closes on its own leaves the focus in the value field", async () => {
+  await mount([asta]);
+  await press(named("Card: Steady hand"));
+  await press(backButton());
+  await press(named("Card: Sneaking"));
+  await focus(named("HP +1"));
+  act(() => sdk.push({ type: "character", character: { ...asta, skills: [] }, active: true }));
+  expect([cardLayer() === undefined, focusedName()]).toEqual([true, "HP +1"]);
 });
 
 test("a card that closes on its own leaves the focus in the value field", async () => {

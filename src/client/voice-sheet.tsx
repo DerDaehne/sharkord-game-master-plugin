@@ -319,8 +319,9 @@ function CardAction({ character, card, rolls, targetId, busy, onChange }: CardAc
   const t = useTexts();
   if (card.kind === "skill") {
     const skill = character.skills[card.index]!;
+    const roll = rollProps(skill, card.index, rolls, targetId);
     return (
-      <Button size="sm" {...rollProps(skill, card.index, rolls, targetId)}>
+      <Button size="sm" {...roll} style={{ alignSelf: "flex-start", ...roll.style }}>
         {rollName(t, skill)}
       </Button>
     );
