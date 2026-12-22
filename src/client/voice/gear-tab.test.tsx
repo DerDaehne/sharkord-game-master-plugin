@@ -134,6 +134,26 @@ test("the second click of a double click does not take the removal back", async 
   expect(shownRows()[1]).toBe("Torch removed");
 });
 
+test("a held Enter presses Remove once and does not take the removal back", async () => {
+  await openGear();
+  const enter = (name: string, repeat: boolean) => named(name)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }));
+  const first = enter("Remove Torch", false);
+  await click(named("Remove Torch"));
+  expect([first, enter("Undo: Torch removed", true), enter("Undo: Torch removed", false)]).toEqual([true, false, true]);
+});
+
+test("a double click in a number field selects the whole number, in the coins and the pools", async () => {
+  await openGear();
+  const pool = sheet()!.querySelector<HTMLInputElement>('input[type="number"]')!;
+  const selected = [pool, field("Gold")].map((input) => {
+    let count = 0;
+    input.select = () => void count++;
+    act(() => void input.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    return count;
+  });
+  expect(selected).toEqual([1, 1]);
+});
+
 test("a removed entry waits for its Undo while a card is open, and is let go with a change of tab", async () => {
   await openGear();
   await click(named("Remove Rope"));

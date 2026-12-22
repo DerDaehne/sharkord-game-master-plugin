@@ -10,6 +10,7 @@ import { saveLock } from "../sheet/controls";
 import { LABEL_CLASS, TextField } from "../sheet/fields";
 import { gearRows, sameGear, withAdded, withoutItem, withQuantity, withRestored, type GearList, type GearRow } from "./gear-list";
 import { CardButton, entryKeys, lineStyle, ListSection, mutedStyle, type ActiveProps } from "./parts";
+import { ignoreRepeat } from "./rolls";
 import type { TabProps } from "./tabs";
 import { DRAFT_ATTRIBUTE, PoolInput, StepButton } from "./value-field";
 
@@ -150,6 +151,8 @@ function ItemRow({ row, gear, busy }: { row: GearRow; gear: GearChanges; busy: b
           aria-label={removed ? t.voice.undoRemoved(name) : t.voice.removeNamed(name)}
           {...saveLock(busy)}
           style={removeStyle}
+          // Remove and Undo take turns on this button, so a held key would leave either.
+          onKeyDown={ignoreRepeat}
           onClick={removeOrUndo}
         >
           {removed ? t.voice.undo : t.sheet.remove}

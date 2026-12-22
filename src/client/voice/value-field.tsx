@@ -254,6 +254,8 @@ export function PoolInput({ id, pool, onSet }: PoolInputProps) {
       }}
       onBlur={commit}
       onKeyDown={onKeyDown}
+      // Chromium selects nothing on a double click beside the digits, and what is typed next would join the old number.
+      onDoubleClick={(event) => event.currentTarget.select()}
       // A focused number field steps its value on the wheel; without the focus the wheel scrolls the sheet.
       onWheel={(event) => event.currentTarget.blur()}
     />
