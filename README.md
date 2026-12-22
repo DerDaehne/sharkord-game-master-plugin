@@ -38,7 +38,8 @@ What works:
 - `/combat` for the game master: an initiative order as a card in the channel,
   and a "your turn" notification
 - a "GM" page with the live party
-- hit points, willpower and conditions on the voice cards
+- the character's name, hit points, willpower and conditions on the voice cards,
+  in every voice channel or only in the ones the server owner picks
 - a character sheet beside the voice controls: hit points, willpower and
   conditions change with one click, a click on a skill rolls a check into the
   open channel and says its result, a Dragon or Demon marks the skill for
@@ -131,6 +132,16 @@ with different languages see the same character.
   only the server owner is game master. Players see and edit only their own
   characters; a game master sees and edits all of them. The server checks this on
   every action, so hiding a page from a player is only cosmetic.
+- **Where the voice cards show values** is set under Server Settings, Game Master,
+  Settings, "Voice channels with character values". With none picked, every voice
+  channel shows them. With some picked, the server sends no name, hit points,
+  willpower or conditions to the people in any other voice channel, neither on
+  the voice cards nor in the voice list; the character sheet beside the voice
+  controls works everywhere. A saved change applies at once. Pick voice channels:
+  the list offers text channels too, which show no values. A picked channel that
+  is deleted later stays in the list as an unknown one and does no harm, but
+  remove it before you save another choice (Sharkord refuses the list
+  otherwise); while only deleted ones are picked, no channel shows values.
 - **A voice channel** for starting a combat (`/combat`, `sub` = `start`): the
   game master and the players join the same one. The game master does not take
   part in the initiative order.
@@ -159,8 +170,8 @@ but the server ties them to the plugin folder. If the folder `plugins/game-maste
 disappears (deleted, renamed or moved), or you choose "Remove Plugin" in Server
 Settings, Plugins, the server treats the plugin as uninstalled and deletes it
 together with its data: **all characters are lost**, the settings "Game master
-role" and "Language for chat and commands" and the plugin's permissions are
-reset. This happens within seconds of the change, and at the next server start. The plugin has no export; back up the
+role", "Language for chat and commands" and "Voice channels with character
+values" and the plugin's permissions are reset. This happens within seconds of the change, and at the next server start. The plugin has no export; back up the
 server's data folder. Stop the server, then copy the whole data folder, or at
 least `db.sqlite` together with the `db.sqlite-wal` and `db.sqlite-shm` files
 next to it: the server keeps recent changes in `db.sqlite-wal`, so a copy of
@@ -302,9 +313,11 @@ up as described under Requirements, and the plugin switched on.
    For a secret roll or check, choose Yes in the last field, `secret`, of either
    form. Nothing appears in the channel; the result shows in a pop-up only you
    see, and goes to the game master (see "As the game master").
-9. Join a voice channel. Your voice card shows hit points and willpower of your
-   active character (and conditions, once it has some); the voice list shows hit
-   points only. Both follow your sheet when you save it.
+9. Join a voice channel. Your voice card shows your active character's name, hit
+   points with a bar, willpower and conditions, once it has some; at 0 hit points
+   it adds "down". The voice list shows hit points only, with the name when you
+   point at them. Both follow your sheet when you save it. The server owner can
+   limit this to some voice channels (see [Requirements](#requirements)).
 10. In the voice channel, press the "Character sheet" button at the bottom of the
    left sidebar, beside camera and screen share (not in the bar in the middle of
    the voice channel). A panel opens on the right with your active character. Its
@@ -347,7 +360,10 @@ up as described under Requirements, and the plugin switched on.
    "Back" or Esc leads back to the list. The whole sheet is edited on the
    "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
    there.
-   With several characters, "Active character" switches between them. The button,
+   "Active character" switches between your characters. "No character" there, or
+   "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
+   voice card for everyone at once; the character itself stays as it is, and
+   choosing it again brings them back. The button,
    Esc (with no card open) or the close button closes the panel; a click elsewhere
    leaves it open, so you can still talk and type. With hotkeys turned on in your settings you can
    bind a key to "Toggle character sheet", in the panel or in Sharkord's hotkey
