@@ -2,10 +2,9 @@
 import { Button } from "@sharkord/ui/src/components/button";
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { findHeroic, findSkill } from "../../content";
-import { ATTRIBUTE_KEYS, MAX_DEATH_ROLLS, type Ability, type AbilityKind, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
+import { ATTRIBUTE_CONDITION, ATTRIBUTE_KEYS, MAX_DEATH_ROLLS, type Ability, type AbilityKind, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
 import type { Language, Texts } from "../../texts";
 import { useLanguage, useTexts } from "../language";
-import { CONDITION_OF } from "./blocks";
 import { Card, cardButton, CardLayer, cardSection, orDash, requirementText, useEscapeOf, useOpenCard, type CardKind, type EscapeRef, type OpenCard } from "./card";
 import { Meter, wpCostOf } from "./controls";
 import { useFitsWidth } from "./fields";
@@ -404,7 +403,7 @@ function AttributeTiles({ character }: { character: Character }) {
         <div key={key} className="rounded-md border" style={tileStyle}>
           <span className={MUTED_XS}>{t.attributes[key]}</span>
           <span style={attributeValueStyle}>{character.attributes[key]}</span>
-          <ConditionState name={t.conditions[CONDITION_OF[key]]} active={character.conditions[CONDITION_OF[key]]} />
+          <ConditionState name={t.conditions[ATTRIBUTE_CONDITION[key]]} active={character.conditions[ATTRIBUTE_CONDITION[key]]} />
         </div>
       ))}
     </div>

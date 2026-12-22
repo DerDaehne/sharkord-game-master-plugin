@@ -1,11 +1,13 @@
 import { ChannelPermission, Permission, type PluginContext, type TCommandArg, type TInvokerContext } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import {
+  ATTRIBUTE_CONDITION,
   CHECK_MODES,
   CHECK_ROLL_COMPONENT,
   CONDITION_ATTRIBUTE,
   DICE_ROLL_COMPONENT,
   type AttributeKey,
+  type Character,
   type CheckArgs,
   type CheckMode,
   type ConditionKey,
@@ -17,7 +19,7 @@ import {
   type Weapon,
 } from "../contract";
 import { findSkill, findWeapon, type SkillKey } from "../content";
-import { countDeathRoll, deathRollsDecided, marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
+import { combineModes, countDeathRoll, deathRollsDecided, marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
 import { weaponDamage } from "../dice/damage";
 import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
 import { gainsText, REST_KINDS, takeRest, type RestGains, type RestKind, type RestRequest, type RestRoll } from "../dice/rest";
@@ -27,8 +29,13 @@ import { answerInCallerLanguage, inCallerLanguage, type Languages } from "./lang
 import { gmUserIds, ROLL_PERMISSION } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
-/** `deathRoll`: a roll against CON that the message names so, and a Dragon or Demon in it counts twice. */
-type Check = { value: number; mode?: CheckMode; label?: string; deathRoll?: boolean };
+/** The bane an active condition gave a check, and the boon or bane the player had chosen beside it. */
+type ConditionBane = { condition: ConditionKey; chosen?: CheckMode };
+/**
+ * `mode` and `dice` are what falls; `bane` is what the message says about it.
+ * `deathRoll`: a roll against CON that the message names so, and a Dragon or Demon in it counts twice.
+ */
+type Check = { value: number; mode?: CheckMode; dice?: number; bane?: ConditionBane; label?: string; deathRoll?: boolean };
 /** A failed skill roll its roller may push: the same check again, for the character and skill it was rolled for. */
 type Pushable = Check & { characterId: string; skillIndex: number; name: string };
 type SkillRequest = Extract<RollPayload, { kind: "skill" }>;
@@ -165,6 +172,13 @@ function registerRollAction(roller: Roller) {
   });
 }
 
+/** The dice of a roll that `attribute` belongs to, with the bane of its condition while the stored character has that. */
+function withCondition(chosen: CheckMode | undefined, { conditions }: Character, attribute: AttributeKey): Pick<Check, "mode" | "dice" | "bane"> {
+  const condition = ATTRIBUTE_CONDITION[attribute];
+  const active = conditions[condition];
+  return { ...combineModes(chosen, active), bane: active ? { condition, chosen } : undefined };
+}
+
 /** Each roll that reaches the channel replaces the caller's last one, which only a failure leaves to push. */
 async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex, mode }: SkillRequest): Promise<CheckResult> {
   const { store, pushable } = roller;
@@ -173,7 +187,7 @@ async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex,
   // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
   // set. Add the expected name to the payload when that matters in play.
   const skill = character.skills[skillIndex] ?? fail(ROLL_NO_SKILL);
-  const check = { value: skill.value, mode, label: skill.name.trim() || undefined };
+  const check = { value: skill.value, ...withCondition(mode, character, skill.attribute), label: skill.name.trim() || undefined };
   const result = await postCheck(roller, invoker, check);
   if (result.outcome === "failure") {
     pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex, name: skill.name });
@@ -198,7 +212,7 @@ async function rollDeathRoll(roller: Roller, invoker: TInvokerContext, mode: Che
   const character = (await roller.store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
   if (character.hp.current !== 0) fail(ROLL_NOT_DYING);
   if (deathRollsDecided(character.deathRolls)) fail(ROLL_DEATH_ROLLS_DONE);
-  const result = await postCheck(roller, invoker, { value: character.attributes.CON, mode, deathRoll: true });
+  const result = await postCheck(roller, invoker, { value: character.attributes.CON, ...withCondition(mode, character, "CON"), deathRoll: true });
   roller.pushable.set(invoker.userId, null);
   await saveDeathRoll(roller, character.id, result.outcome);
   return result;
@@ -227,6 +241,7 @@ function chosenSkill(skills: readonly Skill[], weapon: Weapon, skillIndex: numbe
  * Only a condition that is already active puts it back, unless another roll came through the action
  * since, even one that left nothing to push.
  * Once the condition is saved it stays, even if the card cannot be sent.
+ * The same dice fall as in the failed roll, for the same reason: conditions taken since, this one too, wait for the next roll.
  */
 async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
   const { changeCharacter, pushable } = roller;
@@ -365,7 +380,7 @@ async function postRest({ ctx, languages }: Roller, invoker: TInvokerContext, ga
 /** `taken`: the condition a push took, which the message names. */
 async function postCheck({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, check: Check, taken?: ConditionKey): Promise<CheckResult> {
   const channelId = await openChannel(ctx, invoker);
-  const result = rollCheck(check.value, check.mode, rollDie);
+  const result = rollCheck(check.value, check.mode, rollDie, check.dice);
   const language = languages.server();
   await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker, language), result, language, check, taken), {
     parentMessageId: invoker.parentMessageId,
@@ -439,21 +454,22 @@ export function rollAnswer(result: RollResult, language: Language, secret = fals
   return secret ? `${answer}. ${answers.secretHint}` : answer;
 }
 
-/** "against 12 with a boon: 15 and 1, kept 1."; `attribute` stands before the value it names. */
-function checkLine({ value, mode, rolls, keptIndex }: CheckResult, language: Language, attribute?: AttributeKey): string {
-  const { attributes, server: { check } } = TEXTS[language];
+/** "against 12 with a boon: 15 and 1, kept 1."; `attribute` stands before the value it names, `bane` gives the reason. */
+function checkLine({ value, mode, rolls, keptIndex }: CheckResult, language: Language, attribute?: AttributeKey, bane?: ConditionBane): string {
+  const { attributes, conditions, server: { check } } = TEXTS[language];
   const against = attribute ? `${attributes[attribute]} ${value}` : `${value}`;
-  const dice = rolls.length === 1 ? `${rolls[0]}` : check.twoDice(rolls[0]!, rolls[1]!, rolls[keptIndex]!);
+  const dice = rolls.length === 1 ? `${rolls[0]}` : check.severalDice(rolls.slice(0, -1).join(", "), rolls.at(-1)!, rolls[keptIndex]!);
+  if (bane) return check.withCondition[bane.chosen ?? "none"](against, conditions[bane.condition], dice);
   return mode ? check.againstWith(against, check.modes[mode], dice) : check.against(against, dice);
 }
 
 /** Everything the check card draws, as text for readers who see no plugin cards; a push also names the condition it took. */
-export function describeCheck(name: string, result: CheckResult, language: Language, { label, deathRoll }: Pick<Check, "label" | "deathRoll">, taken?: ConditionKey): string {
+export function describeCheck(name: string, result: CheckResult, language: Language, { label, deathRoll, bane }: Pick<Check, "label" | "deathRoll" | "bane">, taken?: ConditionKey): string {
   const t = TEXTS[language];
   const { chat, check } = t.server;
   const who = strong(Bun.escapeHTML(name));
   const what = label === undefined ? (deathRoll ? chat.aDeathRoll : chat.aCheck) : Bun.escapeHTML(label);
-  const line = checkLine(result, language, deathRoll ? "CON" : undefined);
+  const line = checkLine(result, language, deathRoll ? "CON" : undefined, bane);
   const outcome = strong((deathRoll ? check.deathRollOutcomes : check.outcomes)[result.outcome]);
   if (taken === undefined) return `<p>${chat.checkRolled(who, what, line, outcome)}</p>`;
   return `<p>${chat.checkPushed(who, what, t.conditions[taken], line, outcome)}</p>`;

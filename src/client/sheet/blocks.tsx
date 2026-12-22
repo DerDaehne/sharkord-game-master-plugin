@@ -1,11 +1,10 @@
 import {
   ABILITY_KINDS,
+  ATTRIBUTE_CONDITION,
   ATTRIBUTE_KEYS,
-  CONDITION_ATTRIBUTE,
   MAX_DEATH_ROLLS,
   type Ability,
   type AttributeKey,
-  type ConditionKey,
   type DamageBonus,
   type GearItem,
   type Protection,
@@ -33,9 +32,6 @@ import {
   type SheetBlockProps,
 } from "./fields";
 
-export const CONDITION_OF = Object.fromEntries(
-  Object.entries(CONDITION_ATTRIBUTE).map(([condition, attribute]) => [attribute, condition]),
-) as Record<AttributeKey, ConditionKey>;
 const DAMAGE_BONUSES: readonly DamageBonus[] = ["none", "d4", "d6"];
 
 export function SheetHeader(props: SheetBlockProps) {
@@ -82,7 +78,7 @@ export function SheetAttributes(props: SheetBlockProps) {
   const { character, onChange } = props;
   const t = useTexts();
   const tiles = ATTRIBUTE_KEYS.map((key) => {
-    const condition = CONDITION_OF[key];
+    const condition = ATTRIBUTE_CONDITION[key];
     return (
       <>
         <NumberField

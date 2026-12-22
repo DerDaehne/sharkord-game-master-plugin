@@ -1,7 +1,7 @@
-// A Dragonbane check: one d20 against a skill or attribute value, two with a
-// boon or a bane. Kept free of Sharkord imports like dice.ts. The rule is not
-// checked against the rule book yet; if play shows it differs, only these
-// constants and outcomeOf change.
+// A Dragonbane check: one d20 against a skill or attribute value, and one more
+// for each boon or bane left once they cancelled each other. Kept free of
+// Sharkord imports like dice.ts. Boons, banes, conditions and death rolls follow
+// the game's quickstart; the mark for advancement is not in it and stays an assumption.
 import { MAX_DEATH_ROLLS, type CheckMode, type DeathRolls } from "../contract";
 import type { RollDie } from "./dice";
 
@@ -20,18 +20,24 @@ export type CheckOutcome = "success" | "failure" | "dragon" | "demon";
 export type CheckResult = {
   value: number;
   mode?: CheckMode;
-  /** one die, or two with a boon or a bane */
+  /** one die, plus one per boon or bane */
   rolls: number[];
   /** index into `rolls` of the die that counts */
   keptIndex: number;
   outcome: CheckOutcome;
 };
 
-/** A boon keeps the lower of two dice, a bane the higher. */
-export function rollCheck(value: number, mode: CheckMode | undefined, rollDie: RollDie): CheckResult {
-  const rolls = Array.from({ length: mode ? 2 : 1 }, () => rollDie(CHECK_DIE_SIDES));
+/** A boon keeps the lowest of its dice, a bane the highest; `dice` is how many fall, for more than one boon or bane. */
+export function rollCheck(value: number, mode: CheckMode | undefined, rollDie: RollDie, dice = mode ? 2 : 1): CheckResult {
+  const rolls = Array.from({ length: dice }, () => rollDie(CHECK_DIE_SIDES));
   const kept = mode === "bane" ? Math.max(...rolls) : Math.min(...rolls);
   return { value, mode, rolls, keptIndex: rolls.indexOf(kept), outcome: outcomeOf(kept, value) };
+}
+
+/** The chosen boon or bane together with a condition's bane: one of each cancel, two banes add up. */
+export function combineModes(chosen: CheckMode | undefined, conditionBane: boolean): { mode?: CheckMode; dice: number } {
+  const boons = (chosen === "boon" ? 1 : 0) - (chosen === "bane" ? 1 : 0) - (conditionBane ? 1 : 0);
+  return { mode: boons === 0 ? undefined : boons > 0 ? "boon" : "bane", dice: 1 + Math.abs(boons) };
 }
 
 function outcomeOf(face: number, value: number): CheckOutcome {

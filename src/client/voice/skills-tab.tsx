@@ -8,7 +8,7 @@ import { cardTitle, type CardRef } from "../sheet/card";
 import { wpCostOf } from "../sheet/controls";
 import { abilitiesOf, groupSkills } from "../sheet/view";
 import { CardButton, ListSection, lockedStyle, mutedStyle } from "./parts";
-import { ignoreRepeat, rollName, rollProps, type SkillRollsState } from "./rolls";
+import { BaneHint, describedBy, ignoreRepeat, rollName, rollProps, rowBaneStyle, rowEndStyle, useBane, type SkillRollsState } from "./rolls";
 import type { TabProps } from "./tabs";
 import { WeaponRolls } from "./weapon-rolls";
 
@@ -25,16 +25,16 @@ const abilityRowStyle: CSSProperties = { display: "flex", justifyContent: "space
 export function SkillsTab({ character, rolls, targetId, busy, onChange }: TabProps) {
   return (
     <>
-      <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
+      <SkillList skills={character.skills} conditions={character.conditions} rolls={rolls} targetId={targetId} />
       <AbilityList abilities={character.abilities} wp={character.wp} busy={busy} onChange={onChange} />
     </>
   );
 }
 
-type SkillListProps = { skills: Skill[]; rolls: SkillRollsState; targetId: string };
+type SkillListProps = { skills: Skill[]; conditions: CharacterView["conditions"]; rolls: SkillRollsState; targetId: string };
 
 // Only groups with skills: the flyout has no room for empty ones.
-function SkillList({ skills, rolls, targetId }: SkillListProps) {
+function SkillList({ skills, ...row }: SkillListProps) {
   const texts = useTexts();
   const t = texts.view;
   const groups = groupSkills(skills);
@@ -50,7 +50,7 @@ function SkillList({ skills, rolls, targetId }: SkillListProps) {
             <h3 style={subheadingStyle}>{titles[group]}</h3>
             <ul style={listStyle}>
               {groups[group].map(({ skill, index }) => (
-                <SkillRow key={index} skill={skill} index={index} rolls={rolls} targetId={targetId} />
+                <SkillRow key={index} skill={skill} index={index} {...row} />
               ))}
             </ul>
           </Fragment>
@@ -59,12 +59,13 @@ function SkillList({ skills, rolls, targetId }: SkillListProps) {
   );
 }
 
-type SkillRowProps = { skill: Skill; index: number; rolls: SkillRollsState; targetId: string };
+type SkillRowProps = Omit<SkillListProps, "skills"> & { skill: Skill; index: number };
 
-/** The row rolls the skill and is named after that, its mark being part of its description; the button at its end opens the card. */
-function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
+/** The row rolls the skill and is named after that, its mark and a condition's bane being part of its description; the button at its end opens the card. */
+function SkillRow({ skill, index, conditions, rolls, targetId }: SkillRowProps) {
   const t = useTexts();
   const markId = useId();
+  const bane = useBane(conditions, skill.attribute);
   const roll = rollProps(skill, index, rolls, targetId);
   return (
     <li style={listRowStyle}>
@@ -73,14 +74,16 @@ function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
         size="sm"
         aria-label={rollName(t, skill)}
         {...roll}
-        aria-describedby={skill.advancement ? `${targetId} ${markId}` : targetId}
+        aria-describedby={describedBy(targetId, skill.advancement && markId, bane?.id)}
         style={{ ...skillRowStyle, ...roll.style }}
       >
         <span style={rowSideStyle}>
           <span aria-hidden="true" className={skill.trained ? "bg-primary" : undefined} style={dotStyle} />
           <span style={ellipsisStyle}>{cardTitle(t, "skill", skill.name)}</span>
         </span>
-        <span style={rowSideStyle}>
+        <span style={rowEndStyle}>
+          {/* First, so the mark and the value stay where they are. */}
+          <BaneHint bane={bane} style={rowBaneStyle} />
           {skill.advancement && (
             <>
               <span aria-hidden="true" className="text-amber-500">
@@ -182,20 +185,29 @@ function UseButton({ variant = "outline", name, cost, wp, busy, onChange }: UseB
 // As wide as its text up to the sheet's width, where a long name wraps; the padding gives one line the small button's 32 px.
 const cardRollStyle: CSSProperties = { alignSelf: "flex-start", maxWidth: "100%", height: "auto", padding: "6px 12px", whiteSpace: "normal", overflowWrap: "anywhere" };
 
+const cardLineStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
+
 type CardActionProps = Omit<AbilityCostProps, "ability" | "wp"> & { character: CharacterView; card: CardRef; rolls: SkillRollsState; targetId: string };
+
+// Beside the button, whose filled color would swallow the muted text.
+function SkillCardRoll({ skill, index, conditions, rolls, targetId }: SkillRowProps) {
+  const t = useTexts();
+  const bane = useBane(conditions, skill.attribute);
+  const roll = rollProps(skill, index, rolls, targetId);
+  return (
+    <div style={cardLineStyle}>
+      <Button size="sm" {...roll} aria-describedby={describedBy(targetId, bane?.id)} style={{ ...cardRollStyle, ...roll.style }}>
+        {rollName(t, skill)}
+      </Button>
+      <BaneHint bane={bane} style={{ flex: "1 0 88px" }} />
+    </div>
+  );
+}
 
 /** What the entry's row does, from its card: the roll, a weapon's attack and damage, or Use for a cost in whole WP. */
 export function CardAction({ character, card, rolls, targetId, busy, onChange }: CardActionProps) {
   const t = useTexts();
-  if (card.kind === "skill") {
-    const skill = character.skills[card.index]!;
-    const roll = rollProps(skill, card.index, rolls, targetId);
-    return (
-      <Button size="sm" {...roll} style={{ ...cardRollStyle, ...roll.style }}>
-        {rollName(t, skill)}
-      </Button>
-    );
-  }
+  if (card.kind === "skill") return <SkillCardRoll skill={character.skills[card.index]!} index={card.index} conditions={character.conditions} rolls={rolls} targetId={targetId} />;
   if (card.kind === "weapon") return <WeaponRolls character={character} index={card.index} rolls={rolls} targetId={targetId} />;
   const cost = card.kind === "ability" ? wpCostOf(character.abilities[card.index]!.wpCost) : undefined;
   if (typeof cost !== "number") return null;

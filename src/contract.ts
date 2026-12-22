@@ -120,6 +120,10 @@ export const CONDITION_ATTRIBUTE = {
   disheartened: "CHA",
 } as const satisfies Record<string, AttributeKey>;
 export type ConditionKey = keyof typeof CONDITION_ATTRIBUTE;
+/** The other way round: the condition whose bane goes to rolls against the attribute and to skills based on it. */
+export const ATTRIBUTE_CONDITION = Object.fromEntries(
+  Object.entries(CONDITION_ATTRIBUTE).map(([condition, attribute]) => [attribute, condition]),
+) as Record<AttributeKey, ConditionKey>;
 
 export type DamageBonus = "none" | "d4" | "d6";
 export type DamageBonusKey = Extract<AttributeKey, "STR" | "AGL">;

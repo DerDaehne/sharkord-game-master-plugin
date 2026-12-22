@@ -3,7 +3,7 @@ import { ChannelType } from "@sharkord/plugin-sdk";
 import { createCallAction, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RollPayload, type Skill } from "../../contract";
+import { ATTRIBUTE_CONDITION, CONDITION_ATTRIBUTE, isNoPush, type AttributeKey, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RollPayload, type Skill } from "../../contract";
 import { deathRollsDecided, marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
 import { shownNotation } from "../../dice/damage";
 import type { RollResult as DiceResult } from "../../dice/dice";
@@ -20,6 +20,11 @@ import { useWeaponSkills } from "./weapon-skills";
 
 export const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const deathRollStyle: CSSProperties = { width: "100%", justifyContent: "space-between", fontVariantNumeric: "tabular-nums" };
+// Two of its lines fit into a row of 32 px, so a long condition breaks beside a long name and no row grows.
+const baneStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 12, lineHeight: "14px", fontWeight: 400, whiteSpace: "normal" };
+/** The right side of a row that rolls, bane and value: it gives way before the name does, down to a bane on two lines. */
+export const rowEndStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 6, flexShrink: 1000 };
+export const rowBaneStyle: CSSProperties = { minWidth: 88, textAlign: "right" };
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
 
 const callAction = createCallAction<GameMasterContract>();
@@ -231,6 +236,29 @@ export function RollSetup({ character, rolls, targetId }: RollSetupProps) {
   );
 }
 
+type Bane = { id: string; text: string };
+
+/** The bane that a roll of `attribute` gets from its condition, while the saved character has that; the server adds it by the same pairs. */
+export function useBane(conditions: CharacterView["conditions"], attribute: AttributeKey | undefined): Bane | undefined {
+  const t = useTexts();
+  const id = useId();
+  const condition = attribute && ATTRIBUTE_CONDITION[attribute];
+  return condition && conditions[condition] ? { id, text: t.voice.baneFrom(t.conditions[condition]) } : undefined;
+}
+
+/** Says so before the click, on or beside the button that rolls; the button names it in `describedBy`. */
+export function BaneHint({ bane, style }: { bane: Bane | undefined; style?: CSSProperties }) {
+  if (!bane) return null;
+  return (
+    <span id={bane.id} style={{ ...baneStyle, ...style }}>
+      {bane.text}
+    </span>
+  );
+}
+
+/** The parts of a button's description that are there, read in this order. */
+export const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ");
+
 /** Rolls against CON; the server counts the outcome, and the circles above show it. Locked once a count is full. */
 function DeathRollButton({ character, rolls, targetId }: RollSetupProps) {
   const t = useTexts();
@@ -245,6 +273,8 @@ function DeathRollButton({ character, rolls, targetId }: RollSetupProps) {
   const decided = deathRollsDecided(character.deathRolls);
   const against = decided ? t.deathRolls.decided : conText(t, character.attributes.CON);
   const { style, ...lock } = lockProps(rolls, targetId);
+  const conBane = useBane(character.conditions, "CON");
+  const bane = decided ? undefined : conBane;
   return (
     <Button
       ref={button}
@@ -252,13 +282,17 @@ function DeathRollButton({ character, rolls, targetId }: RollSetupProps) {
       size="sm"
       aria-label={t.deathRolls.roll(against)}
       {...lock}
+      aria-describedby={describedBy(targetId, bane?.id)}
       aria-disabled={decided || lock["aria-disabled"]}
       style={{ ...deathRollStyle, ...(decided ? lockedStyle : style) }}
       // Each roll counts, so the second click of a double click does not roll again.
       onClick={({ detail }) => decided || detail > 1 || void rolls.rollDeathRoll()}
     >
       <span>{t.deathRolls.row}</span>
-      <span>{against}</span>
+      <span style={rowEndStyle}>
+        <BaneHint bane={bane} style={rowBaneStyle} />
+        <span>{against}</span>
+      </span>
     </Button>
   );
 }

@@ -232,6 +232,8 @@ export const en = {
     demonNoPush: "A Demon cannot be pushed.",
     resultPlace: "The result of your roll shows here.",
     nextRoll: "Next roll",
+    /** on what rolls a skill or a death roll, while the condition is active */
+    baneFrom: (condition: string) => `bane from ${condition}`,
     noSkills: "No skills yet. Add them on the Dragonbane page.",
     noWeapons: "No weapons yet. Add them on the Dragonbane page.",
     items: "Items",
@@ -337,7 +339,14 @@ export const en = {
       against: (value: string, dice: string) => `against ${value}: ${dice}.`,
       againstWith: (value: string, mode: string, dice: string) => `against ${value} with ${mode}: ${dice}.`,
       modes: { boon: "a boon", bane: "a bane" },
-      twoDice: (first: number, second: number, kept: number) => `${first} and ${second}, kept ${kept}`,
+      /** a check with a condition's bane, by the boon or bane chosen beside it */
+      withCondition: {
+        none: (value: string, condition: string, dice: string) => `against ${value} with a bane from ${condition}: ${dice}.`,
+        bane: (value: string, condition: string, dice: string) => `against ${value} with two banes, one from ${condition}: ${dice}.`,
+        boon: (value: string, condition: string, dice: string) => `against ${value}, boon and bane from ${condition} cancel: ${dice}.`,
+      },
+      /** `first` lists every die but the last */
+      severalDice: (first: string, last: number, kept: number) => `${first} and ${last}, kept ${kept}`,
       outcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, a success.", demon: "Demon, a failure." },
       deathRollOutcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, two successes.", demon: "Demon, two failures." },
     },
