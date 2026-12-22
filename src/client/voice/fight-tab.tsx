@@ -7,6 +7,7 @@ import { cardButton, cardTitle, Chevron, orDash } from "../sheet/card";
 import { damageBonusText } from "../sheet/view";
 import { CardButton, CardOpener, columnStyle, lineStyle, ListSection, mutedStyle } from "./parts";
 import type { TabProps } from "./tabs";
+import { TurnOrder } from "./turn-order";
 import { WeaponRolls } from "./weapon-rolls";
 
 const valuesStyle: CSSProperties = { ...lineStyle, columnGap: 12, rowGap: 0, fontSize: 14, fontVariantNumeric: "tabular-nums" };
@@ -27,6 +28,7 @@ export function FightTab({ character, rolls, targetId }: TabProps) {
   const t = useTexts().voice;
   return (
     <ListSection title={t.tabs.fight} titleHidden cards={["weapon", "armor", "helmet"]}>
+      <TurnOrder />
       <FightValues character={character} />
       {character.weapons.length === 0 && <p style={{ margin: 0 }}>{t.noWeapons}</p>}
       <ul style={weaponsStyle}>

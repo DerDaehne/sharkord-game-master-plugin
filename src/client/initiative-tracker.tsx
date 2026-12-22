@@ -30,14 +30,16 @@ const badgeStyle: CSSProperties = {
   color: "var(--primary-foreground)",
 };
 
-/** The whole initiative order; the message text only names the round and whose turn it is. */
-export function InitiativeTracker({ props }: TPluginMessageComponentProps) {
-  const { round, current, participants } = props as InitiativeProps;
+/** The card under the tracker message, whose text only names the round and whose turn it is. */
+export const InitiativeTracker = ({ props }: TPluginMessageComponentProps) => <InitiativeOrder {...(props as InitiativeProps)} />;
+
+/** The whole initiative order, in the chat and in the voice sheet; `style` fits its frame to the place. */
+export function InitiativeOrder({ round, current, participants, style }: InitiativeProps & { style?: CSSProperties }) {
   const ownUserId = useStoreSelector((state) => state.ownUserId);
   const { language, texts: t } = useLanguage();
 
   return (
-    <div lang={language} style={{ ...chatCardStyle, width: "100%", maxWidth: 360, padding: "6px 4px", fontSize: 14 }}>
+    <div lang={language} style={{ ...chatCardStyle, width: "100%", maxWidth: 360, padding: "6px 4px", fontSize: 14, ...style }}>
       <div style={{ ...rowStyle, minHeight: 24 }}>
         <strong style={{ gridColumn: "1 / 4" }}>{t.cards.round(round)}</strong>
         <span aria-hidden style={smallNumberStyle}>

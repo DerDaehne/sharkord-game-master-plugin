@@ -6,6 +6,7 @@ import { FightTab } from "./fight-tab";
 import { SHEET_PADDING, type ActiveProps } from "./parts";
 import type { SkillRollsState } from "./rolls";
 import { SkillsTab } from "./skills-tab";
+import { TurnAnnouncement, useOwnTurn } from "./turn-order";
 
 /** What every tab's content gets. */
 export type TabProps = Pick<ActiveProps, "busy" | "onChange"> & { character: CharacterView; rolls: SkillRollsState; /** the id of the line that says where rolls go */ targetId: string };
@@ -75,7 +76,8 @@ type TabFrameProps = { tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** stays 
 
 /** The head and the row of tabs, which stay in view, over the content of the tab shown. It knows nothing of any content. */
 export function TabFrame({ tab, onTab, head, children, footer }: TabFrameProps) {
-  const t = useTexts().voice;
+  const { voice: t, common } = useTexts();
+  const marks: Partial<Record<VoiceTab, string>> = { fight: useOwnTurn() ? common.yourTurn : undefined };
   const panelId = useId();
   const headRef = useHeadHeightOnParent();
   const belowRef = useRef<HTMLDivElement>(null);
@@ -91,7 +93,8 @@ export function TabFrame({ tab, onTab, head, children, footer }: TabFrameProps) 
       <div ref={headRef} style={headStyle}>
         {head}
         <div style={barStyle}>
-          <TabList tabs={TAB_KEYS.map((key) => ({ value: key, label: t.tabs[key] }))} value={tab} onChange={change} label={t.tabList} panelId={panelId} />
+          <TabList tabs={TAB_KEYS.map((key) => ({ value: key, label: t.tabs[key], mark: marks[key] }))} value={tab} onChange={change} label={t.tabList} panelId={panelId} />
+          <TurnAnnouncement />
         </div>
       </div>
       <div ref={belowRef} style={belowStyle}>
