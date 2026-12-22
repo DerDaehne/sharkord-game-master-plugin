@@ -28,6 +28,7 @@ type Context = PluginContext<GameMasterContract>;
 type Caller = { userId: number; gm: boolean };
 type Entry = { key: string; value: unknown };
 type Sentence = (t: Texts) => string;
+type VoiceMember = { userId: number; channelId: number };
 /** Whether the people in this voice channel may get each other's public values: asked by the snapshot and by every push. */
 type ShowsValues = (channelId: number) => boolean;
 
@@ -103,6 +104,7 @@ export async function registerCharacters(ctx: Context, queue: WriteQueue) {
   ctx.actions.register({ name: "char.setActive", executes: forCaller(characters.setActive) });
   ctx.actions.register({ name: "char.voiceState", executes: forCaller(characters.voiceState) });
   ctx.events.on("user:joined_voice", characters.onJoinedVoice);
+  ctx.events.on("user:left_voice", characters.onLeftVoice);
   ctx.events.on("setting:set", async ({ key }) => {
     if (key === VALUE_CHANNELS) await characters.refreshVoice();
   });
@@ -245,25 +247,26 @@ class CharacterActions {
     return this.showsValues(channelId as number) ? states.filter(isDefined) : [];
   };
 
-  onJoinedVoice = async ({ userId, channelId }: { userId: number; channelId: number }): Promise<void> => {
-    const character = await this.store.activeCharacterOf(userId);
-    await this.announce.voiceState(channelId, userId, character ? publicState(character) : null);
-  };
+  // Those who stayed in the channel may still hold the values from an earlier visit, so a join always says something.
+  onJoinedVoice = ({ userId, channelId }: VoiceMember): Promise<void> => this.tellVoice({ userId, channelId });
+
+  /** Takes the values off those who stay, so nothing old shows for a moment when the user comes back. */
+  onLeftVoice = ({ userId, channelId }: VoiceMember): Promise<void> =>
+    this.queue.run(userId, () => this.announce.voiceStateOrClear(channelId, userId, null));
 
   /** Brings everyone in voice in line with a changed choice of channels. */
   refreshVoice = async (): Promise<void> => {
     const channels = await voiceChannels(this.ctx);
     const members = channels.flatMap(({ id }) => voiceUserIds(this.ctx, id).map((userId) => ({ channelId: id, userId })));
-    await Promise.all(
-      members.map(({ channelId, userId }) =>
-        // In the user's queue, so a change saved meanwhile is not overwritten by the values read before it.
-        this.queue.run(userId, async () => {
-          const character = await this.store.activeCharacterOf(userId);
-          await this.announce.voiceStateOrClear(channelId, userId, character ? publicState(character) : null);
-        }),
-      ),
-    );
+    await Promise.all(members.map(this.tellVoice));
   };
+
+  // In the user's queue, so a change saved meanwhile is not overwritten by the values read before it.
+  private tellVoice = ({ userId, channelId }: VoiceMember): Promise<void> =>
+    this.queue.run(userId, async () => {
+      const character = await this.store.activeCharacterOf(userId);
+      await this.announce.voiceStateOrClear(channelId, userId, character ? publicState(character) : null);
+    });
 
   private async caller(invoker: TInvokerContext): Promise<Caller> {
     const user = await this.ctx.users.get(invoker.userId);
@@ -396,16 +399,11 @@ class Announcer {
     });
   }
 
-  voiceState(channelId: number, userId: number, state: PublicCharacterState | null) {
-    return this.safely(async () => this.sendVoiceState(channelId, userId, state));
-  }
-
   /** Unlike the other pushes this one reaches a channel that shows no values, to take away what it showed before. */
   voiceStateOrClear(channelId: number, userId: number, state: PublicCharacterState | null) {
-    return this.safely(async () => {
-      if (this.showsValues(channelId)) this.sendVoiceState(channelId, userId, state);
-      else this.ctx.push.toVoiceChannel(channelId, { type: "voiceState", userId, state: null });
-    });
+    return this.safely(async () =>
+      this.ctx.push.toVoiceChannel(channelId, { type: "voiceState", userId, state: this.showsValues(channelId) ? state : null }),
+    );
   }
 
   private async toOwnerAndGms(ownerUserId: number, data: CharacterPush) {
@@ -415,11 +413,7 @@ class Announcer {
 
   private async toOwnersVoiceChannel(userId: number, state: PublicCharacterState | null) {
     const channel = (await voiceChannels(this.ctx)).find(({ id }) => voiceUserIds(this.ctx, id).includes(userId));
-    if (channel) this.sendVoiceState(channel.id, userId, state);
-  }
-
-  private sendVoiceState(channelId: number, userId: number, state: PublicCharacterState | null) {
-    if (this.showsValues(channelId)) this.ctx.push.toVoiceChannel(channelId, { type: "voiceState", userId, state });
+    if (channel && this.showsValues(channel.id)) this.ctx.push.toVoiceChannel(channel.id, { type: "voiceState", userId, state });
   }
 
   private async safely(work: () => Promise<void>) {

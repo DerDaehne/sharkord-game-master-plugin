@@ -148,27 +148,23 @@ test("a long name stays on one line of the card and ends in an ellipsis, and the
   expect(badge.title).toStartWith(name);
 });
 
-test("on a small card the badge says down and the conditions in one line of words", async () => {
+/** Runs `check` with every card this high; `setHeight` gives the cards another height. */
+async function onCard(height: number, check: (setHeight: (next: number) => void) => Promise<void>) {
   const { offsetParent, clientHeight } = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
   const NoOpResizeObserver = globalThis.ResizeObserver;
-  let cardHeight = 329;
   let resized = () => {};
   Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get() { return (this as HTMLElement).parentElement; } });
-  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => cardHeight });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => height });
   globalThis.ResizeObserver = class {
     constructor(report: () => void) { resized = report; }
     observe() {}
     disconnect() {}
   } as unknown as typeof ResizeObserver;
   try {
-    render(tableOf([ASTA]));
-    await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 0, max: 14 } } }]);
-    expect(slot("card", ASTA).textContent).toBe("AstaHP 0/14 downWP 11/11dazedscared");
-
-    cardHeight = 96;
-    act(() => resized());
-
-    expect(slot("card", ASTA).textContent).toBe("AstaHP 0/14WP 11/11down, dazed, scared");
+    await check((next) => {
+      height = next;
+      act(() => resized());
+    });
   } finally {
     act(() => root!.unmount());
     root = undefined;
@@ -178,7 +174,30 @@ test("on a small card the badge says down and the conditions in one line of word
     else delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
     globalThis.ResizeObserver = NoOpResizeObserver;
   }
-});
+}
+
+test("a card below 140 px says down and the conditions in one line of words, and its label stays whole", () =>
+  onCard(140, async (setHeight) => {
+    render(tableOf([ASTA]));
+    await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 0, max: 14 } } }]);
+    expect(slot("card", ASTA).textContent).toBe("AstaHP 0/14 downWP 11/11dazedscared");
+
+    setHeight(139);
+
+    expect(slot("card", ASTA).textContent).toBe("AstaHP 0/14WP 11/11down, dazed, scared");
+    expect(slot("card", ASTA).firstElementChild!.getAttribute("aria-label")).toBe("Asta, HP 0/14 down, WP 11/11, dazed, scared");
+  }));
+
+test.each([["large", 329], ["small", 96]])("on a %s card a character at 1 HP without conditions is not down and has no line for them", (_size, height) =>
+  onCard(height, async () => {
+    render(tableOf([ASTA]));
+    await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 1, max: 14 }, conditions: [] } }]);
+    const badge = slot("card", ASTA).firstElementChild!;
+
+    expect([badge.textContent, badge.children.length]).toEqual(["AstaHP 1/14WP 11/11", 2]);
+    expect(badge.getAttribute("aria-label")).toBe("Asta, HP 1/14, WP 11/11");
+    expect(slot("row", ASTA).firstElementChild!.getAttribute("aria-label")).toBe("Asta, HP 1/14");
+  }));
 
 test("the sidebar row shows the HP alone and names the character in its title and label", async () => {
   render(tableOf([ASTA]));

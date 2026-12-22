@@ -595,6 +595,17 @@ test("Deselect sends null, then the focus is on the heading, a status says so an
   expect([button("Deselect") === undefined, button("Set as active") !== undefined]).toEqual([true, true]);
 });
 
+test("while deselecting, Deselect says it is busy and sends no second call", async () => {
+  const finish = holdAnswer("char.setActive", undefined);
+  await mount([asta]);
+  const deselect = button("Deselect")!;
+  await press(deselect);
+  expect(deselect.getAttribute("aria-disabled")).toBe("true");
+  await click(deselect);
+  expect(sdk.calls.filter((call) => call === "char.setActive")).toHaveLength(1);
+  await finish();
+});
+
 test("a rejected Deselect keeps the character active and says why as an alert", async () => {
   reject("char.setActive", "Your account was not found. Sign in again.");
   await mount([asta]);

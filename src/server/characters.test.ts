@@ -558,6 +558,7 @@ async function setupTwoChannels(valueChannels: number[]) {
 test.each([
   ["no channel chosen", [], true, true],
   ["one chosen", [VOICE], true, false],
+  ["both chosen", [VOICE, OTHER_VOICE], true, true],
   ["a deleted one beside it", [DELETED_VOICE, VOICE], true, false],
   ["only a deleted one", [DELETED_VOICE], false, false],
 ])("with %s the snapshot holds values only where they may show", async (_case, chosen, inVoice, inOther) => {
@@ -570,9 +571,10 @@ test.each([
 test.each([
   ["no channel chosen", [], [VOICE, OTHER_VOICE]],
   ["one chosen", [VOICE], [VOICE]],
+  ["both chosen", [VOICE, OTHER_VOICE], [VOICE, OTHER_VOICE]],
   ["a deleted one beside it", [DELETED_VOICE, VOICE], [VOICE]],
   ["only a deleted one", [DELETED_VOICE], []],
-])("with %s a change, a choice, a join and a delete push only to the channels that may show values", async (_case, chosen, shown) => {
+])("with %s a change, a choice, a join and a delete bring values only to the channels that may show them", async (_case, chosen, shown) => {
   const { call, alices, bobs, events, pushes } = await setupTwoChannels(chosen);
   const both = [
     { userId: ALICE, id: alices.id, channelId: VOICE },
@@ -589,7 +591,9 @@ test.each([
   for (const step of steps) {
     pushes.length = 0;
     for (const player of both) await step(player);
-    expect(voicePushes(pushes).map(({ channelId }) => channelId)).toEqual(shown);
+    const sent = voicePushes(pushes);
+    expect(sent.map(({ channelId }) => channelId).filter((id) => shown.includes(id))).toEqual(shown);
+    expect(sent.filter(({ channelId, data }) => !shown.includes(channelId) && (data as { state?: unknown }).state !== null)).toEqual([]);
   }
 });
 
@@ -607,6 +611,82 @@ test("a changed choice of channels takes the values out of the channels left out
     { channelId: VOICE, data: { userId: ALICE, state: { characterId: alices.id } } },
     { channelId: OTHER_VOICE, data: { userId: BOB, state: { characterId: bobs.id } } },
   ]);
+});
+
+test("a channel left out loses the values of everyone in it", async () => {
+  const { create, settings, events, pushes } = await setup();
+  await create(ALICE, "Ylva");
+  await create(BOB, "Brann");
+  pushes.length = 0;
+
+  settings.valueChannels = [OTHER_VOICE];
+  await events.get("setting:set")!({ key: "valueChannels", value: [OTHER_VOICE] });
+
+  expect(voicePushes(pushes).map(({ data }) => data)).toEqual([
+    { type: "voiceState", userId: ALICE, state: null },
+    { type: "voiceState", userId: BOB, state: null },
+  ]);
+});
+
+/** ALICE leaves VOICE, the setting is saved, she comes back; what BOB, who stayed, was told about her, step by step. */
+async function awayWhileSaving(valueChannels: number[]) {
+  const voice = new Map([[VOICE, [ALICE, BOB]], [OTHER_VOICE, [] as number[]]]);
+  const { create, settings, events, pushes } = await setup({ voice });
+  const { id } = await create(ALICE, "Ylva");
+  const told = () => {
+    const about = voicePushes(pushes).filter(({ channelId, data }) => channelId === VOICE && "userId" in data && data.userId === ALICE);
+    pushes.length = 0;
+    return about.map(({ data }) => data);
+  };
+  told();
+  voice.set(VOICE, [BOB]);
+  await events.get("user:left_voice")!({ userId: ALICE, channelId: VOICE });
+  const onLeaving = told();
+  settings.valueChannels = valueChannels;
+  await events.get("setting:set")!({ key: "valueChannels", value: valueChannels });
+  voice.set(VOICE, [BOB, ALICE]);
+  await events.get("user:joined_voice")!({ userId: ALICE, channelId: VOICE });
+  return { id, onLeaving, onReturn: told() };
+}
+
+test("who comes back to a channel left out meanwhile shows no values to those who stayed", async () => {
+  const { onReturn } = await awayWhileSaving([OTHER_VOICE]);
+
+  expect(onReturn).toEqual([{ type: "voiceState", userId: ALICE, state: null }]);
+});
+
+test("who leaves takes the values along, and brings them back to a channel that shows them", async () => {
+  const { id, onLeaving, onReturn } = await awayWhileSaving([VOICE]);
+
+  expect(onLeaving).toEqual([{ type: "voiceState", userId: ALICE, state: null }]);
+  expect(onReturn).toMatchObject([{ type: "voiceState", userId: ALICE, state: { characterId: id } }]);
+});
+
+test("a sheet saved while its owner joins is not overwritten by the values read before it", async () => {
+  const { ctx, call, create, events, pushes } = await setup();
+  const alices = await create(ALICE, "Ylva");
+  pushes.length = 0;
+  const { get } = ctx.storage;
+  let answerJoin = () => {};
+  const held = new Promise<void>((resolve) => (answerJoin = resolve));
+  // The join's read of the sheet gets its answer late; every later read goes through.
+  ctx.storage.get = async <T>(key: string) => {
+    const value = await get<T>(key);
+    if (key === `char:${alices.id}`) {
+      ctx.storage.get = get;
+      await held;
+    }
+    return value;
+  };
+
+  const joining = events.get("user:joined_voice")!({ userId: ALICE, channelId: VOICE });
+  await Bun.sleep(1);
+  const saving = call("char.update", ALICE, { characterId: alices.id, patch: { hp: { current: 2 } } });
+  await Bun.sleep(5);
+  answerJoin();
+  await Promise.all([joining, saving]);
+
+  expect(voicePushes(pushes).at(-1)?.data).toMatchObject({ userId: ALICE, state: { hp: { current: 2 } } });
 });
 
 test("another setting saved pushes nothing", async () => {
