@@ -9,6 +9,7 @@ import { wpCostOf } from "../sheet/controls";
 import { abilitiesOf, groupSkills } from "../sheet/view";
 import { CardButton, ListSection, lockedStyle, mutedStyle } from "./parts";
 import { rollName, rollProps, type SkillRollsState } from "./rolls";
+import type { TabProps } from "./tabs";
 
 const subheadingStyle: CSSProperties = { fontSize: 13, fontWeight: 500, margin: "4px 0 0" };
 const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 };
@@ -20,17 +21,26 @@ const rowSideStyle: CSSProperties = { display: "flex", alignItems: "center", gap
 const dotStyle: CSSProperties = { width: 6, height: 6, borderRadius: "50%", flexShrink: 0 };
 const abilityRowStyle: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingLeft: 12, fontSize: 14 };
 
+export function SkillsTab({ character, rolls, targetId, busy, onChange }: TabProps) {
+  return (
+    <>
+      <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
+      <AbilityList abilities={character.abilities} wp={character.wp} busy={busy} onChange={onChange} />
+    </>
+  );
+}
+
 type SkillListProps = { skills: Skill[]; rolls: SkillRollsState; targetId: string };
 
 // Only groups with skills: the flyout has no room for empty ones.
-export function SkillList({ skills, rolls, targetId }: SkillListProps) {
+function SkillList({ skills, rolls, targetId }: SkillListProps) {
   const texts = useTexts();
   const t = texts.view;
   const groups = groupSkills(skills);
   const titles = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
   return (
     // The groups' headings already say what these are, so the title leaves its line to one more skill.
-    <ListSection title={texts.sheet.skills} titleHidden cards="skill">
+    <ListSection title={texts.sheet.skills} titleHidden cards={["skill"]}>
       {skills.length === 0 && <p style={{ margin: 0 }}>{texts.voice.noSkills}</p>}
       {(["core", "weapon", "secondary"] as const)
         .filter((group) => groups[group].length > 0)
@@ -91,13 +101,13 @@ function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
 type AbilityListProps = { abilities: Ability[]; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
 
 // Using an ability posts nothing and needs no channel: it only spends the WP.
-export function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
+function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
   const texts = useTexts();
   const t = texts.view;
   if (abilities.length === 0) return null;
   const titles = { innate: t.innateAbilities, heroic: t.heroicAbilities };
   return (
-    <ListSection title={texts.sheet.abilities} cards="ability">
+    <ListSection title={texts.sheet.abilities} cards={["ability"]}>
       {ABILITY_KINDS.filter((kind) => abilities.some((ability) => ability.kind === kind)).map((kind) => (
         <Fragment key={kind}>
           <h3 style={subheadingStyle}>{titles[kind]}</h3>

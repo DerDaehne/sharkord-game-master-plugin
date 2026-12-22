@@ -1,6 +1,6 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Pool } from "../../contract";
 
 const trackStyle: CSSProperties = { height: 6, borderRadius: 999, overflow: "hidden", background: "var(--muted)" };
@@ -74,8 +74,8 @@ type SegmentedChoiceProps<T extends string> = {
   disabled?: boolean;
 };
 
-/** One of a few options in the host's tab look, keyed as a radio group: only the chosen one is in the tab order, arrows move and choose, Space chooses. */
-export function SegmentedChoice<T extends string>({ options, value, onChange, label, labelledBy, disabled }: SegmentedChoiceProps<T>) {
+/** What each button in a row of options does: only the chosen one is in the tab order, arrows move and choose, Space chooses. */
+function useOneOf<T extends string>(options: readonly SegmentOption<T>[], value: T, onChange: (value: T) => void, focus = (button: HTMLElement) => button.focus()) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const chosen = options.findIndex((option) => option.value === value);
   // With an unknown value nothing is chosen, and Tab still reaches the first option.
@@ -83,7 +83,8 @@ export function SegmentedChoice<T extends string>({ options, value, onChange, la
   const choose = (index: number) => {
     const next = (index + options.length) % options.length;
     onChange(options[next]!.value);
-    buttons.current[next]?.focus();
+    const button = buttons.current[next];
+    if (button) focus(button);
   };
   const onKeyDown = (event: KeyboardEvent, index: number) => {
     const step = event.key === " " ? 0 : STEP_OF_KEY[event.key];
@@ -91,28 +92,78 @@ export function SegmentedChoice<T extends string>({ options, value, onChange, la
     event.preventDefault();
     choose(index + step);
   };
+  const buttonProps = (index: number) => ({
+    ref: (button: HTMLButtonElement | null) => {
+      buttons.current[index] = button;
+    },
+    type: "button" as const,
+    "data-state": index === chosen ? "active" : "inactive",
+    tabIndex: index === reachable ? 0 : -1,
+    className: SEGMENT_CLASS,
+    onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
+  });
+  return { chosen, buttonProps };
+}
+
+/** One of a few options in the host's tab look, keyed as a radio group. */
+export function SegmentedChoice<T extends string>({ options, value, onChange, label, labelledBy, disabled }: SegmentedChoiceProps<T>) {
+  const { chosen, buttonProps } = useOneOf(options, value, onChange);
   return (
     <div role="radiogroup" aria-label={label} aria-labelledby={labelledBy} className={SEGMENTS_CLASS}>
       {options.map((option, index) => (
         <button
           key={option.value}
-          ref={(button) => {
-            buttons.current[index] = button;
-          }}
-          type="button"
+          {...buttonProps(index)}
           role="radio"
           disabled={disabled}
           aria-checked={index === chosen}
-          data-state={index === chosen ? "active" : "inactive"}
-          tabIndex={index === reachable ? 0 : -1}
           aria-label={option.ariaLabel}
           lang={option.lang}
-          className={SEGMENT_CLASS}
           style={{ height: "100%" }}
           onClick={() => onChange(option.value)}
-          onKeyDown={(event) => onKeyDown(event, index)}
         >
           {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Focuses a tab without moving what scrolls around its list; a list too narrow for all its tabs scrolls sideways to it. */
+function focusTab(tab: HTMLElement) {
+  tab.focus({ preventScroll: true });
+  const list = tab.parentElement!;
+  const [inner, outer] = [tab.getBoundingClientRect(), list.getBoundingClientRect()];
+  if (inner.left < outer.left) list.scrollLeft -= outer.left - inner.left;
+  if (inner.right > outer.right) list.scrollLeft += inner.right - outer.right;
+}
+
+export const tabId = (panelId: string, value: string) => `${panelId}-${value}`;
+
+type TabListProps<T extends string> = { tabs: readonly SegmentOption<T>[]; value: T; onChange: (value: T) => void; label: string; /** the one panel all tabs fill */ panelId: string };
+
+/** Tabs over the whole width in the look and with the keys of SegmentedChoice. A click on the chosen tab counts too. */
+export function TabList<T extends string>({ tabs, value, onChange, label, panelId }: TabListProps<T>) {
+  const { chosen, buttonProps } = useOneOf(tabs, value, onChange, focusTab);
+  // Safari does not focus a clicked button by itself.
+  const onClick = (event: MouseEvent<HTMLElement>, tab: T) => {
+    focusTab(event.currentTarget);
+    onChange(tab);
+  };
+  return (
+    <div role="tablist" aria-label={label} className={SEGMENTS_CLASS} style={{ width: "100%" }}>
+      {tabs.map((tab, index) => (
+        <button
+          key={tab.value}
+          {...buttonProps(index)}
+          id={tabId(panelId, tab.value)}
+          role="tab"
+          aria-selected={index === chosen}
+          aria-controls={panelId}
+          style={{ height: "100%" }}
+          onClick={(event) => onClick(event, tab.value)}
+        >
+          {tab.label}
         </button>
       ))}
     </div>

@@ -190,6 +190,9 @@ export const en = {
     /** beside the HP of a character at 0, for everyone in the voice channel */
     down: "down",
     quickChanges: "Quick changes",
+    /** the name of the row of tabs, for screen readers */
+    tabList: "Parts of the sheet",
+    tabs: { skills: "Skills", fight: "Fight" },
     noMode: "No boon or bane",
     boon: "Boon",
     bane: "Bane",
@@ -204,6 +207,7 @@ export const en = {
     resultPlace: "The result of your roll shows here.",
     nextRoll: "Next roll",
     noSkills: "No skills yet. Add them on the Dragonbane page.",
+    noWeapons: "No weapons yet. Add them on the Dragonbane page.",
     unnamedSkill: "Unnamed skill",
     rollNamed: (what: string, value: number) => `Roll ${what} (${value})`,
     unnamedSkillLower: "unnamed skill",

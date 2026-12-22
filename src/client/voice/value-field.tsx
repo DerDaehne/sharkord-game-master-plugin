@@ -5,27 +5,17 @@ import { MAX_DEATH_ROLLS, type CharacterPatch, type CharacterView, type DeathRol
 import { useTexts } from "../language";
 import { commitPool, Meter, ToggleButton } from "../sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "../sheet/fields";
-import { columnStyle, errorStyle, lineStyle, lockedStyle, mutedStyle, SaveError, type ActiveProps } from "./parts";
+import { columnStyle, errorStyle, lineStyle, lockedStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./parts";
 import { CONDITIONS, RollResult, type RollResultProps, type SkillRollsState } from "./rolls";
 
-export const SHEET_PADDING = 16;
-// Stays at the top of the scrolling sheet and reaches both of its edges; on a low window it scrolls in itself, so the list below stays reachable.
+// On a low window it scrolls in itself, so what is below stays reachable.
 const valueFieldStyle: CSSProperties = {
-  position: "sticky",
-  // A sticky part stops at the scrolling sheet's padding, where the rows below would show above it; this takes it to the edge.
-  top: -SHEET_PADDING,
-  zIndex: 1,
-  margin: `0 -${SHEET_PADDING}px`,
-  padding: `4px ${SHEET_PADDING}px 12px`,
-  background: "var(--background)",
-  borderBottom: "1px solid var(--border)",
+  padding: `4px ${SHEET_PADDING}px`,
   display: "flex",
   flexDirection: "column",
   gap: 6,
   maxHeight: "60vh",
   overflowY: "auto",
-  // The sheet is a flex column: a part that scrolls in itself would otherwise shrink to nothing once the sheet is full.
-  flexShrink: 0,
 };
 const circleStyle: CSSProperties = { width: 28, height: 28, borderRadius: "50%" };
 const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
@@ -53,9 +43,8 @@ type ValueFieldProps = ActiveProps & { rolls: SkillRollsState };
 export function ValueField({ character, busy, saveError, rolls, onChange, onSet }: ValueFieldProps) {
   const t = useTexts();
   const headingId = useId();
-  const field = useScrollPaddingOfParent();
   return (
-    <section ref={field} aria-labelledby={headingId} style={valueFieldStyle}>
+    <section aria-labelledby={headingId} style={valueFieldStyle}>
       <h2 id={headingId} className="sr-only">
         {t.voice.quickChanges}
       </h2>
@@ -184,25 +173,6 @@ function ConditionToggles({ conditions, busy, onChange }: ConditionTogglesProps)
       ))}
     </div>
   );
-}
-
-/** Keeps the scrolling parent's scroll padding at the element's height, so a row focused below it is not scrolled under it. */
-function useScrollPaddingOfParent() {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    const scroller = element?.parentElement;
-    if (!element || !scroller) return;
-    const observer = new ResizeObserver(() => {
-      scroller.style.scrollPaddingTop = `${element.offsetHeight}px`;
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      scroller.style.scrollPaddingTop = "";
-    };
-  }, []);
-  return ref;
 }
 
 type PoolRowProps = {

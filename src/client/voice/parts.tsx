@@ -5,6 +5,8 @@ import type { CharacterPatch, CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { cardButton, cardSection, cardTitle, Chevron, type CardKind } from "../sheet/card";
 
+/** The scrolling sheet's own padding, in px. */
+export const SHEET_PADDING = 16;
 export const lineStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
 export const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
 export const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, margin: 0 };
@@ -48,13 +50,13 @@ export function CardButton({ kind, index, name }: { kind: CardKind; index: numbe
   );
 }
 
-type ListSectionProps = { title: string; /** the title is for screen readers only */ titleHidden?: boolean; /** the kind of card opened from here */ cards: CardKind; children: ReactNode };
+type ListSectionProps = { title: string; /** the title is for screen readers only */ titleHidden?: boolean; /** the kinds of card opened from here */ cards: CardKind[]; children: ReactNode };
 
-/** A heading's frame for a list under the value field; the heading takes the focus from a card whose entry went away. */
+/** A heading's frame for a list in a tab; the heading takes the focus from a card whose entry went away. */
 export function ListSection({ title, titleHidden, cards, children }: ListSectionProps) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} style={columnStyle} {...cardSection(cards)}>
+    <section aria-labelledby={headingId} style={columnStyle} {...cardSection(...cards)}>
       <h2 id={headingId} tabIndex={-1} {...(titleHidden ? { className: "sr-only" } : { style: headingStyle })}>
         {title}
       </h2>

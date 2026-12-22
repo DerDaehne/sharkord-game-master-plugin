@@ -137,7 +137,8 @@ export function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetI
   ];
   return (
     <div style={columnStyle}>
-      <span id={labelId} className={LABEL_CLASS}>
+      {/* The options say it to the eye; its line goes to one more row below. */}
+      <span id={labelId} className="sr-only">
         {t.nextRoll}
       </span>
       <SegmentedChoice

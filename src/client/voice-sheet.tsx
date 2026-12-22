@@ -3,7 +3,7 @@ import { actions, useHotkey, useHotkeyBinding, useStoreSelector } from "@sharkor
 import { Button } from "@sharkord/ui/src/components/button";
 import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
-import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import manifest from "../../manifest.json";
 import type { CharacterView } from "../contract";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
@@ -13,10 +13,11 @@ import { useActionErrors } from "./patch-editor";
 import { CardLayer, useEscapeOf, useOpenCard, type EscapeRef, type OpenCard } from "./sheet/card";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
-import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, type ActiveProps } from "./voice/parts";
+import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
 import { RollSetup, useSkillRolls } from "./voice/rolls";
-import { AbilityList, CardAction, SkillList } from "./voice/skills-tab";
-import { DRAFT_ATTRIBUTE, SHEET_PADDING, ValueField } from "./voice/value-field";
+import { CardAction } from "./voice/skills-tab";
+import { TabFrame, useVoiceTab, VOICE_TABS, type VoiceTab } from "./voice/tabs";
+import { DRAFT_ATTRIBUTE, ValueField } from "./voice/value-field";
 
 export const HOTKEY_ID = "toggle-character-sheet";
 
@@ -24,6 +25,8 @@ export const HOTKEY_ID = "toggle-character-sheet";
 const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`, maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING, outlineStyle: "none" };
 // The close button sits in the top right corner.
 const headerStyle: CSSProperties = { padding: 0, paddingRight: 24 };
+// Beside its label, or below it where that leaves too little for a name.
+const choiceStyle: CSSProperties = { flex: "1 1 8rem", width: "auto" };
 const headerLineStyle: CSSProperties = { ...headerStyle, ...lineStyle, flexDirection: "row" };
 // A long name breaks here instead of pushing the language switch down.
 const titleStyle: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere" };
@@ -114,6 +117,7 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const active = characters.find((character) => character.active);
   const cards = useOpenCard(active, content, true);
   useEscapeOf(cardEscape, cards.onEscape);
+  const [tab, setTab] = useVoiceTab();
   const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
   const error = formError ?? Object.values(errors)[0];
   // An error is about the character it was made for.
@@ -122,6 +126,12 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const send = (work: () => Promise<unknown>) => {
     if (!busy) void run(work);
   };
+  const footer = (
+    <>
+      <PageButton onClose={onClose} />
+      <HotkeySetting />
+    </>
+  );
   return (
     <>
       <Head active={active} />
@@ -136,6 +146,9 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
           key={active.id}
           character={active}
           cards={cards}
+          tab={tab}
+          onTab={setTab}
+          footer={footer}
           busy={busy}
           saveError={error}
           onChange={(patch) => send(() => characterActions.update(active.id, patch))}
@@ -143,12 +156,7 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
         />
       )}
       {!active && <SaveError error={error} />}
-      {!cards.open && (
-        <>
-          <PageButton onClose={onClose} />
-          <HotkeySetting />
-        </>
-      )}
+      {!active && footer}
     </>
   );
 }
@@ -183,13 +191,19 @@ function Head({ active }: { active: CharacterView | undefined }) {
   );
 }
 
-function ActiveCharacter({ character, cards, ...changes }: ActiveProps & { cards: OpenCard }) {
+type ActiveCharacterProps = ActiveProps & { cards: OpenCard; tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** below the tab's content, but not below a card */ footer: ReactNode };
+
+function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: ActiveCharacterProps) {
   const rolls = useSkillRolls();
   const targetId = useId();
+  const { Content, hasRolls } = VOICE_TABS[tab];
+  const pickTab = (next: VoiceTab) => {
+    if (cards.open) cards.toggle(cards.open);
+    onTab(next);
+  };
   return (
-    <>
-      <ValueField character={character} rolls={rolls} {...changes} />
-      <RollSetup rolls={rolls} targetId={targetId} />
+    <TabFrame tab={tab} onTab={pickTab} head={<ValueField character={character} rolls={rolls} {...changes} />} footer={!cards.open && footer}>
+      {hasRolls && <RollSetup rolls={rolls} targetId={targetId} />}
       {cards.open ? (
         <CardLayer
           cards={cards}
@@ -198,11 +212,10 @@ function ActiveCharacter({ character, cards, ...changes }: ActiveProps & { cards
         />
       ) : (
         <CardOpener value={(kind, index, name) => cards.toggle({ characterId: character.id, kind, index, name })}>
-          <SkillList skills={character.skills} rolls={rolls} targetId={targetId} />
-          <AbilityList abilities={character.abilities} wp={character.wp} busy={changes.busy} onChange={changes.onChange} />
+          <Content character={character} rolls={rolls} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />
         </CardOpener>
       )}
-    </>
+    </TabFrame>
   );
 }
 
@@ -215,7 +228,7 @@ function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
   const t = useTexts().voice;
   if (characters.length === 0) return <p style={{ margin: 0 }}>{t.noCharacter}</p>;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <div style={lineStyle}>
       <label htmlFor={id} className={LABEL_CLASS}>
         {t.activeCharacter}
       </label>
@@ -224,7 +237,7 @@ function CharacterChoice({ characters, active, busy, onPick }: ChoiceProps) {
         value={active?.id ?? ""}
         aria-disabled={busy || undefined}
         className={INPUT_CLASS}
-        style={{ ...nativeDarkStyle, width: "auto" }}
+        style={{ ...nativeDarkStyle, ...choiceStyle }}
         onChange={(event) => onPick(event.currentTarget.value || null)}
       >
         <option value="">{t.noneActive}</option>
