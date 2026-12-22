@@ -39,7 +39,8 @@ What works:
   and a "your turn" notification
 - a "GM" page with the live party
 - the character's name, hit points, willpower and conditions on the voice cards,
-  in every voice channel or only in the ones the server owner picks
+  in every voice channel or only in the ones the server owner picks; during a
+  combat the card of the player whose turn it is says "On turn"
 - a character sheet beside the voice controls: hit points, willpower and
   conditions change with one click, a click on a skill rolls a check into the
   open channel and says its result, a Dragon or Demon marks the skill for
@@ -139,7 +140,8 @@ with different languages see the same character.
   channel shows them. With some picked, the server sends no name, hit points,
   willpower or conditions to the people in any other voice channel, neither on
   the voice cards nor in the voice list; the character sheet beside the voice
-  controls works everywhere. A saved change applies at once. Pick voice channels:
+  controls works everywhere, and during a combat the voice cards still say whose
+  turn it is. A saved change applies at once. Pick voice channels:
   the list offers text channels too, which show no values. A picked channel that
   is deleted later stays in the list as an unknown one and does no harm, but
   remove it before you save another choice (Sharkord refuses the list

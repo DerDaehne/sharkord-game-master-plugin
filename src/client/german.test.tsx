@@ -556,6 +556,8 @@ test("the badges show TP and the conditions in German, and no English text", asy
   ]);
   act(() => sdk.push({ type: "voiceState", userId: 7, state: { ...state, hp: { current: 0, max: 14 } } }));
   expect(card?.textContent).toContain("TP 0/14 am Boden");
+  act(() => sdk.push({ type: "combat", channelId: 10, combat: { round: 1, current: 0, participants: [{ name: "Asta", card: 1, userId: 7 }] } }));
+  expect([card?.firstElementChild?.textContent, card?.getAttribute("aria-label")?.startsWith("Am Zug, Asta, TP 0/14")]).toEqual(["AstaAm Zug", true]);
   expect(englishLeft(badges)).toEqual([]);
 });
 

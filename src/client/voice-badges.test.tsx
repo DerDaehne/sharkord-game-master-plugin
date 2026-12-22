@@ -2,7 +2,7 @@ import "./test-dom";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act, type CSSProperties } from "react";
 import type { Root } from "react-dom/client";
-import type { PublicCharacterState, VoiceStateEntry } from "../contract";
+import type { InitiativeProps, PublicCharacterState, VoiceStateEntry } from "../contract";
 import { installSdkMock, sdk } from "./sdk-mock";
 
 installSdkMock();
@@ -60,6 +60,8 @@ function render(slots: Slot[]) {
 }
 
 const slot = (kind: Slot["kind"], userId: number, channelId = VOICE) => container.querySelector(`[data-slot="${kind}-${channelId}-${userId}"]`)!;
+/** the requests for the values; the cards also ask once for the combat */
+const valueCalls = () => sdk.calls.filter((name) => name === "char.voiceState");
 const snapshot = async (entries: VoiceStateEntry[]) => act(async () => settleSnapshot(entries));
 const push = (userId: number, state: PublicCharacterState | null) => act(() => sdk.push({ type: "voiceState", userId, state }));
 const tableOf = (userIds: number[]): Slot[] =>
@@ -73,7 +75,7 @@ test("six cards and six rows of the own channel load its states with one request
   await snapshot([{ userId: ASTA, state: asta }]);
 
   expect(snapshotRequests).toEqual([{ channelId: VOICE }]);
-  expect(sdk.calls).toEqual(["char.voiceState"]);
+  expect(sdk.calls.toSorted()).toEqual(["char.voiceState", "combat.state"]);
   expect(slot("card", ASTA).textContent).toContain("HP 9/14");
   expect(slot("row", ASTA).textContent).toBe("HP 9/14");
 });
@@ -86,7 +88,7 @@ test("a pushed state shows on card and row without a request", async () => {
 
   expect(slot("card", ASTA).textContent).toContain("HP 3/14");
   expect(slot("row", ASTA).textContent).toBe("HP 3/14");
-  expect(sdk.calls).toEqual(["char.voiceState"]);
+  expect(valueCalls()).toEqual(["char.voiceState"]);
 });
 
 test("a user without an active character shows nothing on card and row", async () => {
@@ -139,13 +141,84 @@ test("a long name stays on one line of the card and ends in an ellipsis, and the
   render(tableOf([ASTA]));
   await snapshot([{ userId: ASTA, state: { ...asta, name } }]);
   const badge = slot("card", ASTA).firstElementChild as HTMLElement;
-  const line = badge.firstElementChild as HTMLElement;
+  const line = badge.firstElementChild!.firstElementChild as HTMLElement;
 
   expect(line.textContent).toBe(name);
   // happy-dom drops the -webkit- properties, so the clamp is read from what React was given.
   const given = Object.entries(line).find(([key]) => key.startsWith("__reactProps"))![1] as { style: CSSProperties };
   expect([given.style.WebkitLineClamp, line.style.overflow, line.style.wordBreak, badge.style.minWidth]).toEqual([1, "hidden", "break-all", "0"]);
   expect(badge.title).toStartWith(name);
+});
+
+const NPC = { name: "Orc", card: 9 };
+const player = (userId: number, card: number) => ({ name: "Someone", card, userId });
+const combatPush = (current: number, participants: InitiativeProps["participants"], channelId = VOICE) =>
+  act(() => sdk.push({ type: "combat", channelId, combat: { round: 1, current, participants } }));
+/** the users whose card says it is their turn */
+const onTurn = (userIds: number[]) => userIds.filter((userId) => slot("card", userId).textContent!.includes("On turn"));
+
+test("only the card of the user on turn says so, with and without a character, and none on an NPC's turn, before and after the combat", async () => {
+  render(tableOf([ASTA, BRANN]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+  const order = [player(ASTA, 1), player(BRANN, 2), NPC];
+  const seen = [onTurn([ASTA, BRANN])];
+  for (const current of [0, 1, 2]) {
+    combatPush(current, order);
+    seen.push(onTurn([ASTA, BRANN]));
+  }
+  combatPush(0, order);
+  act(() => sdk.push({ type: "combat", channelId: VOICE, combat: null }));
+  seen.push(onTurn([ASTA, BRANN]));
+
+  expect(seen).toEqual([[], [ASTA], [BRANN], [], []]);
+  expect(slot("card", BRANN).innerHTML).toBe("");
+});
+
+test("a user who takes part twice is on turn with either entry", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([]);
+  const order = [player(ASTA, 1), NPC, player(ASTA, 10)];
+  const seen = [0, 1, 2].map((current) => {
+    combatPush(current, order);
+    return onTurn([ASTA]);
+  });
+
+  expect(seen).toEqual([[ASTA], [], [ASTA]]);
+});
+
+test("the turn stands beside the name without a line of its own, first in title and label, with a border; the sidebar row does not change", async () => {
+  render(tableOf([ASTA]));
+  await snapshot([{ userId: ASTA, state: asta }]);
+  const badge = slot("card", ASTA).firstElementChild as HTMLElement;
+  const row = slot("row", ASTA).innerHTML;
+  const before = [badge.children.length, badge.style.boxShadow, badge.style.padding];
+  combatPush(0, [player(ASTA, 1)]);
+
+  expect(before).toEqual([3, "", "2px 6px 3px"]);
+  expect([badge.children.length, badge.style.boxShadow, badge.style.padding]).toEqual([3, "inset 0 0 0 2px #fcd34d", "2px 6px 3px"]);
+  expect([badge.firstElementChild!.textContent, badge.title, badge.getAttribute("aria-label")]).toEqual([
+    "AstaOn turn",
+    ...Array(2).fill("On turn, Asta, HP 9/14, WP 11/11, dazed, scared"),
+  ]);
+  expect([slot("row", ASTA).innerHTML === row, container.querySelectorAll("[class]").length]).toEqual([true, 0]);
+});
+
+test("in a channel without character values the card of the user on turn shows the turn alone, also to one who joins later", async () => {
+  sdk.answers["combat.state"] = async () => ({ round: 2, current: 1, participants: [player(BRANN, 1), player(ASTA, 2)] });
+  render(tableOf([ASTA, BRANN]));
+  await snapshot([]);
+  const badge = slot("card", ASTA).firstElementChild!;
+
+  expect([badge.textContent, badge.getAttribute("aria-label"), badge.children.length]).toEqual(["On turn", "On turn", 1]);
+  expect([slot("card", BRANN).innerHTML, slot("row", ASTA).innerHTML]).toEqual(["", ""]);
+});
+
+test("a card of a voice channel the viewer is not in does not say whose turn it is", async () => {
+  render([...tableOf([ASTA]), { kind: "card", channelId: OTHER_VOICE, userId: ASTA }]);
+  await snapshot([]);
+  combatPush(0, [player(ASTA, 1)]);
+
+  expect([slot("card", ASTA).textContent, slot("card", ASTA, OTHER_VOICE).innerHTML]).toEqual(["On turn", ""]);
 });
 
 /** Runs `check` with every card this high; `setHeight` gives the cards another height. */
