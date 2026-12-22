@@ -60,8 +60,10 @@ function Rests({ titleRef, character, rolls }: Omit<RestCardProps, "cards"> & { 
     const onClick = async ({ detail }: MouseEvent) => {
       if (blocked || detail > 1) return;
       const rested = await rolls.rest(rest === "stretch" ? { rest, tended, ...(condition && { condition }) } : { rest });
-      // Being tended to depends on the moment, as boon and bane do.
-      if (rested) setTended(false);
+      if (!rested) return;
+      // Being tended to depends on the moment, as boon and bane do; the condition picked is healed, and active again it is a new choice.
+      setTended(false);
+      setPicked(undefined);
     };
     return (
       <Button variant="outline" size="sm" {...lock} aria-disabled={blocked || lock["aria-disabled"]} style={{ ...buttonStyle, ...(blocked ? lockedStyle : style) }} onClick={onClick}>

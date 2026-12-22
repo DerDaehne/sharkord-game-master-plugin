@@ -123,8 +123,8 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const [tab, setTab] = useVoiceTab();
   const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
   const notes = useNotesDraft(active?.id);
-  // The Notes tab says it itself; anywhere else the text would wait unnoticed.
-  const notesWait = tab !== "notes" && (notes?.error !== undefined || notes?.conflict);
+  // The Notes tab says it itself, unless a card covers it; anywhere else the text would wait unnoticed.
+  const notesWait = (tab !== "notes" || cards.open) && (notes?.error !== undefined || notes?.conflict);
   const error = formError ?? Object.values(errors)[0] ?? (notesWait ? t.voice.notesWait : undefined);
   // An error is about the character it was made for.
   useEffect(reset, [active?.id]);

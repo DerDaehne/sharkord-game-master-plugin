@@ -152,6 +152,13 @@ test("without an active character, an open channel or the right to write a rest 
   expect(policies.get("action:roll")?.requiresPermission).toBe(ROLL_PERMISSION);
 });
 
+test("with 1 HP a character still rests", async () => {
+  const { create, rest, storedOf } = await setup(4, 2);
+  const character = await create({ hp: { current: 1, max: 14 } });
+  await rest({ rest: "stretch" });
+  expect(storedOf(character).hp.current).toBe(5);
+});
+
 test("a change by the game master at the same moment is kept, whichever comes first", async () => {
   const { create, rest, call, storedOf, queue } = await setup(4, 2, 4, 2);
   const character = await create();
@@ -194,6 +201,19 @@ test("a rest whose message cannot be sent stays saved, says so to the caller and
   };
   expect(await rest({ rest: "stretch" })).toEqual({ rest: "stretch", hp: 4, wp: 2, healed: [], posted: false });
   expect([storedOf(character).hp.current, errors.filter((error) => error.includes("channel gone")).length]).toEqual([7, 1]);
+});
+
+test("a rest whose message cannot be sent ends the offer to push too", async () => {
+  const { create, rest, call, ctx } = await setup(19, 4, 19);
+  await create({ skills: [{ name: "Sneaking", attribute: "AGL", value: 5, trained: false, advancement: false }] });
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  const { send } = ctx.messages;
+  ctx.messages.send = async () => {
+    throw new Error("channel gone");
+  };
+  await rest({ rest: "round" });
+  ctx.messages.send = send;
+  expect(await refusal(call("roll", { kind: "push", condition: "angry" }))).toBe(ROLL_NO_PUSH);
 });
 
 test("a rest ends the offer to push a failed roll, a refused one leaves it", async () => {

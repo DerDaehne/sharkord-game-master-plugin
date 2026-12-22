@@ -163,6 +163,33 @@ test("the result shows in the head what was gained, says when the channel did no
   expect([offered(), status()]).toEqual([false, "Stretch rest: +4 HP, +2 WP, no longer scared. Saved, but the channel did not get the message."]);
 });
 
+test("a condition healed while it was picked leaves the choice open again", async () => {
+  await openRests({ ...asta, conditions: withConditions("dazed", "angry", "scared") });
+  await pick("angry");
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: withConditions("dazed", "scared") }, active: true }));
+  expect([choice()!.value, locks()]).toEqual(["", [null, "true", null]]);
+});
+
+test("after a rest the condition is picked anew, also when the healed one is back", async () => {
+  await openRests({ ...asta, conditions: withConditions("angry", "scared") });
+  await pick("scared");
+  await click(starting("Stretch"));
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: withConditions("angry") }, active: true }));
+  act(() => sdk.push({ type: "character", character: { ...asta, conditions: withConditions("angry", "scared") }, active: true }));
+  expect([choice()!.value, locks()]).toEqual(["", [null, "true", null]]);
+});
+
+test("a refused rest keeps the switch and the picked condition and takes the earlier result away", async () => {
+  await openRests({ ...asta, conditions: withConditions("angry", "scared") });
+  await click(starting("Round"));
+  expect(status()).toStartWith("Stretch rest: ");
+  await pick("angry");
+  await click(card()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  sdk.answers.roll = () => Promise.reject(new Error("ROLL_NO_WRITE: Not here."));
+  await click(starting("Stretch"));
+  expect([card()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked, choice()!.value, status()]).toEqual([true, "angry", ""]);
+});
+
 test("the button does not move when the rest heals the last condition: the line above it stays as high", async () => {
   await openRests();
   const line = () => starting("Stretch").previousElementSibling!.previousElementSibling as HTMLElement;

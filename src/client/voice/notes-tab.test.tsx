@@ -189,6 +189,16 @@ test("in another tab the sheet says that notes wait unsaved", async () => {
   expect([elsewhere, sheet()!.querySelectorAll('[role="alert"]').length]).toEqual(["Not saved: your notes. The tab “Notes” says why.", 1]);
 });
 
+test("a card over the Notes tab does not hide that notes wait unsaved", async () => {
+  await openNotes();
+  await type("Mine");
+  refuse("CHAR_BAD_FIELD: No.");
+  await press(sheet()!.querySelector<HTMLElement>('[data-card="rest-0"]')!);
+  const covered = alertText();
+  await pressEscape();
+  expect([covered, panel()!.querySelector("textarea")!.value, sheet()!.querySelectorAll('[role="alert"]').length]).toEqual(["Not saved: your notes. The tab “Notes” says why.", "Mine", 1]);
+});
+
 test("without typed text the field follows a push; typed text stays under one", async () => {
   await openNotes();
   await pushNotes("Theirs");
