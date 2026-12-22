@@ -347,6 +347,7 @@ test("only the language switch, the choice, the value field, the tabs, the choic
     "Disheartened",
     "Skills",
     "Fight",
+    "Gear",
     "No boon or bane",
     "Boon",
     "Bane",
@@ -497,6 +498,11 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   // A combat adds its order, the tab's mark and the announcement.
   act(() => sdk.push({ type: "combat", channelId: 20, combat: { round: 1, current: 0, participants: [{ name: "Asta", card: 1, userId: 7 }] } }));
   expect(tab("Fight Your turn") !== undefined).toBe(true);
+  classes.push(...shownClasses());
+  await click(tab("Gear"));
+  sdk.answers["char.update"] = async () => ({ ...asta, gear: [] });
+  await click(named("Remove Rope"));
+  expect(named("Undo: Rope removed") !== undefined).toBe(true);
   classes.push(...shownClasses());
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);
@@ -1803,6 +1809,7 @@ test("with the offer shown, its condition buttons stand in the value field, afte
     "Disheartened",
     "Skills",
     "Fight",
+    "Gear",
     "No boon or bane",
     "Boon",
     "Bane",
@@ -2086,7 +2093,7 @@ test("the card button puts the card in the place of everything below the channel
     "Asta",
     "Active character",
     "Quick changes",
-    "SkillsFight",
+    "SkillsFightGear",
     "No boon or baneBoonBane",
     "Card",
   ]);

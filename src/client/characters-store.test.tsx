@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { CharacterView } from "../contract";
+import { en } from "../texts/en";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, sdk } from "./sdk-mock";
 
@@ -67,6 +68,24 @@ test("an update sends the expected values along, and leaves them out when none a
     { characterId: asta.id, patch: { notes: "New" }, expected: { notes: "Old" } },
     { characterId: asta.id, patch: { notes: "New" } },
   ]);
+});
+
+test("an update refused over a change that came first rejects with the reason and brings that change into the list; another refusal reads nothing", async () => {
+  mount();
+  await load([asta]);
+  sdk.calls = [];
+  const refused = async (message: string) => {
+    sdk.answers = { "char.update": () => Promise.reject(new Error(message)), "char.get": async () => ({ ...asta, notes: "Theirs" }) };
+    let reason = "";
+    await act(async () => void (await characterActions.update(asta.id, { notes: "New" }, { notes: "Old" }).catch((error: Error) => (reason = error.message))));
+    return [reason, seen!.characters[0]!.notes];
+  };
+  const changed = `CHAR_CHANGED: ${en.server.characters.changed}`;
+  const results = [await refused("Not found."), await refused(changed)];
+  sdk.answers = {};
+
+  expect(results).toEqual([["Not found.", asta.notes], [changed, "Theirs"]]);
+  expect(sdk.calls).toEqual(["char.update", "char.update", "char.get"]);
 });
 
 test("a remount shows no list from before the unmount while it loads afresh", async () => {

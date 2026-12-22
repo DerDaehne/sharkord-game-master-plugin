@@ -14,6 +14,7 @@ import { CardLayer, useEscapeOf, useOpenCard, type EscapeRef, type OpenCard } fr
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
+import { useGearChanges } from "./voice/gear-tab";
 import { RollSetup, useSkillRolls } from "./voice/rolls";
 import { CardAction } from "./voice/skills-tab";
 import { TabFrame, useVoiceTab, VOICE_TABS, type TabEntry, type VoiceTab } from "./voice/tabs";
@@ -50,9 +51,9 @@ export function VoiceSheet() {
     setOpen(next);
   };
   useHotkey({ id: HOTKEY_ID, label: t.voice.hotkeyLabel }, () => toggle(!open));
-  // Radix closes the sheet on Escape before a field sees the key; over a typed pool value the key only takes that value back, else it closes an open card first.
+  // Radix closes the sheet on Escape before a field sees the key; over something typed the key only takes that back, else it closes an open card first.
   const onEscape = (event: Event) => {
-    if (document.activeElement?.hasAttribute(DRAFT_ATTRIBUTE)) event.preventDefault();
+    if (document.activeElement?.closest(`[${DRAFT_ATTRIBUTE}]`)) event.preventDefault();
     else cardEscape.current?.(event);
   };
   // Radix would focus the first control, the language switch, where an arrow key meant to scroll changes the language.
@@ -152,7 +153,7 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
           busy={busy}
           saveError={error}
           onChange={(patch) => send(() => characterActions.update(active.id, patch))}
-          onSet={(patch) => run(() => characterActions.update(active.id, patch))}
+          onSet={(patch, expected) => run(() => characterActions.update(active.id, patch, expected))}
         />
       )}
       {!active && <SaveError error={error} />}
@@ -195,10 +196,12 @@ type ActiveCharacterProps = ActiveProps & { cards: OpenCard; tab: VoiceTab; onTa
 
 function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: ActiveCharacterProps) {
   const rolls = useSkillRolls(character.id);
+  const gear = useGearChanges(character, changes.busy, changes.onSet);
   const targetId = useId();
   const { Content, hasRolls }: TabEntry = VOICE_TABS[tab];
   const pickTab = (next: VoiceTab) => {
     if (cards.open) cards.toggle(cards.open);
+    if (next !== tab) gear.forget();
     onTab(next);
   };
   return (
@@ -212,7 +215,7 @@ function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: A
         />
       ) : (
         <CardOpener value={(kind, index, name) => cards.toggle({ characterId: character.id, kind, index, name })}>
-          <Content character={character} rolls={rolls} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />
+          <Content character={character} rolls={rolls} gear={gear} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />
         </CardOpener>
       )}
     </TabFrame>

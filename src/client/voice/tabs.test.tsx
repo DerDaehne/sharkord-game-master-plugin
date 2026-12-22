@@ -37,25 +37,25 @@ function blockStorage() {
   undo.push(() => Object.defineProperty(globalThis, "localStorage", original));
 }
 
-test("two named tabs stand in a named list, the chosen one alone in the tab order, and the panel is theirs and named by it", async () => {
+test("the named tabs stand in a named list, the chosen one alone in the tab order, and the panel is theirs and named by it", async () => {
   await openSheet([asta]);
   expect(sheet()!.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe("Parts of the sheet");
   const shown = () => tabs().map((button) => [button.textContent, button.getAttribute("aria-selected"), button.tabIndex, button.getAttribute("aria-controls") === panel()!.id]);
   const panelName = () => document.getElementById(panel()!.getAttribute("aria-labelledby") ?? "")?.textContent;
-  expect([shown(), panelName()]).toEqual([[["Skills", "true", 0, true], ["Fight", "false", -1, true]], "Skills"]);
+  expect([shown(), panelName()]).toEqual([[["Skills", "true", 0, true], ["Fight", "false", -1, true], ["Gear", "false", -1, true]], "Skills"]);
   await click(tab("Fight"));
-  expect([shown(), panelName()]).toEqual([[["Skills", "false", -1, true], ["Fight", "true", 0, true]], "Fight"]);
+  expect([shown(), panelName()]).toEqual([[["Skills", "false", -1, true], ["Fight", "true", 0, true], ["Gear", "false", -1, true]], "Fight"]);
 });
 
 test("the arrow keys change the tab and take the focus along, round from either end", async () => {
   await openSheet([asta]);
   tab("Skills")!.focus();
   const seen: unknown[] = [];
-  for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft"]) {
+  for (const key of ["ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowRight"]) {
     await pressKey(document.activeElement as HTMLElement, key);
     seen.push([chosenTab(), focusedName()]);
   }
-  expect(seen).toEqual([["Fight", "Fight"], ["Skills", "Skills"], ["Fight", "Fight"]]);
+  expect(seen).toEqual([["Fight", "Fight"], ["Skills", "Skills"], ["Gear", "Gear"], ["Skills", "Skills"]]);
 });
 
 test("Skills holds the skills and abilities, Fight neither of them", async () => {
@@ -65,7 +65,7 @@ test("Skills holds the skills and abilities, Fight neither of them", async () =>
   expect(headings()).toEqual(["Fight"]);
 });
 
-test("the choice of the next roll and the channel line stand first in both tabs, and the choice stays over a change of tab", async () => {
+test("the choice of the next roll and the channel line stand first in Skills and Fight, and the choice stays over a change of tab", async () => {
   await openSheet([asta]);
   const first = () => panel()!.firstElementChild!.lastElementChild!.textContent;
   await click(mode("Boon"));

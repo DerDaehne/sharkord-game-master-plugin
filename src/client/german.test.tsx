@@ -7,6 +7,7 @@ import { PARTY_GM_ONLY, ROLL_NO_PUSH, type CharacterPatch, type CharacterView, t
 import type { CheckOutcome, CheckResult } from "../dice/check";
 import { roll } from "../dice/dice";
 import { HELP_LINES } from "../help-text";
+import { TEXTS } from "../texts";
 import { sampleCharacter } from "./sample-character";
 import { installSdkMock, installUiMock, resetUserData, sdk, setUserData } from "./sdk-mock";
 import { englishIn, shownTexts } from "./text-sweep";
@@ -365,7 +366,7 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
 test("the voice sheet's tabs and the Fight tab are German, with and without weapons, and no English text is left", async () => {
   const voice = await openVoiceSheet([{ ...asta, helmet: { name: "Topfhelm", rating: 2 } }]);
   const sheet = voice.querySelector("[data-sheet]")!;
-  expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf"]]);
+  expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf", "Gepäck"]]);
   await click(sheet.querySelectorAll('[role="tab"]')[1]);
   const fight = sheet.querySelector('[role="tabpanel"] section')!;
   expect(fight.textContent!.replaceAll("\u00a0", " ")).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +W4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2hFertigkeit Bögen fehlt im BogenSchaden W12 + W4");
@@ -391,6 +392,32 @@ test("in a combat the Fight tab, its order and the announcement are German, and 
     "Runde 2",
   ]);
   expect(textsOf(sheet, '[role="status"]')).toEqual(["", "Du bist dran: Asta"]);
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("the voice sheet's Gear tab is German, with a removed entry, a change that came first and without gear, and no English text is left", async () => {
+  const lamp = { name: "Laterne", quantity: 2 };
+  const voice = await openVoiceSheet([{ ...asta, gear: [lamp] }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  await click(sheet.querySelectorAll('[role="tab"]')[2]);
+  const gear = sheet.querySelector('[role="tabpanel"]')!;
+  expect([textsOf(gear, "h2"), textsOf(gear, "label")]).toEqual([["Münzen", "Gegenstände"], ["Gold", "Silber", "Kupfer", "Gegenstand hinzufügen"]]);
+  expect(attributesOf(gear, "li button", "aria-label")).toEqual(["Laterne −1", "Laterne +1", "Laterne entfernen", "Karte: Laterne"]);
+  expect(textsOf(gear, "form button")).toEqual(["Hinzufügen"]);
+  expect(englishLeft(voice)).toEqual([]);
+
+  sdk.answers["char.update"] = async () => ({ ...asta, gear: [] });
+  await click(buttonNamed(gear, "Entfernen"));
+  expect([attributesOf(gear, "li button", "aria-label").at(-1), textsOf(gear, '[aria-live="polite"]')]).toEqual(["Rückgängig: Laterne entfernt", ["Laterne entfernt"]]);
+  expect(englishLeft(voice)).toEqual([]);
+
+  sdk.answers["char.update"] = async () => Promise.reject(new Error(`CHAR_CHANGED: ${TEXTS.de.server.characters.changed}`));
+  sdk.answers["char.get"] = async () => ({ ...asta, gear: [] });
+  await click(buttonNamed(gear, "Rückgängig"));
+  expect(textsOf(sheet, '[role="alert"]')).toEqual(["Inzwischen geändert – bitte noch einmal."]);
+  await click(sheet.querySelectorAll('[role="tab"]')[0]);
+  await click(sheet.querySelectorAll('[role="tab"]')[2]);
+  expect(gear.textContent).toContain("Noch nichts im Gepäck.");
   expect(englishLeft(voice)).toEqual([]);
 });
 

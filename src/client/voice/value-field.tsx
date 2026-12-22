@@ -22,6 +22,7 @@ const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns
 // The rest of the pool's row; with less room than this the bar takes a line of its own.
 const barPlaceStyle: CSSProperties = { flex: "1 1 4rem" };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
+const wideInputStyle: CSSProperties = { ...poolInputStyle, width: "5.5rem" };
 /** Holds one line of result and the offer to push with two rows of buttons. */
 const ROLL_PLACE_HEIGHT = "8.625rem";
 // Never follows its content: a height that did would move the rows below under the pointer, and the next click would roll another skill.
@@ -34,7 +35,7 @@ const rollPlaceStyle: CSSProperties = {
 };
 // In view even while the offer above it fills the place.
 const rollErrorsStyle: CSSProperties = { ...columnStyle, position: "sticky", bottom: 0, paddingTop: 6, background: "var(--background)" };
-/** On a pool field whose typed text differs from the saved value. */
+/** On a field with something typed that Escape takes back, or on the form around it. */
 export const DRAFT_ATTRIBUTE = "data-draft";
 
 type ValueFieldProps = ActiveProps & { rolls: SkillRollsState };
@@ -206,12 +207,15 @@ function PoolRow({ label, meterLabel, pool, busy, onStep, onSet }: PoolRowProps)
   );
 }
 
+type PoolInputProps = { id: string; pool: Pool; /** `over` is the saved value the typing began on, which another one may have replaced since */ onSet: (current: number, over: number) => Promise<unknown> };
+
 /**
  * The pool's current value to type over. A typed text is a draft that Enter or leaving the field sets and
  * Escape takes back; without one the field shows the saved value, so a change from elsewhere shows at once.
  */
-function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (current: number) => Promise<unknown> }) {
+export function PoolInput({ id, pool, onSet }: PoolInputProps) {
   const [draft, setDraft] = useState<string>();
+  const [draftOver, setDraftOver] = useState(pool.current);
   /** a value on its way, shown until its answer or a change of the saved value it was sent over */
   const [sent, setSent] = useState<{ value: number; over: number }>();
   // The draft ends here, so the blur that follows Enter finds none and sends nothing.
@@ -221,7 +225,7 @@ function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (curren
     const value = commitPool(draft, pool.current, pool.max);
     if (value === undefined) return;
     setSent({ value, over: pool.current });
-    void onSet(value).finally(() => setSent(undefined));
+    void onSet(value, draftOver).finally(() => setSent(undefined));
   };
   const shown = sent?.over === pool.current ? sent.value : pool.current;
   const onKeyDown = (event: KeyboardEvent) => {
@@ -237,9 +241,12 @@ function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (curren
       max={pool.max}
       value={draft ?? shown}
       className={INPUT_CLASS}
-      style={poolInputStyle}
+      style={pool.max > 999 ? wideInputStyle : poolInputStyle}
       {...(differs && { [DRAFT_ATTRIBUTE]: "" })}
-      onChange={(event) => setDraft(event.currentTarget.value)}
+      onChange={(event) => {
+        if (draft === undefined) setDraftOver(pool.current);
+        setDraft(event.currentTarget.value);
+      }}
       onBlur={commit}
       onKeyDown={onKeyDown}
       // A focused number field steps its value on the wheel; without the focus the wheel scrolls the sheet.
@@ -251,7 +258,7 @@ function PoolInput({ id, pool, onSet }: { id: string; pool: Pool; onSet: (curren
 type StepButtonProps = { name: string; text: string; blocked: boolean; busy: boolean; onClick: () => void };
 
 // aria-disabled, not disabled: a disabled button would drop the focus.
-function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
+export function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
   return (
     <Button
       variant="outline"

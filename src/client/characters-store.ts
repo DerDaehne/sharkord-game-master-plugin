@@ -1,6 +1,6 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { useSyncExternalStore } from "react";
-import type { CharacterPatch, CharacterView, GameMasterContract } from "../contract";
+import { isCharChanged, type CharacterPatch, type CharacterView, type GameMasterContract } from "../contract";
 import { applyPush, errorMessage, upsert } from "./character-list";
 
 const callAction = createCallAction<GameMasterContract>();
@@ -72,12 +72,27 @@ const keep = (view: CharacterView) => {
   return view;
 };
 
+// Its push usually came first, but one sent while the connection was down never does: every further try would be refused over the old values.
+async function readChanged(characterId: string) {
+  try {
+    keep(await callAction("char.get", { characterId }));
+  } catch {
+    // The refusal itself reaches the user.
+  }
+}
+
 /** The character actions; each rejects with the server's message and updates the shared list on success. */
 export const characterActions = {
   create: async (name: string) => keep(await callAction("char.create", { name })),
-  /** With `expected`, a refusal that isCharChanged knows means another change came first and nothing was saved. */
-  update: async (characterId: string, patch: CharacterPatch, expected?: CharacterPatch) =>
-    keep(await callAction("char.update", { characterId, patch, ...(expected && { expected }) })),
+  /** With `expected`, a refusal that isCharChanged knows means another change came first and nothing was saved; the list then holds that change. */
+  update: async (characterId: string, patch: CharacterPatch, expected?: CharacterPatch) => {
+    try {
+      return keep(await callAction("char.update", { characterId, patch, ...(expected && { expected }) }));
+    } catch (error) {
+      if (isCharChanged(errorMessage(error))) await readChanged(characterId);
+      throw error;
+    }
+  },
   remove: async (characterId: string) => {
     await callAction("char.delete", { characterId });
     setState({ ...state, characters: state.characters.filter((character) => character.id !== characterId) });

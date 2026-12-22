@@ -3,19 +3,21 @@ import type { CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { TabList, tabId } from "../sheet/controls";
 import { FightTab } from "./fight-tab";
+import { GearTab, type GearChanges } from "./gear-tab";
 import { SHEET_PADDING, type ActiveProps } from "./parts";
 import type { SkillRollsState } from "./rolls";
 import { SkillsTab } from "./skills-tab";
 import { TurnAnnouncement, useOwnTurn } from "./turn-order";
 
 /** What every tab's content gets. */
-export type TabProps = Pick<ActiveProps, "busy" | "onChange"> & { character: CharacterView; rolls: SkillRollsState; /** the id of the line that says where rolls go */ targetId: string };
+export type TabProps = Pick<ActiveProps, "busy" | "onChange"> & { character: CharacterView; rolls: SkillRollsState; gear: GearChanges; /** the id of the line that says where rolls go */ targetId: string };
 export type TabEntry = { Content: ComponentType<TabProps>; /** the choice of the next roll stands above the content and its cards */ hasRolls?: boolean };
 
 /** The tabs in their order; each one's label is `voice.tabs` in the texts. */
 export const VOICE_TABS = {
   skills: { Content: SkillsTab, hasRolls: true },
   fight: { Content: FightTab, hasRolls: true },
+  gear: { Content: GearTab },
 } satisfies Record<string, TabEntry>;
 
 export type VoiceTab = keyof typeof VOICE_TABS;

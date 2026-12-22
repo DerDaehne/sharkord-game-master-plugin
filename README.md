@@ -48,7 +48,8 @@ What works:
   "Use" beside an ability spends its WP; the tab "Fight" shows movement, damage
   bonus, armor, helmet and weapons, each weapon with a button for its attack and
   one for its damage, and during a combat the initiative order, and says "Your
-  turn" when it is; the whole sheet is edited on the page
+  turn" when it is; in "Gear" coins and items change with one click, with an undo
+  for a removed one; the whole sheet is edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
@@ -337,9 +338,9 @@ up as described under Requirements, and the plugin switched on.
    click a failure for it yourself. With HP above 0 the line goes and both
    counts start again at 0. After three successes or failures nothing happens by
    itself: type the HP you regain into "HP". Every change is saved at once and
-   shown on your voice card and the "GM" page. The tabs "Skills" and "Fight" end
+   shown on your voice card and the "GM" page. The tabs "Skills", "Fight" and "Gear" end
    the top part and stay in view with it (the arrow keys move between them); the
-   panel opens on the tab you used last on this device. Both begin with "No boon
+   panel opens on the tab you used last on this device. "Skills" and "Fight" begin with "No boon
    or bane", "Boon" and "Bane" for the next roll (arrow keys here too); choose
    one first if it applies, it goes back to "No boon or bane" after each roll.
    In the tab "Skills", grouped into core, weapon and secondary skills, a click on a
@@ -383,8 +384,16 @@ up as described under Requirements, and the plugin switched on.
    weapon's STR requirement, its durability and a change of grip; roll or note
    those yourself. During a combat the initiative order stands above all this, and
    while it is your turn the tab "Fight" itself says "Your turn", whichever tab
-   you have open. The whole sheet is edited on the "Dragonbane" page: "Open the
-   Dragonbane page" closes the panel and takes you there.
+   you have open. In the tab
+   "Gear", "−1" and "+1" change each coin and each item's quantity (1 to 999); a
+   coin's number can also be typed over, as "HP" can. "Remove" takes an item out
+   and leaves "Undo" in its row until you change the tab or close the panel. "Add
+   item" suggests names while you type; Enter or "Add" puts the item in, or counts
+   one up if you have it already. If the game master changed the same thing just
+   before you, nothing is saved: the panel says "Changed in the meantime – please
+   try again." and shows the new state. The whole sheet is edited on the
+   "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
+   there.
    "Active character" switches between your characters. "No character" there, or
    "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
    voice card for everyone at once; the character itself stays as it is, and

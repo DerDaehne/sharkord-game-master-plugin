@@ -1,7 +1,7 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
 import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
-import type { CharacterPatch, CharacterView } from "../../contract";
+import { isCharChanged, type CharacterPatch, type CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { cardButton, cardSection, cardTitle, Chevron, type CardKind } from "../sheet/card";
 
@@ -16,13 +16,13 @@ const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 }
 // As high as the rest of its row, never higher: the rows without a button of their own would grow, and fewer of them would show.
 const cardButtonStyle: CSSProperties = { flex: "none", alignSelf: "stretch", width: 36, height: "auto" };
 
-// The server's message as it came, behind the client's own prefix.
+// The server's message as it came, behind the client's own prefix; a change that came first gets a shorter line, as the new values show already.
 export function SaveError({ error }: { error: string | undefined }) {
   const t = useTexts();
   if (!error) return null;
   return (
     <p role="alert" style={errorStyle}>
-      {t.common.notSaved(error)}
+      {isCharChanged(error) ? t.voice.changedMeanwhile : t.common.notSaved(error)}
     </p>
   );
 }
@@ -33,8 +33,8 @@ export type ActiveProps = {
   saveError: string | undefined;
   /** one step from the saved value; sends nothing while another change is on its way */
   onChange: (patch: CharacterPatch) => void;
-  /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order */
-  onSet: (patch: CharacterPatch) => Promise<unknown>;
+  /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order; with `expected`, only over those values. Resolves to nothing when refused. */
+  onSet: (patch: CharacterPatch, expected?: CharacterPatch) => Promise<unknown>;
 };
 
 export const CardOpener = createContext((_kind: CardKind, _index: number, _name: string) => {});
