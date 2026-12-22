@@ -214,7 +214,7 @@ export const en = {
     damage: (notation: string) => `Damage ${notation}`,
     /** in place of the attack's button */
     skillMissing: (skill: string) => `${skill} not on the sheet`,
-    strMeleeSkill: "STR-based melee skill",
+    strMeleeMissing: "STR-based melee skill not on the sheet",
     damageUnreadable: "Damage not readable as a roll",
     pickSkill: "Pick one to attack",
     noWeaponSkills: "No weapon skill on the sheet",

@@ -59,7 +59,8 @@ export function WeaponRolls({ character, index, rolls, targetId }: WeaponRollsPr
 
 function missingSkillText(t: Texts, language: Language, weaponName: string): string {
   const key = findWeapon(weaponName)?.skill;
-  return t.voice.skillMissing(SKILLS.find((skill) => skill.key === key)?.name[language] ?? t.voice.strMeleeSkill);
+  const skill = SKILLS.find((candidate) => candidate.key === key);
+  return skill ? t.voice.skillMissing(skill.name[language]) : t.voice.strMeleeMissing;
 }
 
 type SkillChoiceProps = { character: CharacterView; title: string; value: SkillKey | undefined; onPick: (skill: SkillKey) => void };

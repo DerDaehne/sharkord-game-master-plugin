@@ -64,8 +64,8 @@ test("in German the buttons, the sentences and the result use W for a die", asyn
   await openFight({ ...asta, weapons: [...asta.weapons, weapon("Schild", "W8")], skills: asta.skills.slice(0, 1) });
   act(() => setUserData({ language: "de" }));
   expect([0, 4, 5].map(rollLine)).toEqual([
-    ["Schwerter fehlt im Bogen", "button Schaden 2W8 + W4"],
-    ["Speere fehlt im Bogen", "Schaden nicht als Wurf lesbar"],
+    ["Fertigkeit Schwerter fehlt im Bogen", "button Schaden 2W8 + W4"],
+    ["Fertigkeit Speere fehlt im Bogen", "Schaden nicht als Wurf lesbar"],
     ["Nahkampffertigkeit auf STÄ fehlt im Bogen", "button Schaden W8 + W4"],
   ]);
   expect(blocks()[3]!.textContent).toContain("Keine Waffenfertigkeit im Bogen");
