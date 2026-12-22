@@ -13,6 +13,7 @@ import { useActionErrors } from "./patch-editor";
 import { CardLayer, useEscapeOf, useOpenCard, type EscapeRef, type OpenCard } from "./sheet/card";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
+import { useKeptFocus } from "./voice/kept-focus";
 import { useNotesDraft } from "./voice/notes-draft";
 import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
 import { useGearChanges } from "./voice/gear-tab";
@@ -120,6 +121,7 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const active = characters.find((character) => character.active);
   const cards = useOpenCard(active, content, true);
   useEscapeOf(cardEscape, cards.onEscape);
+  useKeptFocus(content);
   const [tab, setTab] = useVoiceTab();
   // The sheet has one place for errors, not one per field, so each keeps the name of its field.
   const { run, reset, busy, formError } = useActionErrors({});
