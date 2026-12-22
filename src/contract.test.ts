@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
-import { isNoPush, isPartyGmOnly, PARTY_GM_ONLY, ROLL_NO_PUSH } from "./contract";
+import { ATTRIBUTE_CONDITION, ATTRIBUTE_KEYS, CONDITION_ATTRIBUTE, isNoPush, isPartyGmOnly, PARTY_GM_ONLY, ROLL_NO_PUSH } from "./contract";
 import { TEXTS } from "./texts";
 
 const GERMAN_NO_PUSH = `ROLL_NO_PUSH: ${TEXTS.de.server.roll.noPush}`;
 const GERMAN_GM_ONLY = TEXTS.de.server.characters.partyGmOnly;
+
+test("each attribute has exactly one condition, the one bound to it", () => {
+  expect(ATTRIBUTE_CONDITION).toEqual({ STR: "exhausted", CON: "sickly", AGL: "dazed", INT: "angry", WIL: "scared", CHA: "disheartened" });
+  expect(ATTRIBUTE_KEYS.map((key) => CONDITION_ATTRIBUTE[ATTRIBUTE_CONDITION[key]])).toEqual([...ATTRIBUTE_KEYS]);
+  expect(Object.keys(CONDITION_ATTRIBUTE).length).toBe(ATTRIBUTE_KEYS.length);
+});
 
 test("a refusal is recognised by its whole text in each language", () => {
   expect([ROLL_NO_PUSH, GERMAN_NO_PUSH].map(isNoPush)).toEqual([true, true]);

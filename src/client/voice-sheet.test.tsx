@@ -1186,7 +1186,7 @@ const withSkills = (...skills: CharacterView["skills"]) => ({ ...asta, skills })
 const sectionNamed = (name: string) => Array.from(sheet()?.querySelectorAll("section") ?? []).find((section) => section.querySelector("h2")?.textContent === name);
 const rollSection = () => sectionNamed("Skills");
 const rollButtons = () => Array.from(rollSection()?.querySelectorAll<HTMLButtonElement>('li button[aria-label^="Roll "]') ?? []);
-/** a row's texts, the empty dot left out: name, mark, its screen reader text and value */
+/** a row's texts, the empty dot left out: name, bane, mark, its screen reader text and value */
 const skillRows = () =>
   rollButtons().map((button) =>
     Array.from(button.querySelectorAll("span"))
@@ -1216,7 +1216,7 @@ const describedBy = (button: HTMLButtonElement) =>
 
 test("each skill is a row over the width its card button leaves, in saved order with its name and value, named Roll after both", async () => {
   await mount([withSkills(sneaking, awareness)]);
-  expect(skillRows()).toEqual(["Sneaking 14", "Awareness 9"]);
+  expect(skillRows()).toEqual(["Sneaking bane from Dazed 14", "Awareness 9"]);
   expect(rollNames()).toEqual(["Roll Sneaking (14)", "Roll Awareness (9)"]);
   expect(rollButtons().map((button) => [button.dataset.variant, button.style.flexGrow, button.style.justifyContent])).toEqual([
     ["ghost", "1", "space-between"],
@@ -1370,7 +1370,7 @@ test("without skills the roll section points to the page and has no Roll button"
 test("a pushed skill value changes the row and the button's name", async () => {
   await mount([asta]);
   act(() => sdk.push({ type: "character", character: withSkills({ ...sneaking, value: 15 }), active: true }));
-  expect([skillRows(), rollNames()]).toEqual([["Sneaking 15"], ["Roll Sneaking (15)"]]);
+  expect([skillRows(), rollNames()]).toEqual([["Sneaking bane from Dazed 15"], ["Roll Sneaking (15)"]]);
 });
 
 test("Roll sends only the skill's index, no value, name or mode, then says what it rolled", async () => {
@@ -1447,7 +1447,7 @@ test.each(["success", "failure"] as const)("a %s is not marked for advancement",
 test("a skill name is shown trimmed, and a blank one as an unnamed skill that rolls as a check", async () => {
   await mount([withSkills({ ...sneaking, name: "  Sneaking " }, { ...awareness, name: "   " })]);
   expect([skillRows(), rollNames()]).toEqual([
-    ["Sneaking 14", "Unnamed skill 9"],
+    ["Sneaking bane from Dazed 14", "Unnamed skill 9"],
     ["Roll Sneaking (14)", "Roll unnamed skill (9)"],
   ]);
   answerRolls("success");
@@ -1469,17 +1469,17 @@ test("a skill marked for advancement shows the diamond in its row and says so in
   await mount([withSkills(sneaking, { ...awareness, advancement: true })]);
   const diamonds = () => rollButtons().map((button) => button.querySelector('[aria-hidden="true"].text-amber-500')?.textContent);
   expect([skillRows(), rollNames(), diamonds()]).toEqual([
-    ["Sneaking 14", "Awareness ◆ marked for advancement 9"],
+    ["Sneaking bane from Dazed 14", "Awareness ◆ marked for advancement 9"],
     ["Roll Sneaking (14)", "Roll Awareness (9)"],
     [undefined, "◆"],
   ]);
-  expect(rollButtons().map(describedBy)).toEqual(["Rolls go to: #General", "Rolls go to: #General / marked for advancement"]);
+  expect(rollButtons().map(describedBy)).toEqual(["Rolls go to: #General / bane from Dazed", "Rolls go to: #General / marked for advancement"]);
   act(() => sdk.push({ type: "character", character: withSkills({ ...sneaking, advancement: true }, awareness), active: true }));
   expect([skillRows(), diamonds()]).toEqual([
-    ["Sneaking ◆ marked for advancement 14", "Awareness 9"],
+    ["Sneaking bane from Dazed ◆ marked for advancement 14", "Awareness 9"],
     ["◆", undefined],
   ]);
-  expect(rollButtons().map(describedBy)).toEqual(["Rolls go to: #General / marked for advancement", "Rolls go to: #General"]);
+  expect(rollButtons().map(describedBy)).toEqual(["Rolls go to: #General / marked for advancement / bane from Dazed", "Rolls go to: #General"]);
 });
 
 test("a second Roll before the answer sends nothing; the buttons are marked disabled, keep the focus and are not dimmed", async () => {
@@ -1572,7 +1572,7 @@ test.each([
 ])("with %s open the line above the buttons says where the roll goes, and each button points to it", async (_what, channelId, line) => {
   sdk.selectedChannelId = channelId;
   await mount([withSkills(sneaking, awareness)]);
-  expect(rollButtons().map(describedBy)).toEqual([line, line]);
+  expect(rollButtons().map(describedBy)).toEqual([`${line} / bane from Dazed`, line]);
   expect(sheetText().includes(line)).toBe(true);
   await click(named("Roll Sneaking (14)"));
   expect(rolls().length).toBe(1);
@@ -1581,7 +1581,7 @@ test.each([
 test("with no channel open the line says to open one, and every Roll button is dimmed, marked disabled and sends nothing", async () => {
   sdk.selectedChannelId = undefined;
   await mount([withSkills(sneaking, awareness)]);
-  expect(rollButtons().map(describedBy)).toEqual(["No channel is open: open a text channel to roll.", "No channel is open: open a text channel to roll."]);
+  expect(rollButtons().map(describedBy)).toEqual(["No channel is open: open a text channel to roll. / bane from Dazed", "No channel is open: open a text channel to roll."]);
   expect(rollButtons().map((button) => [button.getAttribute("aria-disabled"), button.style.opacity, button.disabled])).toEqual([
     ["true", "0.5", false],
     ["true", "0.5", false],
@@ -2162,7 +2162,7 @@ test("the card's Roll sends what the row sends, index and mode, and the result a
   await mount([{ ...asta, skills: [asta.skills[0]!, bows] }]);
   await click(modeOption("Bane"));
   await press(named("Card: Bows"));
-  expect([cardAction()?.textContent, cardAction()?.dataset.variant, cardAction()?.dataset.size, describedBy(cardAction()!)]).toEqual(["Roll Bows (12)", "default", "sm", "Rolls go to: #General"]);
+  expect([cardAction()?.textContent, cardAction()?.dataset.variant, cardAction()?.dataset.size, describedBy(cardAction()!)]).toEqual(["Roll Bows (12)", "default", "sm", "Rolls go to: #General / bane from Dazed"]);
   await press(cardAction());
   expect(rolls()).toStrictEqual([{ kind: "skill", skillIndex: 1, mode: "bane" }]);
   expect([rollStatus(), checkedMode(), hasPushGroup(), cardLayer() !== undefined]).toEqual(["Rolled Bows (14): 17 · Failure", ["No boon or bane"], true, true]);

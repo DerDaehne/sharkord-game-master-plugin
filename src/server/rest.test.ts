@@ -218,7 +218,7 @@ test("a rest whose message cannot be sent ends the offer to push too", async () 
 
 test("a rest ends the offer to push a failed roll, a refused one leaves it", async () => {
   const { create, rest, call } = await setup(19, 19, 19, 4);
-  await create({ skills: [{ name: "Sneaking", attribute: "AGL", value: 5, trained: false, advancement: false }] });
+  await create({ conditions: {}, skills: [{ name: "Sneaking", attribute: "AGL", value: 5, trained: false, advancement: false }] });
   const fail = () => call("roll", { kind: "skill", skillIndex: 0 });
   await fail();
   await refusal(rest({ rest: "nap" }));

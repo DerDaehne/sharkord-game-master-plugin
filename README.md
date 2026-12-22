@@ -47,8 +47,9 @@ What works:
   combat the card of the player whose turn it is says "On turn"
 - a character sheet beside the voice controls: hit points, willpower and
   conditions change with one click, a click on a skill rolls a check into the
-  open channel and says its result, a Dragon or Demon marks the skill for
-  advancement, a failed check can be pushed once for a condition you choose, and
+  open channel and says its result, an active condition gives a bane to the
+  skills, attacks and death roll it belongs to and shows on them before the click,
+  a Dragon or Demon marks the skill for advancement, a failed check can be pushed once for a condition you choose, and
   "Use" beside an ability spends its WP; the tab "Fight" shows movement, damage
   bonus, armor, helmet and weapons, each weapon with a button for its attack and
   one for its damage, and during a combat the initiative order, and says "Your
@@ -352,9 +353,18 @@ up as described under Requirements, and the plugin switched on.
    panel opens on the tab you used last on this device. "Skills" and "Fight" begin with "No boon
    or bane", "Boon" and "Bane" for the next roll (arrow keys here too); choose
    one first if it applies, it goes back to "No boon or bane" after each roll.
+   An active condition adds a bane of its own to the skills based on its attribute,
+   to attacks with them and, for Sickly, to the death roll; damage has none. It
+   says so before you click, e.g. "bane from Dazed" in the row of "Sneaking", and
+   the message in the channel names it too. It cancels a boon you chose, so one die
+   falls; with a bane you chose, three fall and the highest counts. The row shows
+   the condition's bane whatever you chose. The attribute of a skill on the
+   "Dragonbane" page decides which condition gives it a bane; a skill you add there
+   starts with STR, so set it.
    In the tab "Skills", grouped into core, weapon and secondary skills, a click on a
    skill rolls a check against its value: each row shows a dot if the skill is
-   trained, its name, "◆" if it is marked for advancement, and its value. The
+   trained, its name, a bane from a condition, "◆" if it is marked for
+   advancement, and its value. The
    card appears for everyone in the channel you have open, which the line "Rolls
    go to" names: the text channel you last opened, or the voice channel's chat if
    you opened that one, not necessarily the voice channel you are in. Rolls need
@@ -368,7 +378,8 @@ up as described under Requirements, and the plugin switched on.
    for each condition your character does not have yet: press the one to take.
    Your character takes the condition at once (your voice card and the "GM" page
    show it), and a second card, "… pushed Sneaking, taking Dazed, …", rolls the
-   same check again. Only a failure can be pushed, not a Demon, and only once;
+   same check again with as many dice; the condition you just took counts from the
+   next roll on. Only a failure can be pushed, not a Demon, and only once;
    the next roll ends the offer. Under "Abilities", an ability with a WP cost has
    "Use · 3 WP": press it to take the cost off your WP (no card, no channel
    needed); with too few WP it is locked and says how many are missing. "passive"

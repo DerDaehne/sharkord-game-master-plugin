@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { DeathRolls } from "../contract";
-import { CHECK_DIE_SIDES, countDeathRoll, deathRollsDecided, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome } from "./check";
+import type { CheckMode, DeathRolls } from "../contract";
+import { CHECK_DIE_SIDES, combineModes, countDeathRoll, deathRollsDecided, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome } from "./check";
 import type { RollDie } from "./dice";
 
 /** A die that returns the given faces in order and records the sides it was asked for. */
@@ -51,6 +51,34 @@ test("a kept 20 is a demon and fails even against the value 20", () => {
 test("a 1 or a 20 that is not kept decides nothing", () => {
   expect(check(12, "boon", 20, 5).outcome).toBe("success");
   expect(check(12, "bane", 1, 5).outcome).toBe("success");
+});
+
+test.each<["boon" | "bane", number[], number, CheckOutcome]>([
+  ["bane", [15, 3, 7], 0, "failure"],
+  ["boon", [15, 3, 7], 1, "success"],
+  ["bane", [3, 15, 15], 1, "failure"],
+  ["boon", [15, 3, 3], 1, "success"],
+  ["boon", [15, 7, 1], 2, "dragon"],
+  ["bane", [15, 7, 20], 2, "demon"],
+])("with a %s, three dice %j keep the one at %i, the first of equal ones: %s", (mode, faces, keptIndex, outcome) => {
+  const { die, sides } = fixedDie(...faces);
+  expect(rollCheck(14, mode, die, 3)).toEqual({ value: 14, mode, rolls: faces, keptIndex, outcome });
+  expect(sides).toEqual([20, 20, 20]);
+});
+
+test.each<[CheckMode | undefined, boolean, CheckMode | undefined, number]>([
+  [undefined, false, undefined, 1],
+  ["boon", false, "boon", 2],
+  ["bane", false, "bane", 2],
+  [undefined, true, "bane", 2],
+  ["bane", true, "bane", 3],
+  ["boon", true, undefined, 1],
+])("a chosen %p with a condition's bane %p makes %p on %i dice", (chosen, conditionBane, mode, dice) => {
+  expect(combineModes(chosen, conditionBane)).toEqual({ mode, dice });
+});
+
+test("one die named without a mode rolls as no number does", () => {
+  expect(rollCheck(12, undefined, fixedDie(7).die, 1)).toEqual(check(12, undefined, 7));
 });
 
 test.each<[DeathRolls, CheckOutcome, DeathRolls]>([

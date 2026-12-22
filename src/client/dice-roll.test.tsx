@@ -81,6 +81,17 @@ test("the check card with a bane marks the higher die as kept and names a demon 
   expect({ word, border }).toEqual({ word: "Demon", border: "var(--destructive)" });
 });
 
+test("the check card with three dice draws them all and dims the two that do not count", () => {
+  const { dice, card } = renderCheck({ value: 14, mode: "bane", rolls: [15, 3, 7], keptIndex: 0, outcome: "failure" });
+
+  expect(dice).toEqual([
+    { face: "15", title: "kept", opacity: "" },
+    { face: "3", title: "not kept", opacity: "0.5" },
+    { face: "7", title: "not kept", opacity: "0.5" },
+  ]);
+  expect(card.textContent).toBe("1537≤ 14Failure");
+});
+
 test("the check card without a mode shows one d20, and success and failure only as a word", () => {
   const success = renderCheck({ value: 12, rolls: [7], keptIndex: 0, outcome: "success" });
 

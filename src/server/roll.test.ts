@@ -838,10 +838,11 @@ test("two pushes at the same time post one card and save one condition, and the 
 test("a condition already active does not put the roll back over a newer failed roll, which is the one a push takes next", async () => {
   const { createCharacter, call, queue, sent } = await freshSetup("Alice", facesDie(FAIL, FAIL, FAIL));
   const character = await createCharacter(AWARENESS, SNEAKING);
-  await call("char.update", { characterId: character.id, patch: { conditions: { dazed: true } } });
+  // Not the skills' own condition, so each roll stays one die.
+  await call("char.update", { characterId: character.id, patch: { conditions: { scared: true } } });
   await call("roll", { kind: "skill", skillIndex: 1 });
   const hold = holdQueue(queue);
-  const taken = refusal(call("roll", pushPayload("dazed")));
+  const taken = refusal(call("roll", pushPayload("scared")));
   await hold.queued(1);
   await call("roll", { kind: "skill", skillIndex: 0 });
   await hold.release();
