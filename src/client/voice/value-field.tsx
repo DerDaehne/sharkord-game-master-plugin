@@ -139,6 +139,8 @@ function DeathRollCircles({ rolls, busy, onChange }: DeathRollCirclesProps) {
               size="icon"
               aria-label={t.circle(t.count[key], circle, MAX_DEATH_ROLLS)}
               aria-pressed={rolls[key] >= circle}
+              // The last filled circle does something else than the ones before it, under the same name.
+              value={rolls[key]}
               {...saveLock(busy)}
               style={circleStyle}
               // the last filled circle takes itself back

@@ -8,8 +8,9 @@ export const NumberSent = createContext((_answer: Promise<unknown>) => {});
 /** A click on a button that saves, kept until the numbers on their way are saved. */
 type WaitingClick = { button: HTMLElement; does: string; since: number };
 
-/** The name and state of a button: what a click on it would do. */
-const doesOf = (button: HTMLElement) => `${button.getAttribute("aria-label")} ${button.getAttribute("aria-pressed")}`;
+/** What a click on a button would do: its name, its state and, where these do not tell, its `value`. */
+const doesOf = (button: HTMLElement) => ["aria-label", "aria-pressed", "value"].map((name) => button.getAttribute(name)).join(" ");
+const isFresh = ({ since }: WaitingClick) => Date.now() - since < PATIENCE;
 
 /**
  * Leaving a number field saves the number, and the click that left it would be lost to the lock of that save.
@@ -32,9 +33,9 @@ export function useWaitingClick() {
     const click = waiting.current;
     if (onTheirWay > 0 || !click) return;
     waiting.current = undefined;
-    const { button, does, since } = click;
+    const { button, does } = click;
     // A button that left the page hears nothing.
-    if (doesOf(button) === does && Date.now() - since < PATIENCE) button.click();
+    if (doesOf(button) === does && isFresh(click)) button.click();
   }, [onTheirWay]);
   const onClickCapture = (event: MouseEvent) => {
     const button = (event.target as Element).closest<HTMLElement>(`[${SAVES_ATTRIBUTE}]`);
@@ -42,7 +43,7 @@ export function useWaitingClick() {
     // Also keeps a form from being sent.
     event.preventDefault();
     event.stopPropagation();
-    waiting.current ??= { button, does: doesOf(button), since: Date.now() };
+    if (!waiting.current || !isFresh(waiting.current)) waiting.current = { button, does: doesOf(button), since: Date.now() };
   };
   return { numberSent, onClickCapture };
 }

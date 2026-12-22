@@ -167,7 +167,9 @@ function AddItem({ gear, busy }: { gear: GearChanges; busy: boolean }) {
   const path = useId();
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    event.currentTarget.querySelector("input")!.focus();
+    const [form, focused] = [event.currentTarget, document.activeElement];
+    // A click that waited for a typed number comes late: whoever went on to another control stays there.
+    if (!focused || focused.contains(form) || form.contains(focused)) form.querySelector("input")!.focus();
     if (text.trim() === "") return;
     const next = withAdded(gear.list, text);
     const added = next.gear.find((item, index) => item !== gear.list.gear[index])!;
@@ -189,7 +191,7 @@ function AddItem({ gear, busy }: { gear: GearChanges; busy: boolean }) {
         suggestions={suggestedNames(GEAR_CATALOG, [{ name: text }], 0, language)}
         onChange={setText}
       />
-      <Button type="submit" variant="outline" style={{ height: 36 }} {...saveLock(busy)}>
+      <Button type="submit" value={text} variant="outline" style={{ height: 36 }} {...saveLock(busy)}>
         {t.voice.add}
       </Button>
     </form>

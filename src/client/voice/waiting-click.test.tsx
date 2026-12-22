@@ -62,6 +62,10 @@ async function type(label: string, value: string) {
   });
 }
 const leave = () => act(async () => (document.activeElement as HTMLElement).blur());
+const pushChange = (patch: CharacterPatch) => {
+  stored = withPatch(stored, patch);
+  return act(async () => sdk.push({ type: "character", character: stored, active: true }));
+};
 /** a click as the mouse makes it: the focus moves first, which saves what was typed */
 async function press(target: HTMLElement | undefined) {
   await act(async () => target!.focus());
@@ -201,7 +205,7 @@ test("another character made active meanwhile gets nothing of the waiting click,
   expect(sdk.payloads.at(-1)).toEqual({ characterId: brann.id, patch: { hp: { current: 8 } } });
 });
 
-test("closing the sheet drops the waiting click, also when it is open again before the answer", async () => {
+test("a sheet closed and gone takes its waiting click with it, also when it is open again before the answer", async () => {
   await open();
   await type("HP", "7");
   await press(named("HP −1"));
@@ -215,8 +219,7 @@ test("a waiting click is dropped when its button has come to do the opposite", a
   await open();
   await type("HP", "7");
   await press(button("Exhausted"));
-  stored = withPatch(stored, { conditions: { exhausted: true } });
-  await act(async () => sdk.push({ type: "character", character: stored, active: true }));
+  await pushChange({ conditions: { exhausted: true } });
   await answerNext();
   expect(sent()).toHaveLength(1);
 });
@@ -233,4 +236,98 @@ test("a roll and a change of tab right after a typed number do not wait and are 
   await answerNext();
   expect(sdk.calls.filter((name) => name === "roll")).toHaveLength(1);
   expect(sent()).toHaveLength(1);
+});
+
+test("a waiting click is made once, not again after the next typed number", async () => {
+  await open();
+  await type("HP", "7");
+  await press(named("HP −1"));
+  await answerNext();
+  await answerNext();
+  await type("WP", "5");
+  await leave();
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }, { hp: { current: 6 } }, { wp: { current: 5 } }]);
+});
+
+test("a click after one that waited ten seconds takes its place", async () => {
+  setSystemTime(new Date("2026-01-01T12:00:00Z"));
+  await open();
+  await type("HP", "7");
+  await press(named("HP −1"));
+  setSystemTime(new Date("2026-01-01T12:00:10Z"));
+  await press(button("Exhausted"));
+  await answerNext();
+  expect(sent()).toEqual([{ hp: { current: 7 } }, { conditions: { exhausted: true } }]);
+});
+
+test("a click on the picture in a circle waits too", async () => {
+  await open({ ...asta, hp: { current: 0, max: 14 } });
+  await type("WP", "5");
+  const picture = sheet()!.querySelector('[role="group"] button[aria-pressed] circle')!;
+  await leave();
+  await act(async () => void picture.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  await answerNext();
+  expect(sent()).toEqual([{ wp: { current: 5 } }, { deathRolls: { successes: 1 } }]);
+});
+
+test("a waiting circle is dropped when its count has changed", async () => {
+  await open({ ...asta, hp: { current: 0, max: 14 }, deathRolls: { successes: 3, failures: 0 } });
+  await type("WP", "5");
+  await press(sheet()!.querySelectorAll<HTMLElement>('[role="group"] button[aria-pressed]')[1]);
+  await pushChange({ deathRolls: { successes: 2 } });
+  await answerNext();
+  expect(sent()).toEqual([{ wp: { current: 5 } }]);
+});
+
+test("a waiting Undo is dropped when its button has come to remove another entry", async () => {
+  const lamp = { name: "Lamp", quantity: 1 };
+  await open({ ...asta, gear: [...asta.gear, lamp] });
+  await click(tab("Gear"));
+  await press(named("Remove Lamp"));
+  await answerNext();
+  await type("Gold", "5");
+  await press(named("Undo: Lamp removed"));
+  await pushChange({ gear: [{ ...lamp, quantity: 9 }, ...asta.gear] });
+  await answerNext();
+  expect(sent()).toEqual([{ gear: asta.gear }, { coins: { gold: 5 } }]);
+});
+
+/** a name typed, then a coin, then Add while the coin is on its way */
+async function addAfterCoin() {
+  await open();
+  await click(tab("Gear"));
+  await type("Add item", "Lamp");
+  await type("Gold", "5");
+  await press(button("Add"));
+}
+
+test("a waiting Add is dropped when its name has changed since, and the name stays", async () => {
+  await addAfterCoin();
+  await type("Add item", "Lamp oil");
+  await answerNext();
+  expect(sent()).toEqual([{ coins: { gold: 5 } }]);
+  expect(field("Add item").value).toBe("Lamp oil");
+});
+
+test("a waiting Add leaves the focus with the number typed since, and adds its name", async () => {
+  await addAfterCoin();
+  await type("Silver", "1");
+  await answerNext();
+  expect(document.activeElement === field("Silver")).toBe(true);
+  expect(sent()).toEqual([{ coins: { gold: 5 } }, { gear: [...asta.gear, { name: "Lamp", quantity: 1 }] }]);
+});
+
+test("a waiting Add leaves the focus in the chat, and takes it to its field when it is still on the button", async () => {
+  const chat = document.createElement("div");
+  chat.tabIndex = 0;
+  await addAfterCoin();
+  document.body.append(chat);
+  await act(async () => chat.focus());
+  await answerNext();
+  expect(document.activeElement === chat).toBe(true);
+  held = [];
+  await addAfterCoin();
+  await answerNext();
+  expect(document.activeElement === field("Add item")).toBe(true);
 });
