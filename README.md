@@ -50,7 +50,8 @@ What works:
   open channel and says its result, an active condition gives a bane to the
   skills, attacks and death roll it belongs to and shows on them before the click,
   a Dragon or Demon marks the skill for advancement, a failed check can be pushed
-  once for a condition you choose, and "Use" beside an ability spends its WP; the tab "Fight" shows movement, damage
+  once for a condition you choose, and "Use" beside an ability spends its WP; the
+  tab "Fight" shows movement, damage
   bonus, armor, helmet and weapons, each weapon with a button for its attack and
   one for its damage, and during a combat the initiative order, and says "Your
   turn" when it is; in "Gear" coins and items change with one click, with an undo
@@ -364,7 +365,8 @@ up as described under Requirements, and the plugin switched on.
    In the tab "Skills", grouped into core, weapon and secondary skills, a click on a
    skill rolls a check against its value: each row shows a dot if the skill is
    trained, its name, a bane from a condition, "◆" if it is marked for
-   advancement, and its value. The card appears for everyone in the channel you have open, which the line "Rolls
+   advancement, and its value. The card appears for everyone in
+   the channel you have open, which the line "Rolls
    go to" names: the text channel you last opened, or the voice channel's chat if
    you opened that one, not necessarily the voice channel you are in. Rolls need
    an open text channel; in direct messages, the thread list or a plugin page the
