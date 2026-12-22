@@ -123,7 +123,7 @@ with different languages see the same character.
 - **Players need the "Use plugins" permission.** The server owner always has it,
   but the default "Member" role does not. Without it a player sees neither the
   "Dragonbane" nor the "GM" page in the sidebar, `/roll` and `/check` are not
-  offered, typing one posts the text as an ordinary message, dice, check and
+  offered, typing one is refused with "This command is not available.", dice, check and
   initiative cards show only as plain text, and there are no voice badges. On a new server, open Server
   Settings, Roles, pick "Member" (or the role your players have), switch on "Use
   plugins" and press "Save Changes". The pages appear for the players without a
@@ -228,6 +228,27 @@ they reload the page.
    above). The list keeps showing the old version until you switch "Game Master"
    off and on again; that loads the new code and shows the new version, so a
    server restart is not needed. Players reload the page for the new client code.
+
+### Upgrading the server from Sharkord v0.0.34
+
+The upgrade changes the server's database and there is no way back to v0.0.34
+with it, so back up the data folder first (see "Read this first" above). Leave
+the folder `plugins/game-master` where it is the whole time.
+
+1. Stop the server, back up the data folder, then update and start the server.
+2. The plugin's older build does not load on v0.0.35: the server says it "was built
+   for SDK v2, but this server runs SDK v3". Install this build as an update, by
+   upload or by hand.
+3. If "Game Master" is switched off under Server Settings, Plugins, switch it on.
+   The upgrade switches a plugin off when an access rule was once saved for one of
+   its commands or actions.
+4. Open Server Settings, Game Master, Permissions. The upgrade removes those
+   rules. Until you restrict "Roll dice" and "Run combat" there, both are open to
+   everyone with "Use plugins" (`/combat` still needs the game master role).
+5. Players reload the page.
+
+The upgrade does not touch the characters, each user's language, the plugin's
+settings and the rules for its pages and components.
 
 ### Going back to an older version
 
