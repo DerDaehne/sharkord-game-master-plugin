@@ -15,9 +15,12 @@ import { BaneHint, describedBy, lockProps, useBane, type SkillRollsState } from 
 // As wide as its text up to the row's width, where a long skill name wraps; the padding gives one line the small button's 32 px
 // and lets attack and damage stand side by side on a phone.
 const rollStyle: CSSProperties = { maxWidth: "100%", height: "auto", padding: "6px 8px", whiteSpace: "normal", overflowWrap: "anywhere" };
-// Always as wide as the longest bane an attack can have, and with one no higher: 16 + 14 px and the border.
-const attackStyle: CSSProperties = { minWidth: 152, minHeight: 32, flexDirection: "column", gap: 0 };
-const attackBaneStyle: CSSProperties = { padding: "0 8px", lineHeight: "16px" };
+// Always as wide as the longest bane an attack can have and as high as the button of the damage, so neither moves when a bane comes or goes:
+// 16 + 14 px of text in the 34 px of one line with its padding.
+const attackStyle: CSSProperties = { minWidth: 162, minHeight: 34, flexDirection: "column", gap: 0 };
+const attackBaneStyle: CSSProperties = { padding: "1px 8px", lineHeight: "16px" };
+/** The bane reaches into the button's padding. */
+const attackHintStyle: CSSProperties = { margin: "0 -4px" };
 const choiceStyle: CSSProperties = { ...nativeDarkStyle, flex: "1 1 8rem", width: "auto", height: 32 };
 
 type WeaponRollsProps = { character: CharacterView; index: number; rolls: SkillRollsState; targetId: string };
@@ -48,7 +51,7 @@ export function WeaponRolls({ character, index, rolls, targetId }: WeaponRollsPr
       onClick={onClick}
     >
       <span>{label}</span>
-      {attacks && <BaneHint bane={bane} />}
+      {attacks && <BaneHint bane={bane} style={attackHintStyle} />}
     </Button>
   );
   const attack = () => {

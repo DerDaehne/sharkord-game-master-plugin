@@ -103,8 +103,8 @@ test("the attack button is as wide and as high with a bane as without", async ()
   await click(tab("Fight"));
   const sizes = (name: string) => (({ minWidth, minHeight, height }) => [minWidth, minHeight, height])(named(name)!.style);
   expect([sizes("Longbow: Attack · Bows 12"), sizes("Broadsword: Attack · Swords 13")]).toEqual([
-    ["152px", "32px", "auto"],
-    ["152px", "32px", "auto"],
+    ["162px", "34px", "auto"],
+    ["162px", "34px", "auto"],
   ]);
 });
 
