@@ -22,6 +22,12 @@ export const en = {
     /** one of the circles a count is marked with */
     circle: (count: string, circle: number, max: number) => `${count}: ${circle} of ${max}`,
     tally: (successes: number, failures: number, max: number) => `Death rolls: ${successes}/${max} successes, ${failures}/${max} failures`,
+    /** the button that rolls: its label, what stands in place of "CON 14" once a count is full, and its name with either */
+    row: "Death roll",
+    decided: "decided",
+    roll: (against: string) => `Roll death roll (${against})`,
+    rolled: (against: string) => `Rolled a death roll (${against})`,
+    double: { dragon: "counts as two successes", demon: "counts as two failures" },
   },
   outcomes: { success: "Success", failure: "Failure", dragon: "Dragon", demon: "Demon" },
   /** the rests, in the sheet and in the channel */
@@ -41,7 +47,7 @@ export const en = {
     pickFirst: "Choose the condition to heal first.",
     noCondition: "No condition to heal.",
     tended: (dice: string) => `Someone tends to me (${dice})`,
-    dying: "At 0 HP your character cannot rest. Death rolls come first.",
+    dying: "At 0 HP your character cannot rest. Death rolls come first, in the tab Skills or Fight.",
     notPosted: "Saved, but the channel did not get the message.",
   },
   damageBonuses: { none: "none", d4: "d4", d6: "d6" },
@@ -328,11 +334,12 @@ export const en = {
     },
     /** a check as text, in an answer and in the channel */
     check: {
-      against: (value: number, dice: string) => `against ${value}: ${dice}.`,
-      againstWith: (value: number, mode: string, dice: string) => `against ${value} with ${mode}: ${dice}.`,
+      against: (value: string, dice: string) => `against ${value}: ${dice}.`,
+      againstWith: (value: string, mode: string, dice: string) => `against ${value} with ${mode}: ${dice}.`,
       modes: { boon: "a boon", bane: "a bane" },
       twoDice: (first: number, second: number, kept: number) => `${first} and ${second}, kept ${kept}`,
       outcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, a success.", demon: "Demon, a failure." },
+      deathRollOutcomes: { success: "Success.", failure: "Failure.", dragon: "Dragon, two successes.", demon: "Demon, two failures." },
     },
     rounds: (count: number) => `${count} round${count === 1 ? "" : "s"}`,
     /**
@@ -368,6 +375,7 @@ export const en = {
       /** `rest` names the rest and its dice, `gains` what it gave */
       rested: (who: string, rest: string, gains: string) => `${who} rests. ${rest}: ${gains}`,
       aCheck: "a check",
+      aDeathRoll: "a death roll",
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} rolled ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
         `${who} pushed ${what}, taking ${condition}, ${line} ${outcome}`,
@@ -412,6 +420,7 @@ export const en = {
         "Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
         `or { kind: 'push', condition: ${conditions} } ` +
         "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 } " +
+        "or { kind: 'deathRoll', mode?: 'boon' | 'bane' } " +
         `or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean }. ` +
         "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, or the kind of rest.",
       noCharacter: "You have no active character. Choose one in the character sheet.",
@@ -420,6 +429,8 @@ export const en = {
       noDamage: "The damage of this weapon is not dice notation. Change it on the Dragonbane page, e.g. to 2d8 or 2d8+1.",
       noPush: "There is no failed roll to push. Roll a skill first.",
       pushTaken: "That condition is already active. Choose another one.",
+      notDying: "Death rolls are only for a character at 0 HP.",
+      deathRollsDone: "The death rolls are decided. Raise HP above 0 or lower a counter to roll again.",
       noRest: "At 0 HP your character cannot rest. Make death rolls instead.",
       noChannel: "No channel is open. Open a text channel and roll again.",
       inDm: "Dice cannot be rolled into a direct message. Open a text channel and roll again.",

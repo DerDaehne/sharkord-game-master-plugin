@@ -216,7 +216,7 @@ function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: A
   };
   return (
     <TabFrame tab={tab} onTab={pickTab} head={<ValueField character={character} rolls={rolls} {...changes} />} footer={!cards.open && footer}>
-      {hasRolls && !resting && <RollSetup rolls={rolls} targetId={targetId} />}
+      {hasRolls && !resting && <RollSetup character={character} rolls={rolls} targetId={targetId} />}
       {resting && <RestCard cards={cards} character={character} rolls={rolls} />}
       {!resting && (cards.open ? (
         <CardLayer

@@ -2,9 +2,9 @@ import { ChannelType } from "@sharkord/plugin-sdk";
 // Deep imports, as on the pages: the ui barrel breaks the type check.
 import { createCallAction, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
-import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RollPayload, type Skill } from "../../contract";
-import { marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
+import { deathRollsDecided, marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
 import { shownNotation } from "../../dice/damage";
 import type { RollResult as DiceResult } from "../../dice/dice";
 import { gainsText, type RestRequest } from "../../dice/rest";
@@ -19,6 +19,7 @@ import { columnStyle, lineStyle, lockedStyle, mutedStyle } from "./parts";
 import { useWeaponSkills } from "./weapon-skills";
 
 export const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
+const deathRollStyle: CSSProperties = { width: "100%", justifyContent: "space-between", fontVariantNumeric: "tabular-nums" };
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
 
 const callAction = createCallAction<GameMasterContract>();
@@ -27,13 +28,16 @@ const callAction = createCallAction<GameMasterContract>();
 type RolledCheck = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
 /** The result of a damage roll with the weapon `weapon`. */
 type RolledDamage = { weapon: string; notation: string; total: number };
+/** The result of a death roll: no skill's, so nothing to push or to mark. */
+type RolledDeathRoll = { deathRoll: { value: number; die: number; outcome: CheckOutcome } };
 /** What a rest gave. */
 type TakenRest = { rested: RestResult };
+type Rolled = RolledCheck | RolledDamage | RolledDeathRoll | TakenRest;
 /** The trimmed name of the skill whose first roll failed: a failure may be pushed, a Demon may not. */
 type FailedRoll = { name: string; outcome: "failure" | "demon" };
 
-/** The roll action's answer to a skill roll or a push, to a damage roll and to a rest. */
-const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" }>) => callAction("roll", payload) as Promise<CheckResult>;
+/** The roll action's answer to a skill roll, a push or a death roll, to a damage roll and to a rest. */
+const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" | "deathRoll" }>) => callAction("roll", payload) as Promise<CheckResult>;
 const callDamage = (payload: Extract<RollPayload, { kind: "damage" }>) => callAction("roll", payload) as Promise<DiceResult>;
 const callRest = (request: RestRequest) => callAction("roll", { kind: "rest", ...request }) as Promise<RestResult>;
 
@@ -47,7 +51,7 @@ export function useSkillRolls(characterId: string) {
   const { run, busy, formError: error } = useActionErrors({});
   const [mode, setMode] = useState<CheckMode>();
   /** what the last roll showed, kept as its parts so it follows a change of language */
-  const [rolled, setRolled] = useState<RolledCheck | RolledDamage | TakenRest>();
+  const [rolled, setRolled] = useState<Rolled>();
   /** the server keeps a failed roll until the next one reaches the channel, so a refused roll leaves it here too */
   const [failed, setFailed] = useState<FailedRoll>();
   const target = useRollTarget();
@@ -87,6 +91,15 @@ export function useSkillRolls(characterId: string) {
     setFailed(undefined);
     setRolled({ weapon: weaponName, notation: result.notation, total: result.total });
   };
+  const rollDeathRoll = async () => {
+    if (target === undefined || busy) return;
+    setRolled(undefined);
+    const result = await run(() => callCheck({ kind: "deathRoll", ...(mode && { mode }) }));
+    if (!result) return;
+    setMode(undefined);
+    setFailed(undefined);
+    setRolled({ deathRoll: { value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome } });
+  };
   /** resolves to what the rest gave, or to nothing when it was refused */
   const rest = async (request: RestRequest) => {
     if (target === undefined || busy) return undefined;
@@ -97,7 +110,7 @@ export function useSkillRolls(characterId: string) {
     setRolled({ rested });
     return rested;
   };
-  return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, rest, weaponSkills };
+  return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, rollDeathRoll, rest, weaponSkills };
 }
 
 /** "Rolled Sneaking (14): 17 · Failure": the value the server rolled against and the die it kept. */
@@ -111,10 +124,19 @@ function checkText(t: Texts, { name, value, die, outcome, condition }: RolledChe
 const damageText = (t: Texts, language: Language, { weapon, notation, total }: RolledDamage) =>
   t.voice.damageRolled(cardTitle(t, "weapon", weapon), total, shownNotation(notation, language));
 
+const conText = (t: Texts, value: number) => `${t.attributes.CON} ${value}`;
+
+/** "Rolled a death roll (CON 14): 1 · Dragon · counts as two successes". */
+function deathRollText(t: Texts, { deathRoll: { value, die, outcome } }: RolledDeathRoll): string {
+  const text = `${t.deathRolls.rolled(conText(t, value))}: ${die} · ${t.outcomes[outcome]}`;
+  return outcome === "dragon" || outcome === "demon" ? `${text} · ${t.deathRolls.double[outcome]}` : text;
+}
+
 /** "Stretch rest: +4 HP, +2 WP, no longer scared"; it is saved even if the channel did not hear of it. */
 const restText = (t: Texts, { rested }: TakenRest) => `${t.rest.kinds[rested.rest]}: ${gainsText(t, rested)}${rested.posted ? "" : `. ${t.rest.notPosted}`}`;
 
-function resultText(t: Texts, language: Language, rolled: RolledCheck | RolledDamage | TakenRest): string {
+function resultText(t: Texts, language: Language, rolled: Rolled): string {
+  if ("deathRoll" in rolled) return deathRollText(t, rolled);
   if ("rested" in rolled) return restText(t, rolled);
   return "weapon" in rolled ? damageText(t, language, rolled) : checkText(t, rolled);
 }
@@ -178,8 +200,10 @@ function PushOffer({ conditions, busy, onPush }: PushOfferProps) {
 
 type ModeValue = CheckMode | "none";
 
-/** The boon or bane of the next roll, and where it goes. */
-export function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetId: string }) {
+type RollSetupProps = { character: CharacterView; rolls: SkillRollsState; targetId: string };
+
+/** The boon or bane of the next roll, where it goes, and at 0 HP the death roll. */
+export function RollSetup({ character, rolls, targetId }: RollSetupProps) {
   const t = useTexts().voice;
   const labelId = useId();
   const options: SegmentOption<ModeValue>[] = [
@@ -202,7 +226,40 @@ export function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetI
       <p id={targetId} style={mutedStyle}>
         {rolls.target ?? t.noChannel}
       </p>
+      {character.hp.current === 0 && <DeathRollButton character={character} rolls={rolls} targetId={targetId} />}
     </div>
+  );
+}
+
+/** Rolls against CON; the server counts the outcome, and the circles above show it. Locked once a count is full. */
+function DeathRollButton({ character, rolls, targetId }: RollSetupProps) {
+  const t = useTexts();
+  const button = useRef<HTMLButtonElement>(null);
+  // HP above 0 takes the button away, also from under the focus; the choice of the next roll before it takes it over.
+  useLayoutEffect(() => {
+    const row = button.current;
+    return () => {
+      if (row && row === document.activeElement) row.parentElement?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    };
+  }, []);
+  const decided = deathRollsDecided(character.deathRolls);
+  const against = decided ? t.deathRolls.decided : conText(t, character.attributes.CON);
+  const { style, ...lock } = lockProps(rolls, targetId);
+  return (
+    <Button
+      ref={button}
+      variant="outline"
+      size="sm"
+      aria-label={t.deathRolls.roll(against)}
+      {...lock}
+      aria-disabled={decided || lock["aria-disabled"]}
+      style={{ ...deathRollStyle, ...(decided ? lockedStyle : style) }}
+      // Each roll counts, so the second click of a double click does not roll again.
+      onClick={({ detail }) => decided || detail > 1 || void rolls.rollDeathRoll()}
+    >
+      <span>{t.deathRolls.row}</span>
+      <span>{against}</span>
+    </Button>
   );
 }
 

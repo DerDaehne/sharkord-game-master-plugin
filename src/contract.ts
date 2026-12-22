@@ -69,6 +69,7 @@ export type CheckMode = (typeof CHECK_MODES)[number];
  * `push` rolls the caller's last skill roll again if it failed, and the character who rolled it takes `condition`.
  * `damage` rolls the damage stored for the weapon at `weaponIndex`, refused if another name than `weaponName` stands there;
  * its `skillIndex` is the weapon skill whose attribute gives the damage bonus, read only for a weapon the catalog does not know.
+ * `deathRoll` rolls against the CON of the caller's active character, at 0 HP and undecided only, and counts the outcome in its deathRolls.
  * `rest` rests the caller's active character; the server rolls and saves what it gains.
  */
 export type RollPayload =
@@ -76,6 +77,7 @@ export type RollPayload =
   | { kind: "skill"; skillIndex: number; mode?: CheckMode }
   | { kind: "push"; condition: ConditionKey }
   | { kind: "damage"; weaponIndex: number; weaponName: string; skillIndex?: number }
+  | { kind: "deathRoll"; mode?: CheckMode }
   | ({ kind: "rest" } & RestRequest);
 
 /** What a rest gave, saved already; `posted` is false when the channel did not get its message. */

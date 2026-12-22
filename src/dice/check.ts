@@ -2,7 +2,7 @@
 // boon or a bane. Kept free of Sharkord imports like dice.ts. The rule is not
 // checked against the rule book yet; if play shows it differs, only these
 // constants and outcomeOf change.
-import type { CheckMode } from "../contract";
+import { MAX_DEATH_ROLLS, type CheckMode, type DeathRolls } from "../contract";
 import type { RollDie } from "./dice";
 
 export const CHECK_DIE_SIDES = 20;
@@ -42,3 +42,23 @@ function outcomeOf(face: number, value: number): CheckOutcome {
 
 /** A kept dragon or demon marks the rolled skill for advancement. */
 export const marksAdvancement = (outcome: CheckOutcome) => outcome === "dragon" || outcome === "demon";
+
+/** What a death roll adds: a dragon is two successes, a demon two failures. */
+const DEATH_ROLL_COUNTS: Record<CheckOutcome, DeathRolls> = {
+  success: { successes: 1, failures: 0 },
+  failure: { successes: 0, failures: 1 },
+  dragon: { successes: 2, failures: 0 },
+  demon: { successes: 0, failures: 2 },
+};
+
+/** The counts after a death roll with this outcome, each at most MAX_DEATH_ROLLS. */
+export function countDeathRoll({ successes, failures }: DeathRolls, outcome: CheckOutcome): DeathRolls {
+  const added = DEATH_ROLL_COUNTS[outcome];
+  return {
+    successes: Math.min(MAX_DEATH_ROLLS, successes + added.successes),
+    failures: Math.min(MAX_DEATH_ROLLS, failures + added.failures),
+  };
+}
+
+/** Whether one count is full, so there is nothing left to roll for. */
+export const deathRollsDecided = ({ successes, failures }: DeathRolls) => successes >= MAX_DEATH_ROLLS || failures >= MAX_DEATH_ROLLS;

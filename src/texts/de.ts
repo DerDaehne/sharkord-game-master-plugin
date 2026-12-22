@@ -26,6 +26,11 @@ export const de = {
     count: { successes: "Todeswurf-Erfolge", failures: "Todeswurf-Fehlschläge" },
     circle: (count: string, circle: number, max: number) => `${count}: ${circle} von ${max}`,
     tally: (successes: number, failures: number, max: number) => `Todeswürfe: ${successes}/${max} Erfolge, ${failures}/${max} Fehlschläge`,
+    row: "Todeswurf",
+    decided: "entschieden",
+    roll: (against: string) => `Todeswurf würfeln (${against})`,
+    rolled: (against: string) => `Todeswurf (${against})`,
+    double: { dragon: "zählt als zwei Erfolge", demon: "zählt als zwei Fehlschläge" },
   },
   outcomes: { success: "Erfolg", failure: "Fehlschlag", dragon: "Drache", demon: "Dämon" },
   rest: {
@@ -43,7 +48,7 @@ export const de = {
     pickFirst: "Wähle zuerst den Zustand, der heilen soll.",
     noCondition: "Kein Zustand zu heilen.",
     tended: (dice: string) => `Jemand versorgt mich (${dice})`,
-    dying: "Bei 0 TP kann dein Charakter nicht rasten. Erst kommen die Todeswürfe.",
+    dying: "Bei 0 TP kann dein Charakter nicht rasten. Erst kommen die Todeswürfe, im Reiter „Fertigkeiten“ oder „Kampf“.",
     notPosted: "Gespeichert, aber die Nachricht kam nicht im Kanal an.",
   },
   damageBonuses: { none: "keiner", d4: "W4", d6: "W6" },
@@ -317,11 +322,12 @@ export const de = {
       combatOver: (rounds: string) => `Kampf nach ${rounds} beendet`,
     },
     check: {
-      against: (value: number, dice: string) => `gegen ${value}: ${dice}.`,
-      againstWith: (value: number, mode: string, dice: string) => `gegen ${value} mit ${mode}: ${dice}.`,
+      against: (value: string, dice: string) => `gegen ${value}: ${dice}.`,
+      againstWith: (value: string, mode: string, dice: string) => `gegen ${value} mit ${mode}: ${dice}.`,
       modes: { boon: "Vorteil", bane: "Nachteil" },
       twoDice: (first: number, second: number, kept: number) => `${first} und ${second}, behalten ${kept}`,
       outcomes: { success: "Erfolg.", failure: "Fehlschlag.", dragon: "Drache, ein Erfolg.", demon: "Dämon, ein Fehlschlag." },
+      deathRollOutcomes: { success: "Erfolg.", failure: "Fehlschlag.", dragon: "Drache, zwei Erfolge.", demon: "Dämon, zwei Fehlschläge." },
     },
     rounds: (count: number) => `${count} Runde${count === 1 ? "" : "n"}`,
     // Search words for the composer: „würfel“ (roll), „probe“ (check), „initiative“ (combat), „geheim“ (both rolls).
@@ -350,6 +356,7 @@ export const de = {
       aWeapon: "einer Waffe",
       rested: (who: string, rest: string, gains: string) => `${who} rastet. ${rest}: ${gains}`,
       aCheck: "eine Probe",
+      aDeathRoll: "einen Todeswurf",
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} würfelt ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
         `${who} strapaziert ${what}, Zustand ${condition}, ${line} ${outcome}`,
@@ -392,6 +399,7 @@ export const de = {
         "Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: eine ganze Zahl ab 0, mode?: 'boon' | 'bane' } " +
         `oder { kind: 'push', condition: ${conditions} } ` +
         "oder { kind: 'damage', weaponIndex: eine ganze Zahl ab 0, weaponName: string, skillIndex?: eine ganze Zahl ab 0 } " +
+        "oder { kind: 'deathRoll', mode?: 'boon' | 'bane' } " +
         `oder { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean }. ` +
         "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit oder Waffe im Bogen deines aktiven Charakters, gezählt ab 0, den Zustand, den ein Strapazieren nimmt, oder die Art der Rast.",
       noCharacter: "Du hast keinen aktiven Charakter. Wähle einen im Charakterbogen.",
@@ -400,6 +408,8 @@ export const de = {
       noDamage: "Der Schaden dieser Waffe ist keine Würfelnotation. Ändere ihn auf der Seite Dragonbane, z. B. in 2W8 oder 2W8+1.",
       noPush: "Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.",
       pushTaken: "Dieser Zustand ist schon aktiv. Wähle einen anderen.",
+      notDying: "Todeswürfe gibt es nur für einen Charakter mit 0 TP.",
+      deathRollsDone: "Die Todeswürfe sind entschieden. Setze die TP über 0 oder einen Zähler herunter, um wieder zu würfeln.",
       noRest: "Bei 0 TP kann dein Charakter nicht rasten. Mach stattdessen Todeswürfe.",
       noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und würfle noch einmal.",
       inDm: "In eine Direktnachricht lässt sich nicht würfeln. Öffne einen Textkanal und würfle noch einmal.",

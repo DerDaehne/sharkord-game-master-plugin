@@ -5,6 +5,7 @@ import {
   CHECK_ROLL_COMPONENT,
   CONDITION_ATTRIBUTE,
   DICE_ROLL_COMPONENT,
+  type AttributeKey,
   type CheckArgs,
   type CheckMode,
   type ConditionKey,
@@ -16,7 +17,7 @@ import {
   type Weapon,
 } from "../contract";
 import { findSkill, findWeapon, type SkillKey } from "../content";
-import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckResult } from "../dice/check";
+import { countDeathRoll, deathRollsDecided, marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome, type CheckResult } from "../dice/check";
 import { weaponDamage } from "../dice/damage";
 import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
 import { gainsText, REST_KINDS, takeRest, type RestGains, type RestKind, type RestRequest, type RestRoll } from "../dice/rest";
@@ -26,7 +27,8 @@ import { answerInCallerLanguage, inCallerLanguage, type Languages } from "./lang
 import { gmUserIds, ROLL_PERMISSION } from "./rights";
 
 type Context = PluginContext<GameMasterContract>;
-type Check = { value: number; mode?: CheckMode; label?: string };
+/** `deathRoll`: a roll against CON that the message names so, and a Dragon or Demon in it counts twice. */
+type Check = { value: number; mode?: CheckMode; label?: string; deathRoll?: boolean };
 /** A failed skill roll its roller may push: the same check again, for the character and skill it was rolled for. */
 type Pushable = Check & { characterId: string; skillIndex: number; name: string };
 type SkillRequest = Extract<RollPayload, { kind: "skill" }>;
@@ -45,6 +47,8 @@ const ROLL_NO_DAMAGE = refusal("ROLL_NO_DAMAGE", (t) => t.server.roll.noDamage);
 const ROLL_NO_PUSH = refusal("ROLL_NO_PUSH", (t) => t.server.roll.noPush);
 const ROLL_PUSH_TAKEN = refusal("ROLL_PUSH_TAKEN", (t) => t.server.roll.pushTaken);
 const ROLL_NO_REST = refusal("ROLL_NO_REST", (t) => t.server.roll.noRest);
+const ROLL_NOT_DYING = refusal("ROLL_NOT_DYING", (t) => t.server.roll.notDying);
+const ROLL_DEATH_ROLLS_DONE = refusal("ROLL_DEATH_ROLLS_DONE", (t) => t.server.roll.deathRollsDone);
 const ROLL_NO_CHANNEL = refusal("ROLL_NO_CHANNEL", (t) => t.server.roll.noChannel);
 const ROLL_IN_DM = refusal("ROLL_IN_DM", (t) => t.server.roll.inDm);
 const ROLL_NO_WRITE = refusal("ROLL_NO_WRITE", (t) => t.server.roll.noWrite);
@@ -144,7 +148,7 @@ function registerRollAction(roller: Roller) {
     name: "roll",
     description:
       "Rolls dice notation, or a check of a skill or the damage of a weapon of the caller's active character, into the caller's open channel; " +
-      "or pushes the caller's last roll if it was a failed skill check; or rests that character.",
+      "or pushes the caller's last roll if it was a failed skill check; or makes and counts a death roll for that character; or rests it.",
     requiresPermission: ROLL_PERMISSION,
     executes: inCallerLanguage(languages, async (invoker, payload: unknown) => {
       const request = readPayload(payload);
@@ -152,6 +156,7 @@ function registerRollAction(roller: Roller) {
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
       if (request.kind === "skill") return rollSkill(roller, invoker, request);
       if (request.kind === "damage") return rollDamage(roller, invoker, request);
+      if (request.kind === "deathRoll") return rollDeathRoll(roller, invoker, request.mode);
       if (request.kind === "rest") return restCharacter(roller, invoker, request);
       await postRoll(roller, invoker, request.notation);
       roller.pushable.set(invoker.userId, null);
@@ -186,6 +191,28 @@ async function rollDamage(roller: Roller, invoker: TInvokerContext, { weaponInde
   const result = await postRoll(roller, invoker, notation, { weapon: weapon.name.trim() });
   roller.pushable.set(invoker.userId, null);
   return result;
+}
+
+/** Two at the same time may both pass the refusals and post; what counts is decided again as it is written. */
+async function rollDeathRoll(roller: Roller, invoker: TInvokerContext, mode: CheckMode | undefined): Promise<CheckResult> {
+  const character = (await roller.store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
+  if (character.hp.current !== 0) fail(ROLL_NOT_DYING);
+  if (deathRollsDecided(character.deathRolls)) fail(ROLL_DEATH_ROLLS_DONE);
+  const result = await postCheck(roller, invoker, { value: character.attributes.CON, mode, deathRoll: true });
+  roller.pushable.set(invoker.userId, null);
+  await saveDeathRoll(roller, character.id, result.outcome);
+  return result;
+}
+
+/** After the card is in the channel, like the mark for advancement: a failed write is logged, so the player does not roll again. */
+async function saveDeathRoll({ ctx, changeCharacter }: Roller, characterId: string, outcome: CheckOutcome) {
+  try {
+    await changeCharacter(characterId, ({ hp, deathRolls }) =>
+      hp.current === 0 && !deathRollsDecided(deathRolls) ? { deathRolls: countDeathRoll(deathRolls, outcome) } : undefined,
+    );
+  } catch (error) {
+    ctx.logger.error(`Could not count a death roll of ${characterId}: ${(error as Error).message}`);
+  }
 }
 
 /** The weapon skill picked for a weapon the catalog does not know; the catalog says it for every other one. */
@@ -304,6 +331,7 @@ function readPayload(payload: unknown): RollPayload {
   if (kind === "damage" && isIndex(weaponIndex) && typeof weaponName === "string" && (skillIndex === undefined || isIndex(skillIndex))) {
     return { kind, weaponIndex, weaponName, skillIndex };
   }
+  if (kind === "deathRoll" && (mode === undefined || isCheckMode(mode))) return { kind, mode };
   if (kind === "rest" && isRestKind(rest) && (condition === undefined || isCondition(condition)) && (tended === undefined || typeof tended === "boolean")) {
     return { kind, rest, condition, tended };
   }
@@ -335,11 +363,11 @@ async function postRest({ ctx, languages }: Roller, invoker: TInvokerContext, ga
 }
 
 /** `taken`: the condition a push took, which the message names. */
-async function postCheck({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, { value, mode, label }: Check, taken?: ConditionKey): Promise<CheckResult> {
+async function postCheck({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, check: Check, taken?: ConditionKey): Promise<CheckResult> {
   const channelId = await openChannel(ctx, invoker);
-  const result = rollCheck(value, mode, rollDie);
+  const result = rollCheck(check.value, check.mode, rollDie);
   const language = languages.server();
-  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker, language), result, language, label, taken), {
+  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker, language), result, language, check, taken), {
     parentMessageId: invoker.parentMessageId,
     previews: false,
     components: [{ name: CHECK_ROLL_COMPONENT, props: result }],
@@ -411,21 +439,22 @@ export function rollAnswer(result: RollResult, language: Language, secret = fals
   return secret ? `${answer}. ${answers.secretHint}` : answer;
 }
 
-/** "against 12 with a boon: 15 and 1, kept 1." */
-function checkLine({ value, mode, rolls, keptIndex }: CheckResult, language: Language): string {
-  const { check } = TEXTS[language].server;
+/** "against 12 with a boon: 15 and 1, kept 1."; `attribute` stands before the value it names. */
+function checkLine({ value, mode, rolls, keptIndex }: CheckResult, language: Language, attribute?: AttributeKey): string {
+  const { attributes, server: { check } } = TEXTS[language];
+  const against = attribute ? `${attributes[attribute]} ${value}` : `${value}`;
   const dice = rolls.length === 1 ? `${rolls[0]}` : check.twoDice(rolls[0]!, rolls[1]!, rolls[keptIndex]!);
-  return mode ? check.againstWith(value, check.modes[mode], dice) : check.against(value, dice);
+  return mode ? check.againstWith(against, check.modes[mode], dice) : check.against(against, dice);
 }
 
 /** Everything the check card draws, as text for readers who see no plugin cards; a push also names the condition it took. */
-export function describeCheck(name: string, result: CheckResult, language: Language, label?: string, taken?: ConditionKey): string {
+export function describeCheck(name: string, result: CheckResult, language: Language, { label, deathRoll }: Pick<Check, "label" | "deathRoll">, taken?: ConditionKey): string {
   const t = TEXTS[language];
   const { chat, check } = t.server;
   const who = strong(Bun.escapeHTML(name));
-  const what = label === undefined ? chat.aCheck : Bun.escapeHTML(label);
-  const line = checkLine(result, language);
-  const outcome = strong(check.outcomes[result.outcome]);
+  const what = label === undefined ? (deathRoll ? chat.aDeathRoll : chat.aCheck) : Bun.escapeHTML(label);
+  const line = checkLine(result, language, deathRoll ? "CON" : undefined);
+  const outcome = strong((deathRoll ? check.deathRollOutcomes : check.outcomes)[result.outcome]);
   if (taken === undefined) return `<p>${chat.checkRolled(who, what, line, outcome)}</p>`;
   return `<p>${chat.checkPushed(who, what, t.conditions[taken], line, outcome)}</p>`;
 }
