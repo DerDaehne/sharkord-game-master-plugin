@@ -398,7 +398,8 @@ up as described under Requirements, and the plugin switched on.
    try again." and shows the new state. In the tab "Notes" you write straight into
    the field, up to 4000 characters. It saves by itself a second after the last
    key and at once when you leave the field, change the tab or close the panel; the
-   line below says "Saved", "Saving…" or why it was not saved; ten seconds without
+   line below says "Saved", "Saving…" or why it was not saved; the
+   part above the tabs then says so too. Ten seconds without
    an answer from the server count as not saved. A text that could not be saved
    waits there until you reload the page, even while the panel is closed, and goes
    along with the next save. If the game master changed the notes while you were

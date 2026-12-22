@@ -242,8 +242,9 @@ export const en = {
     saveAgain: "Try again",
     /** behind "Not saved:" */
     noAnswer: "No answer from the server.",
-    /** behind "Not saved:", outside the Notes tab */
+    /** behind "Not saved:", outside the Notes tab and in it */
     notesWait: "your notes. The tab “Notes” says why.",
+    notesWaitBelow: "your notes. The line below the text says why.",
     notesConflict: "Not saved: the notes were changed in the meantime. Which text should stay?",
     otherNotes: "The other text",
     saveMine: "Save my text",

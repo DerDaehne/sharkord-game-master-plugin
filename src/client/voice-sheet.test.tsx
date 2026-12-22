@@ -739,7 +739,7 @@ test("a typed pool value is sent while another quick change or a roll is on its 
 });
 
 test.each([
-  ["hp.current: Must be from 0 to HP max (14).", "Not saved: Must be from 0 to HP max (14)."],
+  ["hp.current: Must be from 0 to HP max (14).", "Not saved: HP: Must be from 0 to HP max (14)."],
   ["Character not found.", "Not saved: Character not found."],
 ])("a rejected quick change (%s) shows the server's sentence as an alert and keeps the saved value", async (message, shown) => {
   sdk.answers["char.update"] = () => Promise.reject(new Error(message));

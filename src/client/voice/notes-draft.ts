@@ -57,9 +57,8 @@ export async function flushNotes(characterId: string): Promise<void> {
   saving.add(characterId);
   const failure = await save(characterId, draft);
   saving.delete(characterId);
-  const text = drafts.get(characterId)?.text;
-  // Given up meanwhile.
-  if (text === undefined) return;
+  // Nothing gives a draft up while it is being saved.
+  const { text } = drafts.get(characterId)!;
   if (failure) return setDraft(characterId, { text, base: draft.base, tried: [...(draft.tried ?? []), draft.text], ...failure });
   setDraft(characterId, text === draft.text ? undefined : { text, base: draft.text });
   // With the timer running, the typing has not rested yet.

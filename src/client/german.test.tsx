@@ -443,6 +443,8 @@ test("the voice sheet's Notes tab is German, saved, refused, in conflict and wai
   expect(status()).toBe("Nicht gespeichert: Keine Antwort vom Server.Erneut versuchen");
   expect(englishLeft(voice)).toEqual([]);
 
+  expect(textsOf(sheet, '[role="alert"]')).toEqual(["Nicht gespeichert: deine Notizen. Die Zeile unter dem Text sagt, warum."]);
+
   sdk.answers["char.update"] = async () => Promise.reject(new Error(`CHAR_CHANGED: ${TEXTS.de.server.characters.changed}`));
   await click(buttonNamed(notes, "Erneut versuchen"));
   expect([status(), textsOf(notes, "p").at(-1), textsOf(notes, "button")]).toEqual([

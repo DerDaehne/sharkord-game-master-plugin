@@ -173,6 +173,15 @@ test("a refused entry shows the server's reason, and its name stays in the field
   expect([alertText(), addField().value, shownRows().length]).toEqual([`Not saved: Gear: ${en.server.fields.atMostEntries(50)}`, "Beer mug", 3]);
 });
 
+test("a refused quantity names the gear, though its entry is there", async () => {
+  await openGear();
+  sdk.answers["char.update"] = async () => {
+    throw new Error(`gear[0].quantity: ${en.server.fields.wholeNumberFrom(1, 999)}`);
+  };
+  await press(named("Rope +1"));
+  expect(alertText()).toBe(`Not saved: Gear: ${en.server.fields.wholeNumberFrom(1, 999)}`);
+});
+
 test("what is typed while an entry is being added stays in the field", async () => {
   await openGear();
   let answer = () => {};
@@ -255,6 +264,16 @@ test("coins changed by another while a value is typed are not overwritten by it"
   await pushCharacter(stored);
   await pressKey(field("Gold"), "Enter");
   expect([alertText(), field("Gold").value, stored.coins.gold]).toEqual(["Changed in the meantime – please try again.", "52", 52]);
+});
+
+test("a coin value typed on after a push still counts from where the typing began", async () => {
+  await openGear();
+  await typeInto(field("Gold"), "1");
+  stored = { ...asta, coins: { ...asta.coins, gold: 52 } };
+  await pushCharacter(stored);
+  await typeInto(field("Gold"), "10");
+  await pressKey(field("Gold"), "Enter");
+  expect(stored.coins.gold).toBe(52);
 });
 
 test("while a change is on its way the buttons are locked and a second click sends nothing", async () => {

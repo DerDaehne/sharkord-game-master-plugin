@@ -121,11 +121,13 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const cards = useOpenCard(active, content, true);
   useEscapeOf(cardEscape, cards.onEscape);
   const [tab, setTab] = useVoiceTab();
-  const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
+  // The sheet has one place for errors, not one per field, so each keeps the name of its field.
+  const { run, reset, busy, formError } = useActionErrors({});
   const notes = useNotesDraft(active?.id);
-  // The Notes tab says it itself, unless a card covers it; anywhere else the text would wait unnoticed.
-  const notesWait = (tab !== "notes" || cards.open) && (notes?.error !== undefined || notes?.conflict);
-  const error = formError ?? Object.values(errors)[0] ?? (notesWait ? t.voice.notesWait : undefined);
+  // Also in the Notes tab: its own line is out of view in a low window, and the text would wait unnoticed.
+  const notesWait = notes?.error !== undefined || notes?.conflict;
+  const inNotes = tab === "notes" && !cards.open;
+  const error = formError ?? (notesWait ? (inNotes ? t.voice.notesWaitBelow : t.voice.notesWait) : undefined);
   // An error is about the character it was made for.
   useEffect(reset, [active?.id]);
   // One action at a time: a second click before the answer would send the same value again.

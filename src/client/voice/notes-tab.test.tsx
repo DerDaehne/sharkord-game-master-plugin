@@ -78,9 +78,13 @@ function type(value: string) {
 }
 const wait = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
 const button = (name: string) => Array.from(panel()!.querySelectorAll("button")).find((candidate) => candidate.textContent === name);
-const alertText = () => sheet()!.querySelector('[role="alert"]')?.textContent;
+const alerts = () => Array.from(sheet()!.querySelectorAll('[role="alert"]'), (alert) => alert.textContent);
 /** the line right below the field */
 const status = () => field().nextElementSibling!.textContent;
+/** why the text is not saved, as the line below the field says it; none while the head reports nothing */
+const problem = () => (alerts().length === 0 ? undefined : field().nextElementSibling!.querySelector("p")!.textContent);
+const WAITS = "Not saved: your notes. The tab “Notes” says why.";
+const WAITS_BELOW = "Not saved: your notes. The line below the text says why.";
 
 test("the notes save themselves once the typing rests for a second, over the notes they were typed on", async () => {
   await openNotes();
@@ -159,13 +163,13 @@ test("a refused text says why, survives closing and leaving voice, and is saved 
   refuse("The server is away.");
   await type("New");
   await wait(1000);
-  const refused = [alertText(), field().value];
+  const refused = [problem(), field().value];
   await openNotes({ ...asta });
-  const reopened = [alertText(), field().value];
+  const reopened = [problem(), field().value];
   serve();
   await press(button("Try again"));
   expect([refused, reopened]).toEqual([["Not saved: The server is away.", "New"], ["Not saved: The server is away.", "New"]]);
-  expect([stored[asta.id], alertText(), status(), document.activeElement === field()]).toEqual(["New", undefined, "Saved", true]);
+  expect([stored[asta.id], problem(), status(), document.activeElement === field()]).toEqual(["New", undefined, "Saved", true]);
 });
 
 test("a refused text of one character is still there after another one was active", async () => {
@@ -184,9 +188,21 @@ test("in another tab the sheet says that notes wait unsaved", async () => {
   refuse("The server is away.");
   await type("New");
   await click(tab("Skills"));
-  const elsewhere = alertText();
+  const elsewhere = alerts();
   await click(tab("Notes"));
-  expect([elsewhere, sheet()!.querySelectorAll('[role="alert"]').length]).toEqual(["Not saved: your notes. The tab “Notes” says why.", 1]);
+  expect([elsewhere, alerts()]).toEqual([[WAITS], [WAITS_BELOW]]);
+});
+
+test("a conflict is told above the tabs in the open Notes tab and in every other one, once each", async () => {
+  await openConflict();
+  const here = alerts();
+  await click(tab("Skills"));
+  const skills = alerts();
+  await click(tab("Gear"));
+  expect([here, skills, alerts()]).toEqual([[WAITS_BELOW], [WAITS], [WAITS]]);
+  await click(tab("Notes"));
+  await press(button("Take the other one"));
+  expect(alerts()).toEqual([]);
 });
 
 test("a card over the Notes tab does not hide that notes wait unsaved", async () => {
@@ -194,9 +210,9 @@ test("a card over the Notes tab does not hide that notes wait unsaved", async ()
   await type("Mine");
   refuse("CHAR_BAD_FIELD: No.");
   await press(sheet()!.querySelector<HTMLElement>('[data-card="rest-0"]')!);
-  const covered = alertText();
+  const covered = alerts();
   await pressEscape();
-  expect([covered, panel()!.querySelector("textarea")!.value, sheet()!.querySelectorAll('[role="alert"]').length]).toEqual(["Not saved: your notes. The tab “Notes” says why.", "Mine", 1]);
+  expect([covered, field().value, alerts()]).toEqual([[WAITS], "Mine", [WAITS_BELOW]]);
 });
 
 test("without typed text the field follows a push; typed text stays under one", async () => {
@@ -217,7 +233,7 @@ test("a text is saved over the notes its typing began on: a followed push counts
   await pushNotes("Theirs again");
   await type("Theirs, mine 23");
   await wait(1000);
-  expect([sent(), stored[asta.id], alertText()]).toEqual([[["Theirs, mine", "Theirs"], ["Theirs, mine 23", "Theirs, mine"]], "Theirs again", CONFLICT]);
+  expect([sent(), stored[asta.id], problem()]).toEqual([[["Theirs, mine", "Theirs"], ["Theirs, mine 23", "Theirs, mine"]], "Theirs again", CONFLICT]);
 });
 
 /** types "Mine" over notes that the game master changed to "Theirs" meanwhile */
@@ -230,7 +246,7 @@ async function openConflict() {
 
 test("notes changed by another meanwhile are not overwritten: both texts show, and typing on saves nothing", async () => {
   await openConflict();
-  const shown = [alertText(), field().value, panel()!.querySelector('[role="group"]')?.textContent];
+  const shown = [problem(), field().value, panel()!.querySelector('[role="group"]')?.textContent];
   await type("Mine, more");
   await wait(5000);
   await act(async () => field().blur());
@@ -240,7 +256,7 @@ test("notes changed by another meanwhile are not overwritten: both texts show, a
 test("Save my text puts it over the other one", async () => {
   await openConflict();
   await press(button("Save my text"));
-  expect([stored[asta.id], field().value, alertText(), status(), document.activeElement === field()]).toEqual(["Mine", "Mine", undefined, "Saved", true]);
+  expect([stored[asta.id], field().value, problem(), status(), document.activeElement === field()]).toEqual(["Mine", "Mine", undefined, "Saved", true]);
   expect(sent().at(-1)).toEqual(["Mine", "Theirs"]);
 });
 
@@ -249,7 +265,7 @@ test("Save my text asks again when a third text came in between", async () => {
   // Its push has not arrived yet.
   stored[asta.id] = "Third";
   await press(button("Save my text"));
-  expect([stored[asta.id], alertText(), field().value, panel()!.querySelector('[role="group"]')?.textContent]).toEqual(["Third", CONFLICT, "Mine", "Third"]);
+  expect([stored[asta.id], problem(), field().value, panel()!.querySelector('[role="group"]')?.textContent]).toEqual(["Third", CONFLICT, "Mine", "Third"]);
 });
 
 test("Take the other one shows it, saves nothing, and the field follows pushes again", async () => {
@@ -268,10 +284,10 @@ test("a save whose answer was lost is no conflict on the next try", async () => 
   };
   await type("New");
   await wait(1000);
-  const lost = alertText();
+  const lost = problem();
   serve();
   await press(button("Try again"));
-  expect([lost, alertText(), status(), stored[asta.id]]).toEqual(["Not saved: No answer from the server.", undefined, "Saved", "New"]);
+  expect([lost, problem(), status(), stored[asta.id]]).toEqual(["Not saved: No answer from the server.", undefined, "Saved", "New"]);
 });
 
 test("a save without an answer for ten seconds has failed: the text stays, and the next save goes through", async () => {
@@ -281,14 +297,14 @@ test("a save without an answer for ten seconds has failed: the text stays, and t
   await wait(1000);
   await type("New one");
   await wait(9999);
-  const waiting = [status(), alertText()];
+  const waiting = [status(), problem()];
   await wait(1);
-  const failed = [alertText(), field().value, button("Try again") !== undefined];
+  const failed = [problem(), field().value, button("Try again") !== undefined];
   serve();
   await type("New ones");
   await wait(1000);
   expect([waiting, failed]).toEqual([["Saving…", undefined], ["Not saved: No answer from the server.", "New one", true]]);
-  expect([stored[asta.id], alertText(), status()]).toEqual(["New ones", undefined, "Saved"]);
+  expect([stored[asta.id], problem(), status()]).toEqual(["New ones", undefined, "Saved"]);
 });
 
 test("an answer after ten seconds changes nothing of what was typed since, and that is saved over it", async () => {
@@ -298,11 +314,11 @@ test("an answer after ten seconds changes nothing of what was typed since, and t
   await wait(11_000);
   await type("New one");
   await answer();
-  const late = [stored[asta.id], field().value, alertText()];
+  const late = [stored[asta.id], field().value, problem()];
   serve();
   await wait(1000);
   expect(late).toEqual(["New", "New one", "Not saved: No answer from the server."]);
-  expect([stored[asta.id], field().value, alertText(), status()]).toEqual(["New one", "New one", undefined, "Saved"]);
+  expect([stored[asta.id], field().value, problem(), status()]).toEqual(["New one", "New one", undefined, "Saved"]);
 });
 
 test("notes typed back to the start are saved over an unanswered text that had arrived", async () => {
@@ -319,6 +335,76 @@ test("notes typed back to the start are saved over an unanswered text that had a
   expect([stored[asta.id], field().value, status()]).toEqual(["Old", "Old", "Saved"]);
 });
 
+/** the server stores each update, and its answer is lost */
+const loseAnswers = () => (sdk.answers["char.update"] = async (payload) => {
+  store(payload as Update);
+  throw new Error("The connection was lost.");
+});
+
+test("a text of two unanswered tries ago is still known as one's own", async () => {
+  await openNotes();
+  loseAnswers();
+  await type("One");
+  await wait(1000);
+  sdk.answers["char.update"] = async () => Promise.reject(new Error("The connection was lost."));
+  await type("One two");
+  await wait(1000);
+  serve();
+  await type("One two three");
+  await wait(1000);
+  expect([stored[asta.id], problem()]).toEqual(["One two three", undefined]);
+});
+
+test("Try again after a lost answer, with more typed since, is no conflict", async () => {
+  await openNotes();
+  loseAnswers();
+  await type("One");
+  await wait(1000);
+  await type("One two");
+  serve();
+  // Clicked without taking the focus, as in Safari: leaving the field would save first.
+  await click(button("Try again"));
+  expect([stored[asta.id], problem()]).toEqual(["One two", undefined]);
+});
+
+test("notes changed by another right before the second try over one's own text are not overwritten", async () => {
+  await openNotes();
+  loseAnswers();
+  await type("One");
+  await wait(1000);
+  serve();
+  sdk.answers["char.get"] = async () => {
+    const seen = viewOf(asta.id);
+    stored[asta.id] = "Theirs";
+    return seen;
+  };
+  await type("One two");
+  await wait(1000);
+  expect([stored[asta.id], problem()]).toEqual(["Theirs", CONFLICT]);
+});
+
+test("the same text saved from another session is no conflict", async () => {
+  await openNotes();
+  await type("Same");
+  stored[asta.id] = "Same";
+  await wait(1000);
+  expect([status(), problem()]).toEqual(["Saved", undefined]);
+});
+
+test("one character's notes are saved while another's are still on their way", async () => {
+  await openNotes(asta, brann);
+  const answer = holdUpdates();
+  await type("New");
+  await wait(1000);
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: brann.id }));
+  sdk.answers["char.update"] = async (payload) => ({ ...store(payload as Update), active: true });
+  await type("Brann's own");
+  await wait(1000);
+  const seen = [stored[brann.id], status()];
+  await answer();
+  expect(seen).toEqual(["Brann's own", "Saved"]);
+});
+
 test("after a lost answer another's notes are still not overwritten", async () => {
   await openNotes();
   sdk.answers["char.update"] = async () => Promise.reject(new Error("The connection was lost."));
@@ -327,7 +413,7 @@ test("after a lost answer another's notes are still not overwritten", async () =
   serve();
   await pushNotes("Theirs");
   await press(button("Try again"));
-  expect([stored[asta.id], field().value, alertText()]).toEqual(["Theirs", "Mine", CONFLICT]);
+  expect([stored[asta.id], field().value, problem()]).toEqual(["Theirs", "Mine", CONFLICT]);
 });
 
 test("the server's reason names the field as the sheet does", async () => {
@@ -335,7 +421,7 @@ test("the server's reason names the field as the sheet does", async () => {
   refuse(`notes: ${en.server.fields.atMost(4000)}`);
   await type("New");
   await wait(1000);
-  expect(alertText()).toBe(`Not saved: Notes: ${en.server.fields.atMost(4000)}`);
+  expect(problem()).toBe(`Not saved: Notes: ${en.server.fields.atMost(4000)}`);
 });
 
 test("the field takes 4000 characters and counts from 3800", async () => {
@@ -358,6 +444,13 @@ test("pasted tabs and other control characters become spaces at once, with the c
   expect([shown, sent()]).toEqual([["a b c\nd", 2], [["a b c\nd", "Old"]]]);
 });
 
+test("half of a character that takes two is replaced before it is sent", async () => {
+  await openNotes();
+  await type("a\ud83d b");
+  await wait(1000);
+  expect(stored[asta.id]).toBe("a\ufffd b");
+});
+
 test("weakness and memento stand above the field where they are filled in", async () => {
   const facts = () => Array.from(panel()!.querySelectorAll("dt, dd"), (part) => part.textContent);
   await openNotes({ ...asta, weakness: " " });
@@ -366,7 +459,7 @@ test("weakness and memento stand above the field where they are filled in", asyn
   expect([one, facts(), panel()!.querySelector("dl") === null]).toEqual([["Memento", "Bone pendant"], [], true]);
 });
 
-test("the field fills what the sheet leaves, with eight rows at least, and only a failure or a conflict is announced", async () => {
+test("the field fills what the sheet leaves, with eight rows at least, and nothing in it is announced", async () => {
   await openNotes();
   const grow = [panel()!, field().parentElement!, field()].map(({ style }) => style.flexGrow);
   await type("New");

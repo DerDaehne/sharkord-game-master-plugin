@@ -95,20 +95,18 @@ function Facts({ character }: { character: CharacterView }) {
   );
 }
 
-// Only what needs the user speaks up; the rest would be read out at every pause.
+// Silent: the sheet's head announces what needs the user, and the rest would be read out at every pause.
 function Status({ draft, onRetry }: { draft: NotesDraft | undefined; onRetry: () => void }) {
   const t = useTexts();
   if (draft?.conflict) {
     return (
-      <p role="alert" style={errorStyle}>
-        {t.voice.notesConflict}
-      </p>
+      <p style={errorStyle}>{t.voice.notesConflict}</p>
     );
   }
   if (draft?.error === undefined) return <p style={mutedStyle}>{draft ? t.voice.notesSaving : t.voice.notesSaved}</p>;
   return (
     <>
-      <p role="alert" style={errorStyle}>
+      <p style={errorStyle}>
         {t.common.notSaved(draft.error === NO_ANSWER ? t.voice.noAnswer : inPlayersWords(draft.error, t))}
       </p>
       <Button variant="outline" size="sm" onClick={onRetry}>
