@@ -7,7 +7,7 @@ import { useTexts } from "../language";
 import { cardTitle, type CardRef } from "../sheet/card";
 import { wpCostOf } from "../sheet/controls";
 import { abilitiesOf, groupSkills } from "../sheet/view";
-import { CardButton, ListSection, lockedStyle, mutedStyle } from "./parts";
+import { CardButton, lineStyle, ListSection, lockedStyle, mutedStyle } from "./parts";
 import { BaneHint, describedBy, ignoreRepeat, rollName, rollProps, rowBaneStyle, rowEndStyle, useBane, type SkillRollsState } from "./rolls";
 import type { TabProps } from "./tabs";
 import { WeaponRolls } from "./weapon-rolls";
@@ -185,17 +185,15 @@ function UseButton({ variant = "outline", name, cost, wp, busy, onChange }: UseB
 // As wide as its text up to the sheet's width, where a long name wraps; the padding gives one line the small button's 32 px.
 const cardRollStyle: CSSProperties = { alignSelf: "flex-start", maxWidth: "100%", height: "auto", padding: "6px 12px", whiteSpace: "normal", overflowWrap: "anywhere" };
 
-const cardLineStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8 };
-
 type CardActionProps = Omit<AbilityCostProps, "ability" | "wp"> & { character: CharacterView; card: CardRef; rolls: SkillRollsState; targetId: string };
 
-// Beside the button, whose filled color would swallow the muted text.
+// Beside the button, whose filled color would swallow the muted text, or below it where a long name leaves no room.
 function SkillCardRoll({ skill, index, conditions, rolls, targetId }: SkillRowProps) {
   const t = useTexts();
   const bane = useBane(conditions, skill.attribute);
   const roll = rollProps(skill, index, rolls, targetId);
   return (
-    <div style={cardLineStyle}>
+    <div style={lineStyle}>
       <Button size="sm" {...roll} aria-describedby={describedBy(targetId, bane?.id)} style={{ ...cardRollStyle, ...roll.style }}>
         {rollName(t, skill)}
       </Button>

@@ -24,7 +24,7 @@ const deathRollStyle: CSSProperties = { width: "100%", justifyContent: "space-be
 const baneStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 12, lineHeight: "14px", fontWeight: 400, whiteSpace: "normal" };
 /**
  * The right side of a row that rolls, bane and value. It takes the room the name leaves, down to a bane on two lines:
- * growing from 0, it never shrinks the name, which would end in "…" for a fraction of a pixel.
+ * growing from 0, it never shrinks a name that fits beside that; a longer one of the player's own ends in "…".
  */
 export const rowEndStyle: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flex: "1 1 0" };
 export const rowBaneStyle: CSSProperties = { minWidth: 88, textAlign: "right" };

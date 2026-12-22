@@ -51,12 +51,11 @@ What works:
   skills, attacks and death roll it belongs to and shows on them before the click,
   a Dragon or Demon marks the skill for advancement, a failed check can be pushed
   once for a condition you choose, and "Use" beside an ability spends its WP; the
-  tab "Fight" shows movement, damage
-  bonus, armor, helmet and weapons, each weapon with a button for its attack and
-  one for its damage, and during a combat the initiative order, and says "Your
-  turn" when it is; in "Gear" coins and items change with one click, with an undo
-  for a removed one, and "Notes" saves what you type by itself; the whole sheet is
-  edited on the page
+  tab "Fight" shows movement, damage bonus, armor, helmet and weapons, each weapon
+  with a button for its attack and one for its damage, and during a combat the
+  initiative order, and says "Your turn" when it is; in "Gear" coins and items
+  change with one click, with an undo for a removed one, and "Notes" saves what
+  you type by itself; the whole sheet is edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 

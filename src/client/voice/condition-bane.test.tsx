@@ -64,7 +64,7 @@ test("a marked skill with a bane is described by the channel, the mark and the b
   expect(named("Roll Sneaking (14)")!.lastElementChild!.textContent).toBe("bane from Dazed◆marked for advancement14");
 });
 
-test("the bane has two lines in its row's height and the room the skill's name leaves, so the name is not shortened for it", async () => {
+test("the bane has two lines in its row's height and at least 88 px of the room the skill's name leaves", async () => {
   await openSheet([asta]);
   const end = named("Roll Sneaking (14)")!.lastElementChild as HTMLElement;
   const { lineHeight, minWidth, whiteSpace } = (end.firstElementChild as HTMLElement).style;
@@ -106,6 +106,23 @@ test("the attack button is as wide and as high with a bane as without", async ()
     ["162px", "34px", "auto"],
     ["162px", "34px", "auto"],
   ]);
+  // Label, bane, padding and border fill the 34 px, so the bane adds no height.
+  const attack = named("Longbow: Attack · Bows 12")!;
+  const hint = attack.lastElementChild as HTMLElement;
+  expect([attack.style.lineHeight, hint.style.lineHeight, attack.style.padding, hint.style.margin]).toEqual(["16px", "14px", "1px 8px", "0px -4px"]);
+});
+
+test("an own weapon's attack says the bane of the skill picked for it, in its row and on its card, and follows that skill's attribute", async () => {
+  const own = { ...asta, skills: [skill("Swords", "CHA", 9)], weapons: [{ ...asta.weapons[0]!, name: "Family blade" }], conditions: having("exhausted", "disheartened") };
+  localStorage.setItem(`game-master:weapon-skill:${own.id}:family blade`, "swords");
+  await openSheet([own]);
+  await click(tab("Fight"));
+  const ATTACK = "Family blade: Attack · Swords 9";
+  expect(description(ATTACK)).toEqual([LINE, "bane from Disheartened"]);
+  await press(named("Card: Family blade"));
+  expect(description(ATTACK)).toEqual([LINE, "bane from Disheartened"]);
+  pushed({ ...own, skills: [skill("Swords", "WIL", 9)] });
+  expect(description(ATTACK)).toEqual([LINE]);
 });
 
 test("the skill's card says the bane beside its roll, which keeps its name and the focus while the condition goes", async () => {
@@ -114,6 +131,8 @@ test("the skill's card says the bane beside its roll, which keeps its name and t
   const roll = () => Array.from(card()!.querySelectorAll("button")).find((button) => button.textContent === "Roll Sneaking (14)")!;
   const described = () => roll().getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent);
   expect([described(), roll().parentElement!.textContent]).toEqual([[LINE, "bane from Dazed"], "Roll Sneaking (14)bane from Dazed"]);
+  // Below the button where a long name leaves no room, instead of out of the sheet.
+  expect(roll().parentElement!.style.flexWrap).toBe("wrap");
   roll().focus();
   pushed({ ...asta, conditions: NONE });
   expect([described(), roll().parentElement!.textContent, focusedName()]).toEqual([[LINE], "Roll Sneaking (14)", "Roll Sneaking (14)"]);
