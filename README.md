@@ -132,8 +132,10 @@ with different languages see the same character.
   Permissions: "Roll dice" covers `/roll`, `/check` and rolling and resting from the
   character sheet, "Run combat" covers `/combat` (the game master role is
   needed as well). Both are open to everyone with "Use plugins" until you pick
-  "Specific roles"; the server owner always has both. A player without "Roll
-  dice" gets "This command is not available."
+  "Specific roles"; the server owner always has both. The commands stay offered to
+  everyone with "Use plugins"; a player without "Roll dice" gets "This command is
+  not available." for `/roll` and `/check`, and "This action is not available." in
+  the character sheet, both in English only, as they come from Sharkord.
 - **Rolls and combat need a channel.** In a direct message `/roll` and
   `/check` answer with `ROLL_IN_DM` and `/combat` with `COMBAT_IN_DM`, and
   nothing is posted; a roll with `secret` and `/help-gamemaster` work there too.
@@ -160,8 +162,8 @@ with different languages see the same character.
 - **The "your turn" notification** is optional; without it the turn still shows
   on the initiative card. A player gets it when all of these hold:
   - "Plugin Notifications" is switched on in their client under User Settings
-    (the gear next to your name), Notifications. It is off by default in the
-    browser and on by default in the desktop app.
+    (the gear next to your name), Notifications, and saved with "Save Changes".
+    It is off by default in the browser and on by default in the desktop app.
   - In the browser, the site is allowed to show notifications (the desktop app
     uses its own notifier).
   - The plugin may send notifications: by default it may, unless the server owner
@@ -215,8 +217,11 @@ each version brings; how to number a new one is in [CONTRIBUTING.md](CONTRIBUTIN
 
 To update, upload the archive of the newer build the same way. The server replaces
 the files and reloads the plugin, which stays switched on, and the characters are
-kept. The list shows the new version, and players get the new client code when
-they reload the page.
+kept. The list shows the new version. Open windows take the new client code on
+their own, without a reload, as long as the version number is a different one; a
+build with the same number reaches a window only when the page is reloaded.
+Either way the update closes an open character sheet and discards what is typed
+into a form and not saved yet, so let the players save first.
 
 ### Install or update by hand
 
@@ -227,7 +232,7 @@ they reload the page.
    new build. Never delete, rename or move the folder itself (see the warning
    above). The list keeps showing the old version until you switch "Game Master"
    off and on again; that loads the new code and shows the new version, so a
-   server restart is not needed. Players reload the page for the new client code.
+   server restart is not needed. For open windows the same holds as after an upload.
 
 ### Upgrading the server from Sharkord v0.0.34
 
@@ -271,7 +276,7 @@ character saved since. If you install an older build again:
 
 Nothing is deleted: install the newer build again and every character is back.
 A character not saved since the update still works in the older build.
-Players reload the page afterwards, as after an update: a tab that still runs
+Players reload the page afterwards: a tab that still runs
 the newer client code expects abilities and death rolls on every character and
 does not work with what the older build sends.
 
