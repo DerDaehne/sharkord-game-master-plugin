@@ -8,7 +8,7 @@ import { cardTitle, type CardRef } from "../sheet/card";
 import { wpCostOf } from "../sheet/controls";
 import { abilitiesOf, groupSkills } from "../sheet/view";
 import { CardButton, ListSection, lockedStyle, mutedStyle } from "./parts";
-import { rollName, rollProps, type SkillRollsState } from "./rolls";
+import { ignoreRepeat, rollName, rollProps, type SkillRollsState } from "./rolls";
 import type { TabProps } from "./tabs";
 import { WeaponRolls } from "./weapon-rolls";
 
@@ -165,6 +165,7 @@ function UseButton({ variant = "outline", name, cost, wp, busy, onChange }: UseB
         aria-disabled={short || busy || undefined}
         title={short ? t.voice.moreWpNeeded(missing) : undefined}
         style={short ? lockedStyle : undefined}
+        onKeyDown={ignoreRepeat}
         onClick={() => short || onChange({ wp: { current: wp.current - cost } })}
       >
         {t.voice.use} · {cost} {t.pools.wp}

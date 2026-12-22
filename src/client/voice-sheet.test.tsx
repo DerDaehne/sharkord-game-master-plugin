@@ -844,6 +844,12 @@ test("Use spends the ability's cost from the saved WP in one update, and the WP 
   expect(reading("WP")).toBe("WP 8 / 11");
 });
 
+test("a held Enter uses an ability once", async () => {
+  await mount([asta]);
+  const presses = [false, true].map((repeat) => useButton()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true })));
+  expect(presses).toEqual([true, false]);
+});
+
 test("Use spends from the WP saved last, also after a change from elsewhere", async () => {
   await mount([asta]);
   act(() => sdk.push({ type: "character", character: { ...asta, wp: { current: 6, max: 11 } }, active: true }));

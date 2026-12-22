@@ -209,7 +209,7 @@ export function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetI
 export const rollName = (t: Texts, { name, value }: Skill) => t.voice.rollNamed(name.trim() || t.voice.unnamedSkillLower, value);
 
 // A held Enter clicks again with every repeat of the key, and the answer is often there before the next one: each would roll and post.
-const ignoreRepeat = (event: KeyboardEvent) => {
+export const ignoreRepeat = (event: KeyboardEvent) => {
   if (event.repeat) event.preventDefault();
 };
 
