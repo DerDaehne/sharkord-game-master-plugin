@@ -64,11 +64,11 @@ test("a marked skill with a bane is described by the channel, the mark and the b
   expect(named("Roll Sneaking (14)")!.lastElementChild!.textContent).toBe("bane from Dazed◆marked for advancement14");
 });
 
-test("the bane takes two lines at most of its row's height and gives way before the skill's name does", async () => {
+test("the bane has two lines in its row's height and the room the skill's name leaves, so the name is not shortened for it", async () => {
   await openSheet([asta]);
-  const [name, end] = Array.from(named("Roll Sneaking (14)")!.children) as HTMLElement[];
-  const { lineHeight, minWidth, whiteSpace } = (end!.firstElementChild as HTMLElement).style;
-  expect([lineHeight, minWidth, whiteSpace, end!.style.flexShrink, name!.style.flexShrink]).toEqual(["14px", "88px", "normal", "1000", ""]);
+  const end = named("Roll Sneaking (14)")!.lastElementChild as HTMLElement;
+  const { lineHeight, minWidth, whiteSpace } = (end.firstElementChild as HTMLElement).style;
+  expect([lineHeight, minWidth, whiteSpace, end.style.flexGrow, Number.parseFloat(end.style.flexBasis)]).toEqual(["14px", "88px", "normal", "1", 0]);
 });
 
 test("the death roll says the bane from Sickly only, in the tabs Skills and Fight, and not once it is decided", async () => {
