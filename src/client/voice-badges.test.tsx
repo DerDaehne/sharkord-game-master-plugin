@@ -1,6 +1,6 @@
 import "./test-dom";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { act } from "react";
+import { act, type CSSProperties } from "react";
 import type { Root } from "react-dom/client";
 import type { PublicCharacterState, VoiceStateEntry } from "../contract";
 import { installSdkMock, sdk } from "./sdk-mock";
@@ -142,8 +142,42 @@ test("a long name stays on one line of the card and ends in an ellipsis, and the
   const line = badge.firstElementChild as HTMLElement;
 
   expect(line.textContent).toBe(name);
-  expect([line.style.whiteSpace, line.style.overflow, line.style.textOverflow, badge.style.minWidth]).toEqual(["nowrap", "hidden", "ellipsis", "0"]);
+  // happy-dom drops the -webkit- properties, so the clamp is read from what React was given.
+  const given = Object.entries(line).find(([key]) => key.startsWith("__reactProps"))![1] as { style: CSSProperties };
+  expect([given.style.WebkitLineClamp, line.style.overflow, line.style.wordBreak, badge.style.minWidth]).toEqual([1, "hidden", "break-all", "0"]);
   expect(badge.title).toStartWith(name);
+});
+
+test("on a small card the badge says down and the conditions in one line of words", async () => {
+  const { offsetParent, clientHeight } = Object.getOwnPropertyDescriptors(HTMLElement.prototype);
+  const NoOpResizeObserver = globalThis.ResizeObserver;
+  let cardHeight = 329;
+  let resized = () => {};
+  Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get() { return (this as HTMLElement).parentElement; } });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => cardHeight });
+  globalThis.ResizeObserver = class {
+    constructor(report: () => void) { resized = report; }
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    render(tableOf([ASTA]));
+    await snapshot([{ userId: ASTA, state: { ...asta, hp: { current: 0, max: 14 } } }]);
+    expect(slot("card", ASTA).textContent).toBe("AstaHP 0/14 downWP 11/11dazedscared");
+
+    cardHeight = 96;
+    act(() => resized());
+
+    expect(slot("card", ASTA).textContent).toBe("AstaHP 0/14WP 11/11down, dazed, scared");
+  } finally {
+    act(() => root!.unmount());
+    root = undefined;
+    if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
+    else delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent;
+    if (clientHeight) Object.defineProperty(HTMLElement.prototype, "clientHeight", clientHeight);
+    else delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+    globalThis.ResizeObserver = NoOpResizeObserver;
+  }
 });
 
 test("the sidebar row shows the HP alone and names the character in its title and label", async () => {

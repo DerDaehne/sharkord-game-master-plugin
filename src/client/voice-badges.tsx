@@ -1,5 +1,5 @@
 import { createCallAction, usePush, useStoreSelector } from "@sharkord/plugin-sdk/client";
-import { useEffect, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { CharacterPush, GameMasterContract, Pool, PublicCharacterState } from "../contract";
 import type { Texts } from "../texts";
 import { useLanguage } from "./language";
@@ -111,35 +111,60 @@ const BADGE: CSSProperties = {
   fontSize: 11,
   lineHeight: "16px",
 };
-const NAME: CSSProperties = { fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+// One line that ends in an ellipsis. Not white-space: nowrap, which would make the host's box around the badge
+// at least as wide as the text, and so wider than a small card.
+const ONE_LINE: CSSProperties = { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 1, wordBreak: "break-all", overflow: "hidden" };
+const NAME: CSSProperties = { ...ONE_LINE, fontSize: 12, fontWeight: 600 };
 const LINE: CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: 8, rowGap: 2, whiteSpace: "nowrap" };
 const HP_TRACK: CSSProperties = { display: "block", height: 3, borderRadius: 2, overflow: "hidden", background: "rgb(255 255 255 / 0.3)" };
 const CONDITIONS: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 2 };
 const CONDITION: CSSProperties = { padding: "0 4px", border: "1px solid currentColor", borderRadius: 3, textTransform: "capitalize" };
 const ROW: CSSProperties = { fontSize: 11, color: "var(--muted-foreground)", whiteSpace: "nowrap" };
 
+/** Below this height a card has room for three lines of the badge above the name the host shows at its bottom. */
+const SMALL_CARD_HEIGHT = 140;
+
+/** Whether the card around the badge is small, as every other card is while one is pinned. The host does not tell a plugin, so it is measured. */
+function useSmallCard() {
+  const [small, setSmall] = useState(false);
+  const ref = useCallback((badge: HTMLElement | null) => {
+    // The badge's offset parent is the corner the host puts it in, and that one's is the card.
+    const card = (badge?.offsetParent as HTMLElement | null | undefined)?.offsetParent;
+    if (!card) return;
+    const measure = () => setSmall(card.clientHeight < SMALL_CARD_HEIGHT);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, small] as const;
+}
+
 /** Name, HP, WP and the active conditions of the user's active character, in the corner of their video card. */
 export function VoiceCardBadge({ channelId, userId }: SlotProps) {
   const state = useVoiceState(channelId, userId);
   const { language, texts: t } = useLanguage();
+  const [ref, small] = useSmallCard();
   if (!state) return null;
   // Lower case in the text, capitalised by the style, as the condition keys always showed.
   const conditions = state.conditions.map((condition) => ({ key: condition, text: t.conditions[condition].toLowerCase() }));
   const hp = hpText(t, state.hp);
   const description = [state.name, hp, pool(t.pools.wp, state.wp), ...conditions.map(({ text }) => text)].join(", ");
+  const inWords = [...(state.hp.current === 0 ? [t.voice.down] : []), ...conditions.map(({ text }) => text)];
   return (
-    <span lang={language} role="img" aria-label={description} title={description} style={BADGE}>
+    <span ref={ref} lang={language} role="img" aria-label={description} title={description} style={BADGE}>
       <span style={NAME}>{state.name}</span>
       <span style={LINE}>
         <span>
-          {hp}
+          {small ? pool(t.pools.hp, state.hp) : hp}
           <span style={HP_TRACK}>
             <span style={{ display: "block", height: "100%", width: meterWidth(state.hp), background: "currentColor" }} />
           </span>
         </span>
         <span>{pool(t.pools.wp, state.wp)}</span>
       </span>
-      {conditions.length > 0 && (
+      {small && inWords.length > 0 && <span style={{ ...ONE_LINE, wordBreak: "normal" }}>{inWords.join(", ")}</span>}
+      {!small && conditions.length > 0 && (
         <span style={CONDITIONS}>
           {conditions.map(({ key, text }) => (
             <span key={key} style={CONDITION}>
