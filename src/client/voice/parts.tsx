@@ -1,0 +1,64 @@
+// Deep import, as on the pages: the ui barrel breaks the type check.
+import { Button } from "@sharkord/ui/src/components/button";
+import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
+import type { CharacterPatch, CharacterView } from "../../contract";
+import { useTexts } from "../language";
+import { cardButton, cardSection, cardTitle, Chevron, type CardKind } from "../sheet/card";
+
+export const lineStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 };
+export const mutedStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 14, margin: 0 };
+export const errorStyle: CSSProperties = { color: "var(--destructive)", fontSize: 14, margin: 0 };
+export const lockedStyle: CSSProperties = { opacity: 0.5 };
+export const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6 };
+const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 };
+// As high as the rest of its row, never higher: the rows without a button of their own would grow, and fewer of them would show.
+const cardButtonStyle: CSSProperties = { flex: "none", alignSelf: "stretch", width: 36, height: "auto" };
+
+// The server's message as it came, behind the client's own prefix.
+export function SaveError({ error }: { error: string | undefined }) {
+  const t = useTexts();
+  if (!error) return null;
+  return (
+    <p role="alert" style={errorStyle}>
+      {t.common.notSaved(error)}
+    </p>
+  );
+}
+
+export type ActiveProps = {
+  character: CharacterView;
+  busy: boolean;
+  saveError: string | undefined;
+  /** one step from the saved value; sends nothing while another change is on its way */
+  onChange: (patch: CharacterPatch) => void;
+  /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order */
+  onSet: (patch: CharacterPatch) => Promise<unknown>;
+};
+
+export const CardOpener = createContext((_kind: CardKind, _index: number, _name: string) => {});
+
+/** The last part of an entry's row; the row itself rolls. */
+export function CardButton({ kind, index, name }: { kind: CardKind; index: number; name: string }) {
+  const t = useTexts();
+  const openCard = useContext(CardOpener);
+  return (
+    <Button variant="ghost" size="sm" aria-label={t.card.named(cardTitle(t, kind, name))} style={cardButtonStyle} onClick={() => openCard(kind, index, name)} {...cardButton({ kind, index })}>
+      <Chevron direction="right" />
+    </Button>
+  );
+}
+
+type ListSectionProps = { title: string; /** the title is for screen readers only */ titleHidden?: boolean; /** the kind of card opened from here */ cards: CardKind; children: ReactNode };
+
+/** A heading's frame for a list under the value field; the heading takes the focus from a card whose entry went away. */
+export function ListSection({ title, titleHidden, cards, children }: ListSectionProps) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} style={columnStyle} {...cardSection(cards)}>
+      <h2 id={headingId} tabIndex={-1} {...(titleHidden ? { className: "sr-only" } : { style: headingStyle })}>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}

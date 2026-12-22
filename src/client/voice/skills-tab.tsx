@@ -1,0 +1,190 @@
+// Deep imports, as on the pages: the ui barrel breaks the type check.
+import { Badge } from "@sharkord/ui/src/components/badge";
+import { Button } from "@sharkord/ui/src/components/button";
+import { Fragment, useId, type CSSProperties } from "react";
+import { ABILITY_KINDS, type Ability, type CharacterPatch, type CharacterView, type Pool, type Skill } from "../../contract";
+import { useTexts } from "../language";
+import { cardTitle, type CardRef } from "../sheet/card";
+import { wpCostOf } from "../sheet/controls";
+import { abilitiesOf, groupSkills } from "../sheet/view";
+import { CardButton, ListSection, lockedStyle, mutedStyle } from "./parts";
+import { rollName, rollProps, type SkillRollsState } from "./rolls";
+
+const subheadingStyle: CSSProperties = { fontSize: 13, fontWeight: 500, margin: "4px 0 0" };
+const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 };
+const tabularStyle: CSSProperties = { fontVariantNumeric: "tabular-nums" };
+const ellipsisStyle: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" };
+const listRowStyle: CSSProperties = { display: "flex", alignItems: "center" };
+const skillRowStyle: CSSProperties = { flex: 1, minWidth: 0, justifyContent: "space-between" };
+const rowSideStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 6, minWidth: 0 };
+const dotStyle: CSSProperties = { width: 6, height: 6, borderRadius: "50%", flexShrink: 0 };
+const abilityRowStyle: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingLeft: 12, fontSize: 14 };
+
+type SkillListProps = { skills: Skill[]; rolls: SkillRollsState; targetId: string };
+
+// Only groups with skills: the flyout has no room for empty ones.
+export function SkillList({ skills, rolls, targetId }: SkillListProps) {
+  const texts = useTexts();
+  const t = texts.view;
+  const groups = groupSkills(skills);
+  const titles = { core: t.coreSkills, weapon: t.weaponSkills, secondary: t.secondarySkills };
+  return (
+    // The groups' headings already say what these are, so the title leaves its line to one more skill.
+    <ListSection title={texts.sheet.skills} titleHidden cards="skill">
+      {skills.length === 0 && <p style={{ margin: 0 }}>{texts.voice.noSkills}</p>}
+      {(["core", "weapon", "secondary"] as const)
+        .filter((group) => groups[group].length > 0)
+        .map((group) => (
+          <Fragment key={group}>
+            <h3 style={subheadingStyle}>{titles[group]}</h3>
+            <ul style={listStyle}>
+              {groups[group].map(({ skill, index }) => (
+                <SkillRow key={index} skill={skill} index={index} rolls={rolls} targetId={targetId} />
+              ))}
+            </ul>
+          </Fragment>
+        ))}
+    </ListSection>
+  );
+}
+
+type SkillRowProps = { skill: Skill; index: number; rolls: SkillRollsState; targetId: string };
+
+/** The row rolls the skill and is named after that, its mark being part of its description; the button at its end opens the card. */
+function SkillRow({ skill, index, rolls, targetId }: SkillRowProps) {
+  const t = useTexts();
+  const markId = useId();
+  const roll = rollProps(skill, index, rolls, targetId);
+  return (
+    <li style={listRowStyle}>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={rollName(t, skill)}
+        {...roll}
+        aria-describedby={skill.advancement ? `${targetId} ${markId}` : targetId}
+        style={{ ...skillRowStyle, ...roll.style }}
+      >
+        <span style={rowSideStyle}>
+          <span aria-hidden="true" className={skill.trained ? "bg-primary" : undefined} style={dotStyle} />
+          <span style={ellipsisStyle}>{cardTitle(t, "skill", skill.name)}</span>
+        </span>
+        <span style={rowSideStyle}>
+          {skill.advancement && (
+            <>
+              <span aria-hidden="true" className="text-amber-500">
+                ◆
+              </span>
+              <span id={markId} className="sr-only">
+                {t.view.marked}
+              </span>
+            </>
+          )}
+          <span style={tabularStyle}>{skill.value}</span>
+        </span>
+      </Button>
+      <CardButton kind="skill" index={index} name={skill.name} />
+    </li>
+  );
+}
+
+type AbilityListProps = { abilities: Ability[]; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+// Using an ability posts nothing and needs no channel: it only spends the WP.
+export function AbilityList({ abilities, wp, busy, onChange }: AbilityListProps) {
+  const texts = useTexts();
+  const t = texts.view;
+  if (abilities.length === 0) return null;
+  const titles = { innate: t.innateAbilities, heroic: t.heroicAbilities };
+  return (
+    <ListSection title={texts.sheet.abilities} cards="ability">
+      {ABILITY_KINDS.filter((kind) => abilities.some((ability) => ability.kind === kind)).map((kind) => (
+        <Fragment key={kind}>
+          <h3 style={subheadingStyle}>{titles[kind]}</h3>
+          <ul style={listStyle}>
+            {abilitiesOf(kind, abilities).map(({ ability, index }) => (
+              <AbilityRow key={index} index={index} ability={ability} wp={wp} busy={busy} onChange={onChange} />
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </ListSection>
+  );
+}
+
+type AbilityCostProps = { ability: Ability; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+function AbilityRow({ ability, index, ...cost }: AbilityCostProps & { index: number }) {
+  const t = useTexts();
+  return (
+    <li style={abilityRowStyle}>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+        <span style={{ fontWeight: 500 }}>{ability.name}</span> <span style={mutedStyle}>{t.abilityKinds[ability.kind]}</span>
+      </span>
+      <AbilityCost ability={ability} {...cost} />
+      <CardButton kind="ability" index={index} name={ability.name} />
+    </li>
+  );
+}
+
+function AbilityCost({ ability, wp, busy, onChange }: AbilityCostProps) {
+  const t = useTexts();
+  const cost = wpCostOf(ability.wpCost);
+  if (cost === "passive") return <Badge variant="outline">{t.view.passive}</Badge>;
+  // A word such as "variable": the table settles how much, so there is nothing to spend here.
+  if (typeof cost === "string") return <span style={{ ...mutedStyle, whiteSpace: "nowrap" }}>{cost}</span>;
+  return <UseButton name={ability.name} cost={cost} wp={wp} busy={busy} onChange={onChange} />;
+}
+
+type UseButtonProps = { variant?: "outline" | "default"; name: string; cost: number; wp: Pool; busy: boolean; onChange: (patch: CharacterPatch) => void };
+
+// Spends from the saved WP, as −1 does; with too few it says how many are missing, also to touch and screen readers.
+function UseButton({ variant = "outline", name, cost, wp, busy, onChange }: UseButtonProps) {
+  const t = useTexts();
+  const needId = useId();
+  const missing = cost - wp.current;
+  const short = missing > 0;
+  return (
+    <span>
+      <Button
+        variant={variant}
+        size="sm"
+        aria-label={t.voice.useNamed(name.trim(), `${cost} ${t.pools.wp}`)}
+        aria-describedby={short ? needId : undefined}
+        aria-disabled={short || busy || undefined}
+        title={short ? t.voice.moreWpNeeded(missing) : undefined}
+        style={short ? lockedStyle : undefined}
+        onClick={() => short || onChange({ wp: { current: wp.current - cost } })}
+      >
+        {t.voice.use} · {cost} {t.pools.wp}
+      </Button>
+      {short && (
+        <span id={needId} className="sr-only">
+          {t.voice.moreWpNeeded(missing)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// As wide as its text up to the sheet's width, where a long name wraps; the padding gives one line the small button's 32 px.
+const cardRollStyle: CSSProperties = { alignSelf: "flex-start", maxWidth: "100%", height: "auto", padding: "6px 12px", whiteSpace: "normal", overflowWrap: "anywhere" };
+
+type CardActionProps = Omit<AbilityCostProps, "ability" | "wp"> & { character: CharacterView; card: CardRef; rolls: SkillRollsState; targetId: string };
+
+/** What the entry's row does, from its card: the roll, or Use for a cost in whole WP. */
+export function CardAction({ character, card, rolls, targetId, busy, onChange }: CardActionProps) {
+  const t = useTexts();
+  if (card.kind === "skill") {
+    const skill = character.skills[card.index]!;
+    const roll = rollProps(skill, card.index, rolls, targetId);
+    return (
+      <Button size="sm" {...roll} style={{ ...cardRollStyle, ...roll.style }}>
+        {rollName(t, skill)}
+      </Button>
+    );
+  }
+  const cost = card.kind === "ability" ? wpCostOf(character.abilities[card.index]!.wpCost) : undefined;
+  if (typeof cost !== "number") return null;
+  return <UseButton variant="default" name={card.name} cost={cost} wp={character.wp} busy={busy} onChange={onChange} />;
+}
