@@ -127,3 +127,10 @@ test("while the host has not said who the viewer is, a non-player character's tu
 
   expect(tabTexts()).toEqual(["Skills", "Fight"]);
 });
+
+test("a turn in a combat the voice channel does not show is not announced", async () => {
+  await openSheet([asta]);
+  await act(async () => sdk.push({ type: "yourTurn", channelId: 1, name: "Asta" }));
+
+  expect(announcement().textContent).toBe("");
+});
