@@ -144,7 +144,7 @@ export const tabId = (panelId: string, value: string) => `${panelId}-${value}`;
 
 // Both lines fit the tab's height, and the mark reaches into the padding, so the row stays as high and as wide as without it.
 const markedTabStyle: CSSProperties = { flexDirection: "column", gap: 0, paddingTop: 0, paddingBottom: 0, lineHeight: "14px" };
-const markStyle: CSSProperties = { margin: "0 -7px", padding: "0 4px", borderRadius: 999, background: "var(--primary)", color: "var(--primary-foreground)", fontSize: 11, lineHeight: "13px", fontWeight: 600 };
+const markStyle: CSSProperties = { margin: "0 -10px", padding: "0 4px", borderRadius: 999, background: "var(--primary)", color: "var(--primary-foreground)", fontSize: 11, lineHeight: "13px", fontWeight: 600 };
 
 type TabOption<T extends string> = SegmentOption<T> & { /** a word below the label */ mark?: string };
 type TabListProps<T extends string> = { tabs: readonly TabOption<T>[]; value: T; onChange: (value: T) => void; label: string; /** the one panel all tabs fill */ panelId: string };
