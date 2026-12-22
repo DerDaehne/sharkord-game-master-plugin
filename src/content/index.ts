@@ -3,11 +3,13 @@
 import type { AttributeKey, Skill } from "../contract";
 import type { Language } from "../texts";
 import { ARMOR } from "./armor";
+import { GEAR } from "./gear";
 import { HEROIC_ABILITIES } from "./heroic";
 import { SKILLS } from "./skills";
 import { WEAPONS } from "./weapons";
 
 export { ARMOR } from "./armor";
+export { GEAR } from "./gear";
 export { HEROIC_ABILITIES } from "./heroic";
 export { SKILLS } from "./skills";
 export { WEAPONS } from "./weapons";
@@ -46,7 +48,15 @@ export type HeroicEntry = {
 };
 
 /** The usual price of one piece, in at least one kind of coin. */
-export type Price = { gold?: number; silver?: number; copper?: number };
+export type Price = {
+  gold?: number;
+  silver?: number;
+  copper?: number;
+  /** the coins are for each point of potency, as with poisons */
+  perPotency?: true;
+  /** the coins are the least it costs; a better piece costs more */
+  orMore?: true;
+};
 
 export type WeaponEntry = {
   /** stable across releases, kebab-case English */
@@ -69,6 +79,17 @@ export type ArmorEntry = {
   key: string;
   /** a suit of armor or a helmet; the sheet has one place for each */
   slot: "armor" | "helmet";
+  name: Localized;
+  /** one or two sentences, at most 220 characters */
+  text: Localized;
+  /** printed page in the German rulebook */
+  page: number;
+  price: Price;
+};
+
+export type GearEntry = {
+  /** stable across releases, kebab-case English */
+  key: string;
   name: Localized;
   /** one or two sentences, at most 220 characters */
   text: Localized;
@@ -160,4 +181,11 @@ const ARMOR_BY_NAME = indexByName(ARMOR);
 export function findArmor(slot: ArmorEntry["slot"], name: string): ArmorEntry | undefined {
   const entry = ARMOR_BY_NAME.get(normalizeName(name));
   return entry?.slot === slot ? entry : undefined;
+}
+
+const GEAR_BY_NAME = indexByName(GEAR);
+
+/** The catalog item an inventory entry names, in either language; undefined for a name the catalog does not know. */
+export function findGear(name: string): GearEntry | undefined {
+  return GEAR_BY_NAME.get(normalizeName(name));
 }

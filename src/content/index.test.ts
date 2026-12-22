@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { LANGUAGES, type Language } from "../texts";
-import { ARMOR, findSkill, HEROIC_ABILITIES, normalizeName, SKILLS, WEAPONS } from "./index";
+import { ARMOR, findSkill, GEAR, HEROIC_ABILITIES, normalizeName, SKILLS, WEAPONS } from "./index";
 
 const keyOf = (name: string) => findSkill(name)?.key;
 
@@ -52,7 +52,7 @@ const readsAsTheOther = (text: string, language: Language) =>
   everydayWords(text, language === "en" ? "de" : "en") > everydayWords(text, language);
 
 test("no short text reads as the other language than the one it is filed under", () => {
-  const entries = [...SKILLS, ...HEROIC_ABILITIES, ...WEAPONS, ...ARMOR];
+  const entries = [...SKILLS, ...HEROIC_ABILITIES, ...WEAPONS, ...ARMOR, ...GEAR];
   const misfiled = entries.flatMap(({ key, text }) =>
     LANGUAGES.filter((language) => readsAsTheOther(text[language], language)).map((language) => `${key} ${language}`),
   );

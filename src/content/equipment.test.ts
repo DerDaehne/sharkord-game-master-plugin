@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
 import { LANGUAGES } from "../texts";
-import { ARMOR, findArmor, findWeapon, normalizeName, SKILLS, WEAPONS, type Price } from "./index";
+import { ARMOR, findArmor, findWeapon, GEAR, normalizeName, SKILLS, WEAPONS, type Price } from "./index";
 
-const CATALOGS = { ARMOR, WEAPONS };
+const CATALOGS = { ARMOR, GEAR, WEAPONS };
 
 const sentenceEnds = (text: string) => text.match(/[.!?](\s|$)/g)?.length ?? 0;
 const coins = (price: Price | null) => (price ? Object.entries(price).map(([coin, count]) => `${count} ${coin}`).join(" + ") : "no price");
+
+/** The counts alone, so that a price made only of "per potency" or "or more" has none. */
+const coinCounts = ({ gold, silver, copper }: Price) => [gold, silver, copper].filter((count) => count !== undefined);
 
 test("the armor catalog holds the German chapter's 4 suits of armor and 2 helmets with their prices and printed page", () => {
   const rows = ARMOR.map((entry) => `${entry.key} ${entry.slot} ${entry.page}, ${coins(entry.price)}: ${entry.name.de} / ${entry.name.en}`);
@@ -140,7 +143,7 @@ for (const [catalog, entries] of Object.entries(CATALOGS)) {
   });
 
   test(`${catalog}: every price names at least one coin and only whole positive counts`, () => {
-    const prices = entries.flatMap((entry) => (entry.price ? [{ key: entry.key, counts: Object.values(entry.price) }] : []));
+    const prices = entries.flatMap((entry) => (entry.price ? [{ key: entry.key, counts: coinCounts(entry.price) }] : []));
 
     expect(prices.length).toBeGreaterThan(0);
     expect(prices.filter(({ counts }) => counts.length === 0 || counts.some((count) => !Number.isInteger(count) || count < 1))).toEqual([]);
