@@ -12,7 +12,8 @@ export type GameMasterContract = {
     "char.get": { payload: { characterId: string }; response: CharacterView };
     "char.listMine": { payload: void; response: CharacterView[] };
     "char.listParty": { payload: { voiceOnly: boolean }; response: CharacterView[] };
-    "char.update": { payload: { characterId: string; patch: CharacterPatch }; response: CharacterView };
+    /** with `expected`, saved only while each field it names still holds that value, else refused (isCharChanged) */
+    "char.update": { payload: { characterId: string; patch: CharacterPatch; expected?: CharacterPatch }; response: CharacterView };
     "char.delete": { payload: { characterId: string }; response: void };
     "char.setActive": { payload: { characterId: string | null }; response: void };
     "char.voiceState": { payload: { channelId: number }; response: VoiceStateEntry[] };
@@ -187,6 +188,9 @@ export type CharacterPush =
   | { type: "characterDeleted"; characterId: string }
   | { type: "activeCharacter"; userId: number; characterId: string | null }
   | { type: "voiceState"; userId: number; state: PublicCharacterState | null };
+
+/** Whether a refusal of char.update says that the character no longer holds what `expected` named, in any language. */
+export const isCharChanged = (text: string | undefined) => isRefusal(text, (t) => worded("CHAR_CHANGED", t.server.characters.changed));
 
 /** What char.listParty rejects a caller without the game master role with. */
 export const PARTY_GM_ONLY = TEXTS.en.server.characters.partyGmOnly;

@@ -326,6 +326,7 @@ export const de = {
     },
     characters: {
       notFound: "Diesen Charakter gibt es nicht. Lade die Liste neu.",
+      changed: "Der Charakter wurde inzwischen geändert, darum wurde nichts gespeichert. Prüfe den aktuellen Stand und versuche es noch einmal.",
       limit: (max: number) => `Du hast schon ${max} Charaktere. Lösche zuerst einen.`,
       partyGmOnly: "Nur die Spielleitung sieht die ganze Gruppe.",
       notInVoice: "Du bist nicht mit diesem Voice-Kanal verbunden.",

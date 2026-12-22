@@ -339,6 +339,7 @@ export const en = {
     },
     characters: {
       notFound: "No such character. Reload the list.",
+      changed: "The character has changed in the meantime, so nothing was saved. Check the current values and try again.",
       limit: (max: number) => `You already have ${max} characters. Delete one first.`,
       partyGmOnly: "Only the game master can see the whole party.",
       notInVoice: "You are not connected to this voice channel.",

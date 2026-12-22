@@ -75,7 +75,9 @@ const keep = (view: CharacterView) => {
 /** The character actions; each rejects with the server's message and updates the shared list on success. */
 export const characterActions = {
   create: async (name: string) => keep(await callAction("char.create", { name })),
-  update: async (characterId: string, patch: CharacterPatch) => keep(await callAction("char.update", { characterId, patch })),
+  /** With `expected`, a refusal that isCharChanged knows means another change came first and nothing was saved. */
+  update: async (characterId: string, patch: CharacterPatch, expected?: CharacterPatch) =>
+    keep(await callAction("char.update", { characterId, patch, ...(expected && { expected }) })),
   remove: async (characterId: string) => {
     await callAction("char.delete", { characterId });
     setState({ ...state, characters: state.characters.filter((character) => character.id !== characterId) });

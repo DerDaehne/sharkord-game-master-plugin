@@ -53,6 +53,22 @@ test("setting a character active leaves exactly that one active", async () => {
   expect(seen!.characters.map((character) => character.active)).toEqual([false, true]);
 });
 
+test("an update sends the expected values along, and leaves them out when none are given", async () => {
+  mount();
+  await load([asta]);
+  sdk.answers = { "char.update": async () => asta };
+  sdk.payloads = [];
+
+  await act(() => characterActions.update(asta.id, { notes: "New" }, { notes: "Old" }));
+  await act(() => characterActions.update(asta.id, { notes: "New" }));
+  sdk.answers = {};
+
+  expect(sdk.payloads).toStrictEqual([
+    { characterId: asta.id, patch: { notes: "New" }, expected: { notes: "Old" } },
+    { characterId: asta.id, patch: { notes: "New" } },
+  ]);
+});
+
 test("a remount shows no list from before the unmount while it loads afresh", async () => {
   mount();
   await load([asta, brann]);

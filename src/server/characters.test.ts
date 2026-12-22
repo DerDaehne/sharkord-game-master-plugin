@@ -4,6 +4,7 @@ import {
   CHARACTER_SCHEMA_VERSION,
   OWNER_ROLE_ID,
   PARTY_GM_ONLY,
+  isCharChanged,
   type Character,
   type CharacterPatch,
   type CharacterView,
@@ -258,6 +259,104 @@ test("two concurrent updates of different fields of one character both persist",
 
   const saved = storedCharacter(alices.id)!;
   expect([saved.notes, saved.kin, saved.hp.current, saved.wp.current]).toEqual(["from Alice", "Human", 3, 2]);
+});
+
+const ROPE = { name: "Rope", quantity: 1 };
+const TORCH = { name: "Torch", quantity: 3 };
+
+/** Alice's character with a filled inventory; `pushes` holds only what comes after it. */
+async function setupInventory(options: Partial<FakeOptions> = {}) {
+  const test = await setup(options);
+  const { id } = await test.create(ALICE, "Ylva");
+  await test.call("char.update", ALICE, { characterId: id, patch: { gear: [ROPE], notes: "Owes 3", coins: { gold: 1, silver: 2 } } });
+  test.pushes.length = 0;
+  const update = (userId: number, patch: CharacterPatch, expected?: unknown) => test.call("char.update", userId, { characterId: id, patch, expected });
+  return { ...test, id, update };
+}
+
+test("an update whose expected values match, whatever the order of an entry's keys, is saved and pushed like one without them", async () => {
+  const expecting = await setupInventory();
+  const plain = await setupInventory();
+  const patch = { gear: [ROPE, TORCH], coins: { gold: 5 } };
+
+  await expecting.update(ALICE, patch, { gear: [{ quantity: 1, name: "Rope" }], notes: "Owes 3", coins: { silver: 2, gold: 1 } });
+  await plain.update(ALICE, patch);
+
+  expect(expecting.storedCharacter(expecting.id)).toMatchObject({ gear: [ROPE, TORCH], coins: { gold: 5, silver: 2, copper: 0 }, notes: "Owes 3" });
+  expect(expecting.pushes.map(({ to, data }) => [to, data.type])).toEqual([
+    ["users", "character"],
+    ["voice", "voiceState"],
+  ]);
+  expect(expecting.pushes.map(({ to, data }) => [to, data.type])).toEqual(plain.pushes.map(({ to, data }) => [to, data.type]));
+});
+
+test.each([
+  ["a list with one entry more", { gear: [ROPE, TORCH] }],
+  ["a list with one entry less", { gear: [] }],
+  ["another quantity", { gear: [{ ...ROPE, quantity: 2 }] }],
+  ["one character in the notes", { notes: "Owes 4" }],
+  ["a named coin", { coins: { silver: 3 } }],
+  ["one of several fields", { notes: "Owes 3", gear: [] }],
+])("an update that expects %s is refused as changed, and nothing is saved or pushed", async (_case, expected) => {
+  const { id, update, stored, pushes } = await setupInventory();
+  const before = stored.get(`char:${id}`);
+
+  const message = await rejection(update(ALICE, { gear: [TORCH] }, expected));
+
+  expect([message.split(":")[0], isCharChanged(message)]).toEqual(["CHAR_CHANGED", true]);
+  expect(stored.get(`char:${id}`)).toBe(before);
+  expect(pushes).toEqual([]);
+});
+
+test("a coin that changed but is not named in the expected values does not stand in the way", async () => {
+  const { id, update, storedCharacter } = await setupInventory();
+  await update(GM, { coins: { silver: 9 } });
+
+  await update(ALICE, { coins: { gold: 2 } }, { coins: { gold: 1 } });
+
+  expect(storedCharacter(id)?.coins).toEqual({ gold: 2, silver: 9, copper: 0 });
+});
+
+test("expected values that are no object are refused by their field and save nothing", async () => {
+  const { id, update, storedCharacter } = await setupInventory();
+
+  for (const expected of [null, "gear", [ROPE]]) {
+    expect(await rejection(update(ALICE, { gear: [] }, expected))).toStartWith("expected: ");
+  }
+  expect(storedCharacter(id)?.gear).toEqual([ROPE]);
+});
+
+test("of two simultaneous updates that expect the same gear exactly one is saved, the other is refused as changed", async () => {
+  const { id, update, storedCharacter } = await setupInventory({ slowStorage: true });
+  const expected = { gear: [ROPE] };
+  const lists = [[ROPE, TORCH], []];
+
+  const results = await Promise.allSettled([update(ALICE, { gear: lists[0] }, expected), update(GM, { gear: lists[1] }, expected)]);
+
+  const refused = results.flatMap((result) => (result.status === "rejected" ? [(result.reason as Error).message] : []));
+  expect(refused.map(isCharChanged)).toEqual([true]);
+  expect(storedCharacter(id)?.gear).toEqual(lists[results.findIndex(({ status }) => status === "fulfilled")]!);
+});
+
+test("another player's update is refused as not found, whether the expected values match or not", async () => {
+  const { update } = await setupInventory();
+
+  for (const expected of [{ gear: [ROPE] }, { gear: [] }, null]) {
+    expect(await rejection(update(BOB, { gear: [] }, expected))).toBe(NOT_FOUND);
+  }
+});
+
+test("a changed character is refused in the caller's language, and the client's check knows both texts", async () => {
+  const { update, userData } = await setupInventory();
+  const english = await rejection(update(ALICE, {}, { notes: "" }));
+  userData.set(ALICE, { language: "de" });
+  const german = await rejection(update(ALICE, {}, { notes: "" }));
+
+  expect([english, german]).toEqual([
+    "CHAR_CHANGED: The character has changed in the meantime, so nothing was saved. Check the current values and try again.",
+    "CHAR_CHANGED: Der Charakter wurde inzwischen geändert, darum wurde nichts gespeichert. Prüfe den aktuellen Stand und versuche es noch einmal.",
+  ]);
+  expect([english, german, `${english} More.`, "CHAR_CHANGED: ", NOT_FOUND, undefined].map(isCharChanged)).toEqual([true, true, false, false, false, false]);
 });
 
 const SNEAKING = { name: "Sneaking", attribute: "AGL", value: 14, trained: true, advancement: false } as const;

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   ABILITY_KINDS,
   ATTRIBUTE_KEYS,
@@ -202,6 +203,18 @@ export function applyPatch(base: Character, patch: unknown): Character {
   const character = merged as Character;
   // After the validation: a bad count is refused at any HP, never reset in silence.
   return character.hp.current > 0 ? { ...character, deathRolls: { successes: 0, failures: 0 } } : character;
+}
+
+/** Refuses unless `stored` holds every value `expected` names: a MERGED_OBJECTS field per subfield, any other one whole. */
+export function checkExpected(stored: Character, expected: unknown) {
+  if (!isPlainObject(expected)) return fail("expected", (t) => t.server.fields.object);
+  const current: Record<string, unknown> = { ...stored };
+  for (const [key, value] of Object.entries(expected)) {
+    const merged = (MERGED_OBJECTS as string[]).includes(key) && isPlainObject(value);
+    // As applyPatch merges a part, so subfields it leaves out never differ.
+    const wanted = merged ? { ...(current[key] as object), ...value } : value;
+    if (!isDeepStrictEqual(current[key], wanted)) fail("CHAR_CHANGED", (t) => t.server.characters.changed);
+  }
 }
 
 export function isCharacterId(value: unknown): value is string {

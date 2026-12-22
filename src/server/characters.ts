@@ -13,6 +13,7 @@ import { LANGUAGE_NAMES, LANGUAGES, type Texts } from "../texts";
 import {
   applyPatch,
   CharacterError,
+  checkExpected,
   isCharacterId,
   isPlainObject,
   newCharacter,
@@ -174,7 +175,10 @@ class CharacterActions {
     const me = await this.caller(invoker);
     const characterId = this.checkAccess(me, field(payload, "characterId"));
     return this.queue.run(ownerOf(characterId), async () => {
-      const character = applyPatch(await this.loadFor(me, characterId), field(payload, "patch"));
+      const stored = await this.loadFor(me, characterId);
+      const expected = field(payload, "expected");
+      if (expected !== undefined) checkExpected(stored, expected);
+      const character = applyPatch(stored, field(payload, "patch"));
       await this.ctx.storage.set(characterKey(character.id), character);
       const updated = await this.view(character);
       await this.announce.saved(character, updated.active, false);
