@@ -8,6 +8,7 @@ import type { Root } from "react-dom/client";
 import manifest from "../../manifest.json";
 import { CHECK_ROLL_COMPONENT, type CharacterPatch, type CharacterView, type GameMasterContract } from "../contract";
 import type { CheckOutcome, CheckResult } from "../dice/check";
+import { en } from "../texts/en";
 import { withPatch } from "./character-list";
 import { sampleCharacter } from "./sample-character";
 import { saveBarInsetIn, stageSaveBar } from "./save-bar-stage";
@@ -20,6 +21,7 @@ installUiMock();
 
 const { createRoot } = await import("react-dom/client");
 const { VoiceSheet } = await import("./voice-sheet");
+const { dropNotes } = await import("./voice/notes-draft");
 const { commitPool, SegmentedChoice, wpCostOf } = await import("./sheet/controls");
 const { DragonbanePage } = await import("./dragonbane-page");
 const { components, messageComponents, pages } = await import("./index");
@@ -348,6 +350,7 @@ test("only the language switch, the choice, the value field, the tabs, the choic
     "Skills",
     "Fight",
     "Gear",
+    "Notes",
     "No boon or bane",
     "Boon",
     "Bane",
@@ -504,6 +507,17 @@ test("every class on the button and the open sheet occurs in the host's ui sourc
   await click(named("Remove Rope"));
   expect(named("Undo: Rope removed") !== undefined).toBe(true);
   classes.push(...shownClasses());
+  await click(tab("Notes"));
+  sdk.answers["char.update"] = () => Promise.reject(new Error(`CHAR_CHANGED: ${en.server.characters.changed}`));
+  const notes = panel()!.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(notes, "New");
+    notes.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => notes.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  expect(panel()!.querySelector('[role="group"]') !== null).toBe(true);
+  classes.push(...shownClasses());
+  act(() => dropNotes(asta.id));
   expect(classes).toContain("h-8");
   expect(classes.length).toBeGreaterThan(100);
   expect([...new Set(classes)].filter((token) => !hostTokens.has(token))).toEqual([]);
@@ -1810,6 +1824,7 @@ test("with the offer shown, its condition buttons stand in the value field, afte
     "Skills",
     "Fight",
     "Gear",
+    "Notes",
     "No boon or bane",
     "Boon",
     "Bane",
@@ -2093,7 +2108,7 @@ test("the card button puts the card in the place of everything below the channel
     "Asta",
     "Active character",
     "Quick changes",
-    "SkillsFightGear",
+    "SkillsFightGearNotes",
     "No boon or baneBoonBane",
     "Card",
   ]);

@@ -25,6 +25,7 @@ const { SecretRolls } = await import("./secret-rolls");
 const { TurnNotifier } = await import("./turn-notifier");
 const { CheckRoll, DiceRoll } = await import("./dice-roll");
 const { InitiativeTracker } = await import("./initiative-tracker");
+const { dropNotes } = await import("./voice/notes-draft");
 const { CharacterSheet, SheetAbilities } = await import("./sheet/blocks");
 
 const asta = sampleCharacter({ active: true });
@@ -366,7 +367,7 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
 test("the voice sheet's tabs and the Fight tab are German, with and without weapons, and no English text is left", async () => {
   const voice = await openVoiceSheet([{ ...asta, helmet: { name: "Topfhelm", rating: 2 } }]);
   const sheet = voice.querySelector("[data-sheet]")!;
-  expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf", "Gepäck"]]);
+  expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf", "Gepäck", "Notizen"]]);
   await click(sheet.querySelectorAll('[role="tab"]')[1]);
   const fight = sheet.querySelector('[role="tabpanel"] section')!;
   expect(fight.textContent!.replaceAll("\u00a0", " ")).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +W4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2hFertigkeit Bögen fehlt im BogenSchaden W12 + W4");
@@ -419,6 +420,42 @@ test("the voice sheet's Gear tab is German, with a removed entry, a change that 
   await click(sheet.querySelectorAll('[role="tab"]')[2]);
   expect(gear.textContent).toContain("Noch nichts im Gepäck.");
   expect(englishLeft(voice)).toEqual([]);
+});
+
+test("the voice sheet's Notes tab is German, saved, refused, in conflict and waiting behind another tab, and no English text is left", async () => {
+  const voice = await openVoiceSheet([{ ...asta, weakness: "Misstrauisch", memento: "Knochen", notes: "Alt" }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  const tabs = sheet.querySelectorAll('[role="tab"]');
+  await click(tabs[3]);
+  const notes = sheet.querySelector('[role="tabpanel"]')!;
+  const field = notes.querySelector("textarea")!;
+  const status = () => field.nextElementSibling!.textContent;
+  expect([textsOf(notes, "h2"), textsOf(notes, "dt"), status()]).toEqual([["Notizen"], ["Schwäche", "Andenken"], "Gespeichert"]);
+  expect(englishLeft(voice)).toEqual([]);
+
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Neu");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(status()).toBe("Speichert …");
+  sdk.answers["char.update"] = async () => Promise.reject(new Error("Kaputt."));
+  await act(async () => field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  expect(status()).toBe("Nicht gespeichert: Kaputt.Erneut versuchen");
+  expect(englishLeft(voice)).toEqual([]);
+
+  sdk.answers["char.update"] = async () => Promise.reject(new Error(`CHAR_CHANGED: ${TEXTS.de.server.characters.changed}`));
+  await click(buttonNamed(notes, "Erneut versuchen"));
+  expect([status(), textsOf(notes, "p").at(-1), textsOf(notes, "button")]).toEqual([
+    "Nicht gespeichert: Die Notizen wurden inzwischen geändert. Welcher Text soll bleiben?",
+    "Der andere Text",
+    ["Meinen Text speichern", "Anderen übernehmen"],
+  ]);
+  expect(englishLeft(voice)).toEqual([]);
+
+  await click(tabs[0]);
+  expect(textsOf(sheet, '[role="alert"]')).toEqual(["Nicht gespeichert: deine Notizen. Im Reiter „Notizen“ steht, warum."]);
+  expect(englishLeft(voice)).toEqual([]);
+  act(() => dropNotes(asta.id));
 });
 
 const dying = { ...asta, hp: { current: 0, max: 14 }, deathRolls: { successes: 1, failures: 0 } };

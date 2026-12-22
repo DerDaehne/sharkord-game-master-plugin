@@ -42,9 +42,9 @@ test("the named tabs stand in a named list, the chosen one alone in the tab orde
   expect(sheet()!.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe("Parts of the sheet");
   const shown = () => tabs().map((button) => [button.textContent, button.getAttribute("aria-selected"), button.tabIndex, button.getAttribute("aria-controls") === panel()!.id]);
   const panelName = () => document.getElementById(panel()!.getAttribute("aria-labelledby") ?? "")?.textContent;
-  expect([shown(), panelName()]).toEqual([[["Skills", "true", 0, true], ["Fight", "false", -1, true], ["Gear", "false", -1, true]], "Skills"]);
+  expect([shown(), panelName()]).toEqual([[["Skills", "true", 0, true], ["Fight", "false", -1, true], ["Gear", "false", -1, true], ["Notes", "false", -1, true]], "Skills"]);
   await click(tab("Fight"));
-  expect([shown(), panelName()]).toEqual([[["Skills", "false", -1, true], ["Fight", "true", 0, true], ["Gear", "false", -1, true]], "Fight"]);
+  expect([shown(), panelName()]).toEqual([[["Skills", "false", -1, true], ["Fight", "true", 0, true], ["Gear", "false", -1, true], ["Notes", "false", -1, true]], "Fight"]);
 });
 
 test("the arrow keys change the tab and take the focus along, round from either end", async () => {
@@ -55,7 +55,7 @@ test("the arrow keys change the tab and take the focus along, round from either 
     await pressKey(document.activeElement as HTMLElement, key);
     seen.push([chosenTab(), focusedName()]);
   }
-  expect(seen).toEqual([["Fight", "Fight"], ["Skills", "Skills"], ["Gear", "Gear"], ["Skills", "Skills"]]);
+  expect(seen).toEqual([["Fight", "Fight"], ["Skills", "Skills"], ["Notes", "Notes"], ["Skills", "Skills"]]);
 });
 
 test("Skills holds the skills and abilities, Fight neither of them", async () => {

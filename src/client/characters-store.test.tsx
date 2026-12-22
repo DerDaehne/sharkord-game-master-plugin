@@ -97,6 +97,18 @@ test("a remount shows no list from before the unmount while it loads afresh", as
   expect(seen!.characters).toEqual([]);
 });
 
+test("an update answered after the last unmount shows nothing on the next mount", async () => {
+  mount();
+  await load([asta]);
+  sdk.answers = { "char.update": async () => ({ ...asta, notes: "New" }) };
+  const saving = characterActions.update(asta.id, { notes: "New" });
+  act(() => root!.unmount());
+  await saving;
+  sdk.answers = {};
+  mount();
+  expect(seen!.characters).toEqual([]);
+});
+
 test("a load that settles after the last unmount shows nothing on the next mount", async () => {
   mount();
   const settleFirstLoad = sdk.resolveList;

@@ -13,6 +13,7 @@ import { useActionErrors } from "./patch-editor";
 import { CardLayer, useEscapeOf, useOpenCard, type EscapeRef, type OpenCard } from "./sheet/card";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
+import { useNotesDraft } from "./voice/notes-draft";
 import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
 import { useGearChanges } from "./voice/gear-tab";
 import { RollSetup, useSkillRolls } from "./voice/rolls";
@@ -120,7 +121,10 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   useEscapeOf(cardEscape, cards.onEscape);
   const [tab, setTab] = useVoiceTab();
   const { run, reset, busy, errors, formError } = useActionErrors(active ?? {});
-  const error = formError ?? Object.values(errors)[0];
+  const notes = useNotesDraft(active?.id);
+  // The Notes tab says it itself; anywhere else the text would wait unnoticed.
+  const notesWait = tab !== "notes" && (notes?.error !== undefined || notes?.conflict);
+  const error = formError ?? Object.values(errors)[0] ?? (notesWait ? t.voice.notesWait : undefined);
   // An error is about the character it was made for.
   useEffect(reset, [active?.id]);
   // One action at a time: a second click before the answer would send the same value again.

@@ -67,8 +67,12 @@ export function useActiveCharacter(): CharacterView | undefined {
   return useCharacters().characters.find((character) => character.active);
 }
 
+/** The own character as the list holds it now; none while nothing shows the list. */
+export const savedCharacter = (characterId: string) => state.characters.find((character) => character.id === characterId);
+
 const keep = (view: CharacterView) => {
-  setState({ ...state, characters: upsert(state.characters, view) });
+  // An answer after the last unmount: what it brings would miss the pushes that follow.
+  if (listeners.size > 0) setState({ ...state, characters: upsert(state.characters, view) });
   return view;
 };
 

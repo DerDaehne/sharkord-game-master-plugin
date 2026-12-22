@@ -5,6 +5,7 @@ import { TabList, tabId } from "../sheet/controls";
 import { FightTab } from "./fight-tab";
 import { GearTab, type GearChanges } from "./gear-tab";
 import { SHEET_PADDING, type ActiveProps } from "./parts";
+import { NotesTab } from "./notes-tab";
 import type { SkillRollsState } from "./rolls";
 import { SkillsTab } from "./skills-tab";
 import { TurnAnnouncement, useOwnTurn } from "./turn-order";
@@ -18,6 +19,7 @@ export const VOICE_TABS = {
   skills: { Content: SkillsTab, hasRolls: true },
   fight: { Content: FightTab, hasRolls: true },
   gear: { Content: GearTab },
+  notes: { Content: NotesTab },
 } satisfies Record<string, TabEntry>;
 
 export type VoiceTab = keyof typeof VOICE_TABS;
@@ -74,6 +76,9 @@ const stackStyle: CSSProperties = { display: "flex", flexDirection: "column", ga
 // Fills the sheet below the head: with less below it, a change to a short tab would pull the head down.
 const belowStyle: CSSProperties = { ...stackStyle, flexShrink: 0, minHeight: `calc(100% + ${SHEET_PADDING}px - var(${HEAD_HEIGHT}, 0px))` };
 
+// Takes what the footer leaves, for content that fills it.
+const panelStyle: CSSProperties = { ...stackStyle, flexGrow: 1 };
+
 type TabFrameProps = { tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** stays above the tabs, in view with them */ head: ReactNode; children: ReactNode; footer: ReactNode };
 
 /** The head and the row of tabs, which stay in view, over the content of the tab shown. It knows nothing of any content. */
@@ -100,7 +105,7 @@ export function TabFrame({ tab, onTab, head, children, footer }: TabFrameProps) 
         </div>
       </div>
       <div ref={belowRef} style={belowStyle}>
-        <div id={panelId} role="tabpanel" aria-labelledby={tabId(panelId, tab)} style={stackStyle}>
+        <div id={panelId} role="tabpanel" aria-labelledby={tabId(panelId, tab)} style={panelStyle}>
           {children}
         </div>
         {footer}

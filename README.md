@@ -49,7 +49,8 @@ What works:
   bonus, armor, helmet and weapons, each weapon with a button for its attack and
   one for its damage, and during a combat the initiative order, and says "Your
   turn" when it is; in "Gear" coins and items change with one click, with an undo
-  for a removed one; the whole sheet is edited on the page
+  for a removed one, and "Notes" saves what you type by itself; the whole sheet is
+  edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
@@ -338,7 +339,7 @@ up as described under Requirements, and the plugin switched on.
    click a failure for it yourself. With HP above 0 the line goes and both
    counts start again at 0. After three successes or failures nothing happens by
    itself: type the HP you regain into "HP". Every change is saved at once and
-   shown on your voice card and the "GM" page. The tabs "Skills", "Fight" and "Gear" end
+   shown on your voice card and the "GM" page. The tabs "Skills", "Fight", "Gear" and "Notes" end
    the top part and stay in view with it (the arrow keys move between them); the
    panel opens on the tab you used last on this device. "Skills" and "Fight" begin with "No boon
    or bane", "Boon" and "Bane" for the next roll (arrow keys here too); choose
@@ -391,7 +392,14 @@ up as described under Requirements, and the plugin switched on.
    item" suggests names while you type; Enter or "Add" puts the item in, or counts
    one up if you have it already. If the game master changed the same thing just
    before you, nothing is saved: the panel says "Changed in the meantime – please
-   try again." and shows the new state. The whole sheet is edited on the
+   try again." and shows the new state. In the tab "Notes" you write straight into
+   the field, up to 4000 characters. It saves by itself a second after the last
+   key and at once when you leave the field, change the tab or close the panel; the
+   line below says "Saved", "Saving…" or why it was not saved. A text that could
+   not be saved waits there until you reload the page, even while the panel is
+   closed. If the game master changed the notes while you were writing, nothing is
+   overwritten: both texts show, and "Save my text" or "Take the other one"
+   decides. The whole sheet is edited on the
    "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
    there.
    "Active character" switches between your characters. "No character" there, or
