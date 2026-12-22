@@ -16,7 +16,7 @@ import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
 import { RollSetup, useSkillRolls } from "./voice/rolls";
 import { CardAction } from "./voice/skills-tab";
-import { TabFrame, useVoiceTab, VOICE_TABS, type VoiceTab } from "./voice/tabs";
+import { TabFrame, useVoiceTab, VOICE_TABS, type TabEntry, type VoiceTab } from "./voice/tabs";
 import { DRAFT_ATTRIBUTE, ValueField } from "./voice/value-field";
 
 export const HOTKEY_ID = "toggle-character-sheet";
@@ -196,7 +196,7 @@ type ActiveCharacterProps = ActiveProps & { cards: OpenCard; tab: VoiceTab; onTa
 function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: ActiveCharacterProps) {
   const rolls = useSkillRolls();
   const targetId = useId();
-  const { Content, hasRolls } = VOICE_TABS[tab];
+  const { Content, hasRolls }: TabEntry = VOICE_TABS[tab];
   const pickTab = (next: VoiceTab) => {
     if (cards.open) cards.toggle(cards.open);
     onTab(next);

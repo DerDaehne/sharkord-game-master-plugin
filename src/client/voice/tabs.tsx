@@ -9,7 +9,7 @@ import { SkillsTab } from "./skills-tab";
 
 /** What every tab's content gets. */
 export type TabProps = Pick<ActiveProps, "busy" | "onChange"> & { character: CharacterView; rolls: SkillRollsState; /** the id of the line that says where rolls go */ targetId: string };
-type TabEntry = { Content: ComponentType<TabProps>; /** the choice of the next roll stands above the content and its cards */ hasRolls?: boolean };
+export type TabEntry = { Content: ComponentType<TabProps>; /** the choice of the next roll stands above the content and its cards */ hasRolls?: boolean };
 
 /** The tabs in their order; each one's label is `voice.tabs` in the texts. */
 export const VOICE_TABS = {
