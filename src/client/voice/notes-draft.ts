@@ -36,10 +36,9 @@ function stopTimer(characterId: string) {
 
 /** Keeps what was typed and saves it once the typing rests; `saved` are the notes it is typed over. */
 export function typeNotes(characterId: string, text: string, saved: string) {
-  const draft = drafts.get(characterId);
-  setDraft(characterId, { ...(draft ?? { base: saved }), text });
+  setDraft(characterId, { base: saved, ...drafts.get(characterId), text });
   stopTimer(characterId);
-  if (!draft?.conflict) timers.set(characterId, setTimeout(() => void flushNotes(characterId), PAUSE));
+  timers.set(characterId, setTimeout(() => void flushNotes(characterId), PAUSE));
 }
 
 /** Saves the draft now; one save at a time, and what is typed during it follows. */

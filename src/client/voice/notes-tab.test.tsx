@@ -197,6 +197,18 @@ test("without typed text the field follows a push; typed text stays under one", 
   expect([followed, field().value, sent()]).toEqual(["Theirs", "Mine", []]);
 });
 
+test("a text is saved over the notes its typing began on: a followed push counts, one that came later does not", async () => {
+  await openNotes();
+  await pushNotes("Theirs");
+  await type("Theirs, mine");
+  await wait(1000);
+  await type("Theirs, mine 2");
+  await pushNotes("Theirs again");
+  await type("Theirs, mine 23");
+  await wait(1000);
+  expect([sent(), stored[asta.id], alertText()]).toEqual([[["Theirs, mine", "Theirs"], ["Theirs, mine 23", "Theirs, mine"]], "Theirs again", CONFLICT]);
+});
+
 /** types "Mine" over notes that the game master changed to "Theirs" meanwhile */
 async function openConflict() {
   await openNotes();
