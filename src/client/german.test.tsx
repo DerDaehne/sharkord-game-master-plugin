@@ -36,6 +36,7 @@ const NoOpResizeObserver = globalThis.ResizeObserver;
 let roots: Root[] = [];
 
 beforeEach(() => {
+  localStorage.clear();
   sdk.ownUserId = 7;
   sdk.calls = [];
   sdk.payloads = [];
@@ -358,6 +359,21 @@ test("the voice sheet shows its button, quick changes, rolls, push offer and hot
 
   await click(buttonNamed(offer, "Wütend"));
   expect(sheet.querySelector('[role="status"]')?.textContent).toBe("Sneaking strapaziert, Zustand Wütend: 7 · Drache · ◆ für eine Steigerung markiert");
+  expect(englishLeft(voice)).toEqual([]);
+});
+
+test("the voice sheet's tabs and the Fight tab are German, with and without weapons, and no English text is left", async () => {
+  const voice = await openVoiceSheet([{ ...asta, helmet: { name: "Topfhelm", rating: 2 } }]);
+  const sheet = voice.querySelector("[data-sheet]")!;
+  expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf"]]);
+  await click(sheet.querySelectorAll('[role="tab"]')[1]);
+  const fight = sheet.querySelector('[role="tabpanel"] section')!;
+  expect(fight.textContent).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +d4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2h");
+  expect(attributesOf(fight, "button", "aria-label")).toEqual(["Rüstung 1, Karte: Leather vest", "Helm 2, Karte: Topfhelm", "Karte: Longbow"]);
+  expect(englishLeft(voice)).toEqual([]);
+
+  act(() => sdk.push({ type: "character", character: { ...asta, weapons: [] }, active: true }));
+  expect(fight.textContent).toContain("Noch keine Waffen. Trag sie auf der Seite Dragonbane ein.");
   expect(englishLeft(voice)).toEqual([]);
 });
 

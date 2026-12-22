@@ -44,7 +44,8 @@ What works:
   conditions change with one click, a click on a skill rolls a check into the
   open channel and says its result, a Dragon or Demon marks the skill for
   advancement, a failed check can be pushed once for a condition you choose, and
-  "Use" beside an ability spends its WP; the whole sheet is edited on the page
+  "Use" beside an ability spends its WP; the tab "Fight" shows movement, damage
+  bonus, armor, helmet and weapons; the whole sheet is edited on the page
 - `/help-gamemaster` for a short reminder
 - English and German: each user picks their own, an admin picks the one for the channel (see [Language](#language))
 
@@ -332,10 +333,12 @@ up as described under Requirements, and the plugin switched on.
    click a failure for it yourself. With HP above 0 the line goes and both
    counts start again at 0. After three successes or failures nothing happens by
    itself: type the HP you regain into "HP". Every change is saved at once and
-   shown on your voice card and the "GM" page. Below it, "Next roll" offers "No
-   boon or bane", "Boon" and "Bane" (the arrow keys move between them); choose
+   shown on your voice card and the "GM" page. The tabs "Skills" and "Fight" end
+   the top part and stay in view with it (the arrow keys move between them); the
+   panel opens on the tab you used last on this device. Both begin with "No boon
+   or bane", "Boon" and "Bane" for the next roll (arrow keys here too); choose
    one first if it applies, it goes back to "No boon or bane" after each roll.
-   Under "Skills", grouped into core, weapon and secondary skills, a click on a
+   In the tab "Skills", grouped into core, weapon and secondary skills, a click on a
    skill rolls a check against its value: each row shows a dot if the skill is
    trained, its name, "◆" if it is marked for advancement, and its value. The
    card appears for everyone in the channel you have open, which the line "Rolls
@@ -357,7 +360,10 @@ up as described under Requirements, and the plugin switched on.
    needed); with too few WP it is locked and says how many are missing. "passive"
    marks one without a cost. The arrow at the end of a skill's or an ability's row
    opens its card in place of the list, with the same roll or "Use" as the row;
-   "Back" or Esc leads back to the list. The whole sheet is edited on the
+   "Back" or Esc leads back to the list, a click on a tab does too. The tab
+   "Fight" shows your movement, damage bonuses and the ratings of armor and
+   helmet, and below them each weapon with its damage, range, durability and
+   grip; the arrow beside armor, helmet or a weapon opens its card. The whole sheet is edited on the
    "Dragonbane" page: "Open the Dragonbane page" closes the panel and takes you
    there.
    "Active character" switches between your characters. "No character" there, or
