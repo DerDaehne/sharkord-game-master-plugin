@@ -1,4 +1,5 @@
 import type { CheckResult } from "./dice/check";
+import type { RollResult } from "./dice/dice";
 import { LANGUAGES, TEXTS, worded, type Language, type Texts } from "./texts";
 
 // Shared by server and client; PluginContext<C> and createCallAction<C> check
@@ -6,8 +7,8 @@ import { LANGUAGES, TEXTS, worded, type Language, type Texts } from "./texts";
 export type GameMasterContract = {
   actions: {
     ping: { payload: void; response: string };
-    /** a skill roll and a push answer with what the card shows, a dice roll with nothing */
-    roll: { payload: RollPayload; response: CheckResult | undefined };
+    /** a skill roll, a push and a damage roll answer with what the card shows, a dice roll with nothing */
+    roll: { payload: RollPayload; response: CheckResult | RollResult | undefined };
     "char.create": { payload: CharacterPatch & { name: string }; response: CharacterView };
     "char.get": { payload: { characterId: string }; response: CharacterView };
     "char.listMine": { payload: void; response: CharacterView[] };
@@ -65,11 +66,14 @@ export type CheckMode = (typeof CHECK_MODES)[number];
 /**
  * `skillIndex` points into the skills of the caller's active character; the server reads value and name from the stored record.
  * `push` rolls the caller's last skill roll again if it failed, and the character who rolled it takes `condition`.
+ * `damage` rolls the damage stored for the weapon at `weaponIndex`, refused if another name than `weaponName` stands there;
+ * its `skillIndex` is the weapon skill whose attribute gives the damage bonus, read only for a weapon the catalog does not know.
  */
 export type RollPayload =
   | { kind: "dice"; notation: string }
   | { kind: "skill"; skillIndex: number; mode?: CheckMode }
-  | { kind: "push"; condition: ConditionKey };
+  | { kind: "push"; condition: ConditionKey }
+  | { kind: "damage"; weaponIndex: number; weaponName: string; skillIndex?: number };
 
 /** What `roll` refuses a push with when the caller's last roll was no failed skill roll. */
 export const ROLL_NO_PUSH = worded("ROLL_NO_PUSH", TEXTS.en.server.roll.noPush);

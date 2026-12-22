@@ -92,6 +92,7 @@ export const WEAPONS: readonly WeaponEntry[] = [
     skill: "crossbows",
     str: 7,
     price: { gold: 90 },
+    noDamageBonus: true,
   },
   {
     // unconfirmed English name
@@ -131,6 +132,7 @@ export const WEAPONS: readonly WeaponEntry[] = [
     skill: "crossbows",
     str: 13,
     price: { gold: 200 },
+    noDamageBonus: true,
   },
   {
     // unconfirmed English name
@@ -221,6 +223,7 @@ export const WEAPONS: readonly WeaponEntry[] = [
     skill: "crossbows",
     str: 7,
     price: { gold: 75 },
+    noDamageBonus: true,
   },
   {
     // unconfirmed English name

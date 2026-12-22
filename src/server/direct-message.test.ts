@@ -89,9 +89,11 @@ test.each([
 test.each([
   ["dice", { kind: "dice", notation: "2d6" }],
   ["a skill", { kind: "skill", skillIndex: 0 }],
+  ["a weapon's damage", { kind: "damage", weaponIndex: 0, weaponName: "Dagger" }],
 ])("the roll action with %s into a direct message is refused with ROLL_IN_DM before a die falls, and rolls in a channel", async (_what, payload) => {
   const { fake, action, traces } = await setup();
-  await action("char.create", CHANNEL, { name: "Ylva", skills: [{ name: "Sneaking", attribute: "AGL", value: 12, trained: false, advancement: false }] });
+  const weapons = [{ name: "Dagger", grip: "1h", range: "2", damage: "d8", durability: 9, features: "" }];
+  await action("char.create", CHANNEL, { name: "Ylva", weapons, skills: [{ name: "Sneaking", attribute: "AGL", value: 12, trained: false, advancement: false }] });
   const before = traces();
 
   expect(await refusal(action("roll", DM, payload))).toBe(ROLL_IN_DM);

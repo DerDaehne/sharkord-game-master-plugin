@@ -18,17 +18,17 @@ async function openFight(character: CharacterView) {
 }
 const section = () => panel()!.querySelector("section")!;
 const values = () => section().querySelector("h2")!.nextElementSibling!.textContent;
-const weapons = () => Array.from(section().querySelectorAll("li"), (block) => Array.from(block.firstElementChild!.children, (line) => line.textContent));
+const weapons = () => Array.from(section().querySelectorAll("li"), (block) => Array.from(block.firstElementChild!.firstElementChild!.children, (line) => line.textContent));
 const buttonNames = () => Array.from(section().querySelectorAll("button"), (button) => button.getAttribute("aria-label"));
 
-test("Fight shows movement, both damage bonuses, the ratings of armor and helmet and each weapon in saved order, and nothing to roll", async () => {
+test("Fight shows movement, both damage bonuses, the ratings of armor and helmet and each weapon in saved order", async () => {
   await openFight({ ...asta, damageBonus: { STR: "d6", AGL: "none" }, helmet: { name: "Open helm", rating: 2 }, weapons: [asta.weapons[0]!, sword] });
   expect(values()).toBe("Movement 10Damage bonus STR +d6 · AGL —Armor 1Helmet 2");
   expect(weapons()).toEqual([
     ["Longbow", "Damage d12 · Range 100 · Durability 6 · Grip 2h"],
     ["Broadsword", "Damage 2d6 · Range 2 · Durability 15 · Grip 1h"],
   ]);
-  expect(buttonNames()).toEqual(["Armor 1, Card: Leather vest", "Helmet 2, Card: Open helm", "Card: Longbow", "Card: Broadsword"]);
+  expect(buttonNames()).toEqual(["Armor 1, Card: Leather vest", "Helmet 2, Card: Open helm", "Longbow: Damage d12", "Card: Longbow", "Broadsword: Damage 2d6 + d6", "Card: Broadsword"]);
 });
 
 test("without armor, helmet and weapons Fight shows dashes and points to the Dragonbane page", async () => {

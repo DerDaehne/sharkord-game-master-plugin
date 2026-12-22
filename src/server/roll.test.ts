@@ -13,6 +13,7 @@ import {
   type CharacterView,
   type GameMasterContract,
   type Skill,
+  type Weapon,
 } from "../contract";
 import type { CheckResult } from "../dice/check";
 import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL_HELP, type RollDie } from "../dice/dice";
@@ -96,8 +97,9 @@ const SNEAKING = skill(" Sneaking ", 12);
 
 const BAD_PAYLOAD =
   "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
-  "or { kind: 'push', condition: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened' }. " +
-  "Send dice notation such as 2d6+1, the position of a skill on your active character's sheet, counted from 0, or the condition to take for a push.";
+  "or { kind: 'push', condition: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened' } " +
+  "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 }. " +
+  "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, or the condition to take for a push.";
 const NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
 const NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 const BAD_VALUE = "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12.";
@@ -1120,6 +1122,141 @@ test("the roll action refuses a German caller in German with the English code in
   expect(german.push).toBe("ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.");
   expect(german.payload).toStartWith("ROLL_BAD_PAYLOAD: Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: eine ganze Zahl ab 0, mode?: ");
   expect([isNoPush(german.push), isNoPush(english.push), isNoPush(german.skill)]).toEqual([true, true, false]);
+});
+
+const weapon = (name: string, damage: string, features = ""): Weapon => ({ name, grip: "1h", range: "2", damage, durability: 9, features });
+const BROADSWORD = weapon("Breitschwert", "2W8");
+const CROSSBOW = weapon("Light Crossbow", "2d6");
+const BLADE = weapon(" Family <b>blade</b> ", "D8+1");
+const NO_ROLL = weapon("Club", "2W6+SB");
+const damagePayload = (weaponIndex: number, { name }: Weapon, more: object = {}) => ({ kind: "damage", weaponIndex, weaponName: name, ...more });
+const NO_WEAPON = "ROLL_NO_WEAPON: This weapon is no longer at its place on the sheet. Roll again from the updated list.";
+
+/** the roller plays a character with these four weapons, a bonus of d6 on STR and d4 on AGL, and Sneaking, Swords and Bows */
+async function armedSetup(rollDie: RollDie = alternatingDie()) {
+  const setup = await freshSetup("Alice", rollDie);
+  await setup.call("char.create", {
+    name: "Ylva",
+    weapons: [BROADSWORD, CROSSBOW, BLADE, NO_ROLL],
+    damageBonus: { STR: "d6", AGL: "d4" },
+    skills: [SNEAKING, skill("Swords", 9), skill("Bögen", 11)],
+  });
+  return setup;
+}
+
+test("a damage roll rolls the stored weapon with the stored bonus, names the weapon in the channel, answers what the card shows and saves nothing", async () => {
+  const { call, sent, traces } = await armedSetup();
+  const before = traces();
+
+  const answer = await call("roll", damagePayload(0, BROADSWORD));
+
+  const result = {
+    notation: "2d8+d6",
+    terms: [
+      { kind: "dice", sign: 1, count: 2, sides: 8, rolls: [3, 4] },
+      { kind: "dice", sign: 1, count: 1, sides: 6, rolls: [3] },
+    ],
+    total: 10,
+  };
+  expect(answer).toEqual(result);
+  expect(sent).toEqual([
+    {
+      channelId: 5,
+      content: "<p><strong>Alice</strong> rolled damage with Breitschwert: 2d8+d6 = <strong>10</strong></p>",
+      options: { parentMessageId: undefined, previews: false, components: [{ name: DICE_ROLL_COMPONENT, props: result }] },
+    },
+  ]);
+  expect(traces()).toEqual(before);
+});
+
+test("a damage roll ignores a notation, a damage, a bonus and a character the payload brings, and a skill for a weapon the catalog knows", async () => {
+  const { call, sent } = await armedSetup();
+  const forged = { notation: "100d1000", damage: "9d20", bonus: "d6", damageBonus: { STR: "d6" }, characterId: "9:x", userId: GM, channelId: 99, skillIndex: 2 };
+
+  await call("roll", damagePayload(0, BROADSWORD, forged));
+  await call("roll", damagePayload(1, CROSSBOW, forged));
+
+  expect(sent.map(({ channelId, content }) => [channelId, content])).toEqual([
+    [5, "<p><strong>Alice</strong> rolled damage with Breitschwert: 2d8+d6 = <strong>10</strong></p>"],
+    [5, "<p><strong>Alice</strong> rolled damage with Light Crossbow: 2d6 = <strong>7</strong></p>"],
+  ]);
+});
+
+test("a weapon the catalog does not know gets the bonus of the picked weapon skill's attribute, none without one, and its name is trimmed and escaped", async () => {
+  const { call, sent } = await armedSetup(() => 2);
+
+  for (const more of [{}, { skillIndex: 1 }, { skillIndex: 2 }]) await call("roll", damagePayload(2, BLADE, more));
+
+  const named = "<p><strong>Alice</strong> rolled damage with Family &lt;b&gt;blade&lt;/b&gt;: ";
+  expect(sent.map(({ content }) => content)).toEqual([
+    `${named}d8+1 = <strong>3</strong></p>`,
+    `${named}d8+1+d6 = <strong>5</strong></p>`,
+    `${named}d8+1+d4 = <strong>5</strong></p>`,
+  ]);
+});
+
+test("on a server set to German the damage message is German, and a weapon without a name is one", async () => {
+  const { call, sent, settings } = await freshSetup();
+  settings.language = "de";
+  const nameless = weapon(" ", "W6");
+  await call("char.create", { name: "Ylva", weapons: [BROADSWORD, nameless] });
+
+  await call("roll", damagePayload(0, BROADSWORD));
+  await call("roll", damagePayload(1, nameless));
+
+  expect(sent.map(({ content }) => content)).toEqual([
+    "<p><strong>Alice</strong> würfelt Schaden mit Breitschwert: 2d8 = <strong>7</strong></p>",
+    "<p><strong>Alice</strong> würfelt Schaden mit einer Waffe: d6 = <strong>3</strong></p>",
+  ]);
+});
+
+test.each([
+  ["another weapon's name", damagePayload(0, CROSSBOW), NO_WEAPON],
+  ["the name without its spaces", damagePayload(2, { ...BLADE, name: BLADE.name.trim() }), NO_WEAPON],
+  ["an index past the weapons", damagePayload(4, BROADSWORD), NO_WEAPON],
+  ["a damage that is no roll", damagePayload(3, NO_ROLL), "ROLL_NO_DAMAGE: The damage of this weapon is not dice notation. Change it on the Dragonbane page, e.g. to 2d8 or 2d8+1."],
+  ["a skill past the sheet's for an own weapon", damagePayload(2, BLADE, { skillIndex: 3 }), NO_SKILL],
+  ["a skill that is no weapon skill for an own weapon", damagePayload(2, BLADE, { skillIndex: 0 }), NO_SKILL],
+  ["no weapon name", { kind: "damage", weaponIndex: 0 }, BAD_PAYLOAD],
+  ["no index", { kind: "damage", weaponName: BROADSWORD.name }, BAD_PAYLOAD],
+  ["an index below 0", damagePayload(-1, BROADSWORD), BAD_PAYLOAD],
+  ["an index that is no whole number", damagePayload(0.5, BROADSWORD), BAD_PAYLOAD],
+  ["a skill index as text", damagePayload(0, BROADSWORD, { skillIndex: "1" }), BAD_PAYLOAD],
+])("a damage roll with %s is refused, rolls no die and sends, saves and pushes nothing", async (_what, payload, expected) => {
+  let rolled = 0;
+  const { call, sent, traces } = await armedSetup(() => ++rolled);
+  const before = traces();
+
+  expect(await refusal(call("roll", payload))).toBe(expected);
+
+  expect([traces(), sent.length, rolled]).toEqual([before, 0, 0]);
+});
+
+test("a damage roll without an active character, an open channel or the right to write there is refused and sends nothing", async () => {
+  const { call, sent, rights } = await armedSetup();
+  const payload = damagePayload(0, BROADSWORD);
+
+  expect(await refusal(call("roll", payload, gmInChannel))).toBe(NO_CHARACTER);
+  expect(await refusal(call("roll", payload, noChannel))).toStartWith("ROLL_NO_CHANNEL: ");
+  rights.inChannel = false;
+  expect(await refusal(call("roll", payload))).toBe(NO_WRITE);
+  rights.inChannel = true;
+  rights.global = false;
+  expect(await refusal(call("roll", payload))).toBe(NO_WRITE);
+  expect(sent).toEqual([]);
+});
+
+test("a damage roll ends the offer to push, a refused one leaves it", async () => {
+  const { call, sent } = await armedSetup(facesDie(FAIL, 10, FAIL));
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  expect(await refusal(call("roll", damagePayload(3, NO_ROLL)))).toStartWith("ROLL_NO_DAMAGE: ");
+  await call("roll", pushPayload("dazed"));
+
+  await call("roll", { kind: "skill", skillIndex: 0 });
+  await call("roll", damagePayload(0, BROADSWORD));
+
+  expect(await refusal(call("roll", pushPayload("angry")))).toBe(ROLL_NO_PUSH);
+  expect(sent.length).toBe(4);
 });
 
 /** Rolls 2d6+1, a check of 12 with a boon, a failed Sneaking roll and its push, as `caller` on a server set to `server`. */

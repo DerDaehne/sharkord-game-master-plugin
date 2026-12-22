@@ -193,7 +193,7 @@ test("a choice shows its German text and sends the stored key: an attribute, a d
   const attribute = labelled(sheet, "Attribut")!;
   const bonus = labelled(sheet, "Schadensbonus GEW")!;
   expect([optionTexts(attribute), attribute.selectedOptions[0]?.textContent]).toEqual([["STÄ", "KON", "GEW", "INT", "WIL", "CHA"], "STÄ"]);
-  expect([optionTexts(bonus), bonus.selectedOptions[0]?.textContent]).toEqual([["keiner", "d4", "d6"], "d4"]);
+  expect([optionTexts(bonus), bonus.selectedOptions[0]?.textContent]).toEqual([["keiner", "W4", "W6"], "W4"]);
 
   const valueOf = (select: HTMLSelectElement, text: string) => Array.from(select.options).find((option) => option.textContent === text)!.value;
   await choose(attribute, valueOf(attribute, "GEW"));
@@ -368,8 +368,8 @@ test("the voice sheet's tabs and the Fight tab are German, with and without weap
   expect([sheet.querySelector('[role="tablist"]')?.getAttribute("aria-label"), textsOf(sheet, '[role="tab"]')]).toEqual(["Teile des Bogens", ["Fertigkeiten", "Kampf"]]);
   await click(sheet.querySelectorAll('[role="tab"]')[1]);
   const fight = sheet.querySelector('[role="tabpanel"] section')!;
-  expect(fight.textContent).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +d4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2h");
-  expect(attributesOf(fight, "button", "aria-label")).toEqual(["Rüstung 1, Karte: Leather vest", "Helm 2, Karte: Topfhelm", "Karte: Longbow"]);
+  expect(fight.textContent).toBe("KampfBewegung 10Schadensbonus STÄ — · GEW +W4Rüstung 1Helm 2LongbowSchaden d12 · Reichweite 100 · Haltbarkeit 6 · Griff 2hBögen fehlt im BogenSchaden W12 + W4");
+  expect(attributesOf(fight, "button", "aria-label")).toEqual(["Rüstung 1, Karte: Leather vest", "Helm 2, Karte: Topfhelm", "Longbow: Schaden W12 + W4", "Karte: Longbow"]);
   expect(englishLeft(voice)).toEqual([]);
 
   act(() => sdk.push({ type: "character", character: { ...asta, weapons: [] }, active: true }));
@@ -504,7 +504,7 @@ test("the GM page shows its table and character panel in German, and no English 
   const toolbar = gm.querySelector("h1")!.parentElement!;
   expect([textsOf(toolbar, "h1"), textsOf(toolbar, "label"), textsOf(toolbar, "button")]).toEqual([["Gruppe"], ["Nur mein Voice-Kanal"], ["Aktualisieren"]]);
   expect(textsOf(gm.querySelector("table")!, "thead th")).toEqual(["Charakter", "Spieler", "TP", "WP", "Zustände", "Bewegung", "Schadensbonus"]);
-  expect(Array.from(cells("Asta") ?? [], (cell) => cell.textContent)).toEqual(["Mira", "9 / 14", "11 / 11", "Benommen", "10", "GEW d4"]);
+  expect(Array.from(cells("Asta") ?? [], (cell) => cell.textContent)).toEqual(["Mira", "9 / 14", "11 / 11", "Benommen", "10", "GEW W4"]);
   expect(Array.from(cells("Brann") ?? [], (cell) => cell.textContent)).toEqual(["Unbekannter Nutzer (#8)", "9 / 14", "11 / 11", "Benommen", "10", "Keiner"]);
   expect(textsOf(gm, "tbody [data-badge]")).toEqual(["Aktiv", "Aktiv"]);
   // kin, profession and age stand as the player typed them

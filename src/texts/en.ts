@@ -210,6 +210,15 @@ export const en = {
     noWeapons: "No weapons yet. Add them on the Dragonbane page.",
     unnamedSkill: "Unnamed skill",
     rollNamed: (what: string, value: number) => `Roll ${what} (${value})`,
+    attack: (skill: string, value: number) => `Attack · ${skill} ${value}`,
+    damage: (notation: string) => `Damage ${notation}`,
+    /** in place of the attack's button */
+    skillMissing: (skill: string) => `${skill} not on the sheet`,
+    strMeleeSkill: "STR-based melee skill",
+    damageUnreadable: "Damage not readable as a roll",
+    pickSkill: "Pick one to attack",
+    noWeaponSkills: "No weapon skill on the sheet",
+    damageRolled: (weapon: string, total: number, notation: string) => `Damage ${weapon}: ${total} (${notation})`,
     unnamedSkillLower: "unnamed skill",
     use: "Use",
     useNamed: (name: string, cost: string) => `Use ${name} (${cost})`,
@@ -313,6 +322,8 @@ export const en = {
     chat: {
       unknownUser: (userId: number) => `User ${userId}`,
       rolled: (who: string, notation: string, total: string) => `${who} rolled ${notation} = ${total}`,
+      damageRolled: (who: string, weapon: string, notation: string, total: string) => `${who} rolled damage with ${weapon}: ${notation} = ${total}`,
+      aWeapon: "a weapon",
       aCheck: "a check",
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} rolled ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
@@ -356,10 +367,13 @@ export const en = {
       badMode: "Leave the field mode empty, or fill it with boon or bane.",
       badPayload: (conditions: string) =>
         "Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
-        `or { kind: 'push', condition: ${conditions} }. ` +
-        "Send dice notation such as 2d6+1, the position of a skill on your active character's sheet, counted from 0, or the condition to take for a push.",
+        `or { kind: 'push', condition: ${conditions} } ` +
+        "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 }. " +
+        "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, or the condition to take for a push.",
       noCharacter: "You have no active character. Choose one in the character sheet.",
       noSkill: "This skill is no longer on the sheet. Roll again from the updated list.",
+      noWeapon: "This weapon is no longer at its place on the sheet. Roll again from the updated list.",
+      noDamage: "The damage of this weapon is not dice notation. Change it on the Dragonbane page, e.g. to 2d8 or 2d8+1.",
       noPush: "There is no failed roll to push. Roll a skill first.",
       pushTaken: "That condition is already active. Choose another one.",
       noChannel: "No channel is open. Open a text channel and roll again.",

@@ -286,7 +286,7 @@ test("in German the view shows the rulebook's terms and the catalog's groups, an
   expect(textsOf(view, "h3")).toEqual(["Grundfertigkeiten", "Waffenfertigkeiten", "Sekundäre Fertigkeiten", "Angeborene Fähigkeiten", "Heroische Talente", "Waffen", "Gepäck"]);
   expect(textsOf(stats, ".bg-destructive")).toEqual(["Kränkelnd", "Benommen"]);
   expect(Array.from(stats.querySelectorAll('[role="meter"]'), (meter) => meter.getAttribute("aria-label"))).toEqual(["Trefferpunkte", "Willenskraft"]);
-  expect(stats.querySelector("p")?.textContent).toBe("Bewegung 10 · Schadensbonus STÄ — · GEW +d4");
+  expect(stats.querySelector("p")?.textContent).toBe("Bewegung 10 · Schadensbonus STÄ — · GEW +W4");
   const core = skillRows(sectionNamed(view, "Fertigkeiten"), "Grundfertigkeiten");
   expect(Array.isArray(core) ? core.map((row) => row.name[0]) : core).toEqual(["Heimlichkeit", "Awareness"]);
   expect(textsOf(sectionNamed(view, "Ausrüstung"), ":scope > p")).toEqual(["Rüstung: Leather vest (1) · Helm: —", "Münzen: 2 Gold · 37 Silber · 115 Kupfer"]);

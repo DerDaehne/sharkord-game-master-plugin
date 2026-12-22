@@ -27,7 +27,7 @@ export const de = {
     tally: (successes: number, failures: number, max: number) => `Todeswürfe: ${successes}/${max} Erfolge, ${failures}/${max} Fehlschläge`,
   },
   outcomes: { success: "Erfolg", failure: "Fehlschlag", dragon: "Drache", demon: "Dämon" },
-  damageBonuses: { none: "keiner", d4: "d4", d6: "d6" },
+  damageBonuses: { none: "keiner", d4: "W4", d6: "W6" },
   abilityKinds: { innate: "Angeborene Fähigkeit", heroic: "Heroisches Talent" },
   coins: { gold: "Gold", silver: "Silber", copper: "Kupfer" },
   common: {
@@ -205,6 +205,14 @@ export const de = {
     noWeapons: "Noch keine Waffen. Trag sie auf der Seite Dragonbane ein.",
     unnamedSkill: "Unbenannte Fertigkeit",
     rollNamed: (what: string, value: number) => `Würfeln: ${what} (${value})`,
+    attack: (skill: string, value: number) => `Angriff · ${skill} ${value}`,
+    damage: (notation: string) => `Schaden ${notation}`,
+    skillMissing: (skill: string) => `${skill} fehlt im Bogen`,
+    strMeleeSkill: "Nahkampffertigkeit auf STÄ",
+    damageUnreadable: "Schaden nicht als Wurf lesbar",
+    pickSkill: "Zum Angreifen wählen",
+    noWeaponSkills: "Keine Waffenfertigkeit im Bogen",
+    damageRolled: (weapon: string, total: number, notation: string) => `Schaden ${weapon}: ${total} (${notation})`,
     unnamedSkillLower: "unbenannte Fertigkeit",
     use: "Einsetzen",
     useNamed: (name: string, cost: string) => `${name} einsetzen (${cost})`,
@@ -301,6 +309,8 @@ export const de = {
     chat: {
       unknownUser: (userId: number) => `Nutzer ${userId}`,
       rolled: (who: string, notation: string, total: string) => `${who} würfelt ${notation} = ${total}`,
+      damageRolled: (who: string, weapon: string, notation: string, total: string) => `${who} würfelt Schaden mit ${weapon}: ${notation} = ${total}`,
+      aWeapon: "einer Waffe",
       aCheck: "eine Probe",
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} würfelt ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
@@ -342,10 +352,13 @@ export const de = {
       badMode: "Lass das Feld mode leer oder fülle es mit boon (Vorteil) oder bane (Nachteil).",
       badPayload: (conditions: string) =>
         "Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: eine ganze Zahl ab 0, mode?: 'boon' | 'bane' } " +
-        `oder { kind: 'push', condition: ${conditions} }. ` +
-        "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit im Bogen deines aktiven Charakters, gezählt ab 0, oder den Zustand, den ein Strapazieren nimmt.",
+        `oder { kind: 'push', condition: ${conditions} } ` +
+        "oder { kind: 'damage', weaponIndex: eine ganze Zahl ab 0, weaponName: string, skillIndex?: eine ganze Zahl ab 0 }. " +
+        "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit oder Waffe im Bogen deines aktiven Charakters, gezählt ab 0, oder den Zustand, den ein Strapazieren nimmt.",
       noCharacter: "Du hast keinen aktiven Charakter. Wähle einen im Charakterbogen.",
       noSkill: "Diese Fertigkeit steht nicht mehr im Bogen. Würfle noch einmal aus der neuen Liste.",
+      noWeapon: "Diese Waffe steht nicht mehr an ihrer Stelle im Bogen. Würfle noch einmal aus der neuen Liste.",
+      noDamage: "Der Schaden dieser Waffe ist keine Würfelnotation. Ändere ihn auf der Seite Dragonbane, z. B. in 2W8 oder 2W8+1.",
       noPush: "Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.",
       pushTaken: "Dieser Zustand ist schon aktiv. Wähle einen anderen.",
       noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und würfle noch einmal.",

@@ -3,24 +3,34 @@ import { ChannelType } from "@sharkord/plugin-sdk";
 import { createCallAction, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
 import { useId, useState, type CSSProperties } from "react";
-import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type Skill } from "../../contract";
-import { marksAdvancement, type CheckOutcome } from "../../dice/check";
-import type { Texts } from "../../texts";
-import { useTexts } from "../language";
+import { CONDITION_ATTRIBUTE, isNoPush, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RollPayload, type Skill } from "../../contract";
+import { marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
+import { shownNotation } from "../../dice/damage";
+import type { RollResult as DiceResult } from "../../dice/dice";
+import type { Language, Texts } from "../../texts";
+import { useLanguage, useTexts } from "../language";
 import { useActionErrors } from "../patch-editor";
+import { cardTitle } from "../sheet/card";
 import { SegmentedChoice, type SegmentOption } from "../sheet/controls";
 import { LABEL_CLASS } from "../sheet/fields";
 import { columnStyle, lineStyle, lockedStyle, mutedStyle } from "./parts";
+import { useWeaponSkills } from "./weapon-skills";
 
 export const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
 
 const callAction = createCallAction<GameMasterContract>();
 
-/** A roll's result; `condition` is the one a push took. */
-type RolledParts = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
+/** A check's result; `condition` is the one a push took. */
+type RolledCheck = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
+/** The result of a damage roll with the weapon `weapon`. */
+type RolledDamage = { weapon: string; notation: string; total: number };
 /** The trimmed name of the skill whose first roll failed: a failure may be pushed, a Demon may not. */
 type FailedRoll = { name: string; outcome: "failure" | "demon" };
+
+/** The roll action's answer to a skill roll or a push, and to a damage roll. */
+const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" }>) => callAction("roll", payload) as Promise<CheckResult>;
+const callDamage = (payload: Extract<RollPayload, { kind: "damage" }>) => callAction("roll", payload) as Promise<DiceResult>;
 
 export type SkillRollsState = ReturnType<typeof useSkillRolls>;
 
@@ -28,18 +38,19 @@ export type SkillRollsState = ReturnType<typeof useSkillRolls>;
  * The rolls of the character shown, into the channel the user has open: the host sends that channel
  * along with every action call, so the line above the skills reads the same value.
  */
-export function useSkillRolls() {
+export function useSkillRolls(characterId: string) {
   const { run, busy, formError: error } = useActionErrors({});
   const [mode, setMode] = useState<CheckMode>();
   /** what the last roll showed, kept as its parts so it follows a change of language */
-  const [rolled, setRolled] = useState<RolledParts>();
+  const [rolled, setRolled] = useState<RolledCheck | RolledDamage>();
   const [failed, setFailed] = useState<FailedRoll>();
   const target = useRollTarget();
+  const weaponSkills = useWeaponSkills(characterId);
   const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
     setRolled(undefined);
     setFailed(undefined);
-    const result = await run(() => callAction("roll", { kind: "skill", skillIndex, ...(mode && { mode }) }));
+    const result = await run(() => callCheck({ kind: "skill", skillIndex, ...(mode && { mode }) }));
     if (!result) return;
     // Boon and bane depend on the moment, so the next roll starts without one.
     setMode(undefined);
@@ -52,26 +63,38 @@ export function useSkillRolls() {
   const push = async (name: string, condition: ConditionKey) => {
     if (busy) return;
     setRolled(undefined);
-    const result = await run(() => callAction("roll", { kind: "push", condition }));
+    const result = await run(() => callCheck({ kind: "push", condition }));
     if (!result) return;
     setFailed(undefined);
     setRolled({ name, value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome, condition });
   };
-  return { mode, setMode, rolled, failed, error, busy, target, roll, push };
+  // Boon and bane are not for damage, so a chosen one stays for the next check.
+  const rollDamage = async (weaponName: string, weaponIndex: number, skillIndex?: number) => {
+    if (target === undefined || busy) return;
+    setRolled(undefined);
+    setFailed(undefined);
+    const result = await run(() => callDamage({ kind: "damage", weaponIndex, weaponName, ...(skillIndex !== undefined && { skillIndex }) }));
+    if (result) setRolled({ weapon: weaponName, notation: result.notation, total: result.total });
+  };
+  return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, weaponSkills };
 }
 
 /** "Rolled Sneaking (14): 17 · Failure": the value the server rolled against and the die it kept. */
-function rolledText(t: Texts, { name, value, die, outcome, condition }: RolledParts): string {
+function checkText(t: Texts, { name, value, die, outcome, condition }: RolledCheck): string {
   const what = name || t.voice.aCheck;
   const action = condition ? t.voice.pushed(what, t.conditions[condition]) : t.voice.rolled(what, value);
   return `${action}: ${die} · ${t.outcomes[outcome]}`;
 }
 
+/** "Damage Broadsword: 11 (2d8 + d4)". */
+const damageText = (t: Texts, language: Language, { weapon, notation, total }: RolledDamage) =>
+  t.voice.damageRolled(cardTitle(t, "weapon", weapon), total, shownNotation(notation, language));
+
 export type RollResultProps = { conditions: CharacterView["conditions"]; rolls: SkillRollsState };
 
 // The frame shows only around a result or an offer.
 export function RollResult({ conditions, rolls }: RollResultProps) {
-  const t = useTexts();
+  const { language, texts: t } = useLanguage();
   const { rolled, failed, error, busy, push } = rolls;
   // The server has no roll to push after ROLL_NO_PUSH; any other refusal leaves the offer to try again.
   const offered = failed?.outcome === "failure" && !isNoPush(error);
@@ -81,8 +104,8 @@ export function RollResult({ conditions, rolls }: RollResultProps) {
     <div className={shown ? "rounded-md border bg-card" : undefined} style={shown ? resultStyle : undefined}>
       {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
       <p role="status" style={{ margin: 0 }}>
-        {rolled && rolledText(t, rolled)}
-        {rolled && marksAdvancement(rolled.outcome) && (
+        {rolled && ("weapon" in rolled ? damageText(t, language, rolled) : checkText(t, rolled))}
+        {rolled && "outcome" in rolled && marksAdvancement(rolled.outcome) && (
           <>
             {" · "}
             <span aria-hidden="true">◆</span> {t.view.marked}
@@ -156,16 +179,21 @@ export function RollSetup({ rolls, targetId }: { rolls: SkillRollsState; targetI
 
 export const rollName = (t: Texts, { name, value }: Skill) => t.voice.rollNamed(name.trim() || t.voice.unnamedSkillLower, value);
 
-/** What a button that rolls the skill does and when: locked without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */
-export function rollProps(skill: Skill, index: number, rolls: SkillRollsState, targetId: string) {
+/** When a button that rolls is locked: without a channel (dimmed) and while a roll is on its way (not dimmed); never disabled, so the focus stays. */
+export function lockProps(rolls: SkillRollsState, targetId: string) {
   const noChannel = rolls.target === undefined;
   return {
     "aria-describedby": targetId,
     "aria-disabled": noChannel || rolls.busy || undefined,
     style: noChannel ? lockedStyle : undefined,
-    onClick: () => void rolls.roll(skill, index),
   };
 }
+
+/** What a button that rolls the skill does and when. */
+export const rollProps = (skill: Skill, index: number, rolls: SkillRollsState, targetId: string) => ({
+  ...lockProps(rolls, targetId),
+  onClick: () => void rolls.roll(skill, index),
+});
 
 /** Where a roll goes, as a sentence; undefined while no channel is open (direct messages, the thread list or a plugin page). */
 function useRollTarget(): string | undefined {

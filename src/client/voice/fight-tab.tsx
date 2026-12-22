@@ -1,12 +1,13 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
 import { useContext, type CSSProperties } from "react";
-import type { CharacterView, Weapon } from "../../contract";
+import type { CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { cardButton, cardTitle, Chevron, orDash } from "../sheet/card";
 import { damageBonusText } from "../sheet/view";
-import { CardButton, CardOpener, lineStyle, ListSection, mutedStyle } from "./parts";
+import { CardButton, CardOpener, columnStyle, lineStyle, ListSection, mutedStyle } from "./parts";
 import type { TabProps } from "./tabs";
+import { WeaponRolls } from "./weapon-rolls";
 
 const valuesStyle: CSSProperties = { ...lineStyle, columnGap: 12, rowGap: 0, fontSize: 14, fontVariantNumeric: "tabular-nums" };
 // Both on one line, wherever that is.
@@ -16,18 +17,18 @@ const noProtectionStyle: CSSProperties = { lineHeight: "32px" };
 const protectionStyle: CSSProperties = { padding: "0 4px", margin: "0 -4px", gap: 4, fontWeight: "inherit" };
 const weaponsStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 };
 const weaponStyle: CSSProperties = { display: "flex", alignItems: "center", gap: 8, padding: "6px 0 6px 10px" };
-const weaponTextStyle: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: "anywhere" };
+const weaponTextStyle: CSSProperties = { ...columnStyle, flex: 1, minWidth: 0, overflowWrap: "anywhere" };
 
-/** What the character fights with, to read: the values that count for every attack and hit, then each weapon. */
-export function FightTab({ character }: TabProps) {
+/** What the character fights with: the values that count for every attack and hit, then each weapon with its attack and damage to roll. */
+export function FightTab({ character, rolls, targetId }: TabProps) {
   const t = useTexts().voice;
   return (
     <ListSection title={t.tabs.fight} titleHidden cards={["weapon", "armor", "helmet"]}>
       <FightValues character={character} />
       {character.weapons.length === 0 && <p style={{ margin: 0 }}>{t.noWeapons}</p>}
       <ul style={weaponsStyle}>
-        {character.weapons.map((weapon, index) => (
-          <WeaponBlock key={index} weapon={weapon} index={index} />
+        {character.weapons.map((_, index) => (
+          <WeaponBlock key={index} character={character} index={index} rolls={rolls} targetId={targetId} />
         ))}
       </ul>
     </ListSection>
@@ -83,9 +84,9 @@ function ProtectionValue({ slot, character }: { slot: "armor" | "helmet"; charac
   );
 }
 
-function WeaponBlock({ weapon, index }: { weapon: Weapon; index: number }) {
+function WeaponBlock({ character, index, rolls, targetId }: Pick<TabProps, "character" | "rolls" | "targetId"> & { index: number }) {
   const t = useTexts();
-  const { name, damage, range, durability, grip } = weapon;
+  const { name, damage, range, durability, grip } = character.weapons[index]!;
   const values = [
     [t.sheet.damage, orDash(damage)],
     [t.sheet.range, orDash(range)],
@@ -95,8 +96,11 @@ function WeaponBlock({ weapon, index }: { weapon: Weapon; index: number }) {
   return (
     <li className="rounded-md border" style={weaponStyle}>
       <div style={weaponTextStyle}>
-        <div style={{ fontWeight: 500 }}>{cardTitle(t, "weapon", name)}</div>
-        <div style={mutedStyle}>{values.map(([label, value]) => `${label} ${value}`).join(" · ")}</div>
+        <div>
+          <div style={{ fontWeight: 500 }}>{cardTitle(t, "weapon", name)}</div>
+          <div style={mutedStyle}>{values.map(([label, value]) => `${label} ${value}`).join(" · ")}</div>
+        </div>
+        <WeaponRolls character={character} index={index} rolls={rolls} targetId={targetId} />
       </div>
       <CardButton kind="weapon" index={index} name={name} />
     </li>

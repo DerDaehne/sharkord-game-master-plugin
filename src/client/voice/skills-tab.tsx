@@ -10,6 +10,7 @@ import { abilitiesOf, groupSkills } from "../sheet/view";
 import { CardButton, ListSection, lockedStyle, mutedStyle } from "./parts";
 import { rollName, rollProps, type SkillRollsState } from "./rolls";
 import type { TabProps } from "./tabs";
+import { WeaponRolls } from "./weapon-rolls";
 
 const subheadingStyle: CSSProperties = { fontSize: 13, fontWeight: 500, margin: "4px 0 0" };
 const listStyle: CSSProperties = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 };
@@ -182,7 +183,7 @@ const cardRollStyle: CSSProperties = { alignSelf: "flex-start", maxWidth: "100%"
 
 type CardActionProps = Omit<AbilityCostProps, "ability" | "wp"> & { character: CharacterView; card: CardRef; rolls: SkillRollsState; targetId: string };
 
-/** What the entry's row does, from its card: the roll, or Use for a cost in whole WP. */
+/** What the entry's row does, from its card: the roll, a weapon's attack and damage, or Use for a cost in whole WP. */
 export function CardAction({ character, card, rolls, targetId, busy, onChange }: CardActionProps) {
   const t = useTexts();
   if (card.kind === "skill") {
@@ -194,6 +195,7 @@ export function CardAction({ character, card, rolls, targetId, busy, onChange }:
       </Button>
     );
   }
+  if (card.kind === "weapon") return <WeaponRolls character={character} index={card.index} rolls={rolls} targetId={targetId} />;
   const cost = card.kind === "ability" ? wpCostOf(character.abilities[card.index]!.wpCost) : undefined;
   if (typeof cost !== "number") return null;
   return <UseButton variant="default" name={card.name} cost={cost} wp={character.wp} busy={busy} onChange={onChange} />;

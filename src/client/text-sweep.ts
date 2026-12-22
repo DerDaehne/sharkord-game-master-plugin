@@ -4,7 +4,7 @@ import { en } from "../texts/en";
 import { HOTKEY_LABELS } from "./sdk-mock";
 
 /** Texts that are the same word in both languages; every other German text must differ from its English one. */
-export const SAME_IN_BOTH = ["WP", "INT", "WIL", "CHA", "Gold", "d4", "d6", "Name", "Initiative", "Optional"];
+export const SAME_IN_BOTH = ["WP", "INT", "WIL", "CHA", "Gold", "Name", "Initiative", "Optional"];
 
 /** Texts of the host that the plugin passes through untranslated: the host has no German. */
 export const HOST_TEXTS = Object.values(HOTKEY_LABELS);
@@ -30,12 +30,15 @@ export function flatTexts(texts: object, prefix = ""): Record<string, string> {
 // The server's texts reach a surface only as the server sent them, in the caller's language; the server's tests check those.
 const { server: _server, ...clientTexts } = en;
 
+/** A die as notation is typed in either language ("2d6+1"); only the sheet writes a German one ("W6"). */
+const isNotation = (piece: string) => /^d\d+$/.test(piece);
+
 /** The English client texts' own words: a text with values in its pieces between them, each holding a letter. */
 const ENGLISH_PIECES = [
   ...new Set(
     Object.values(flatTexts(clientTexts))
       .flatMap((text) => text.split(VALUE).map((piece) => piece.trim()))
-      .filter((piece) => /[A-Za-z]/.test(piece) && !SAME_IN_BOTH.includes(piece)),
+      .filter((piece) => /[A-Za-z]/.test(piece) && !SAME_IN_BOTH.includes(piece) && !isNotation(piece)),
   ),
 ];
 

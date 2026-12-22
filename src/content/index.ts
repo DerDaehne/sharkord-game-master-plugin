@@ -1,6 +1,6 @@
 // Game content for the cards: short texts written for this project, game values and page
 // references to the German edition. Imports from outside this folder are types only.
-import type { AttributeKey, Skill } from "../contract";
+import type { AttributeKey, Skill, Weapon } from "../contract";
 import type { Language } from "../texts";
 import { ARMOR } from "./armor";
 import { GEAR } from "./gear";
@@ -72,6 +72,8 @@ export type WeaponEntry = {
   str: number | null;
   /** null for a weapon nobody sells */
   price: Price | null;
+  /** its damage never gets the character's damage bonus */
+  noDamageBonus?: true;
 };
 
 export type ArmorEntry = {
@@ -145,12 +147,20 @@ export function checkRequirement(skills: readonly Skill[], { requirement }: Hero
 
 /** The character's best skill among those a requirement names, whatever its minimum. */
 export function bestFitting(skills: readonly Skill[], requirement: SkillRequirement): RequirementCheck["best"] {
-  let best: RequirementCheck["best"] = null;
-  for (const { name, value } of skills) {
+  const index = bestFittingIndex(skills, requirement);
+  if (index === undefined) return null;
+  const { name, value } = skills[index]!;
+  return { key: findSkill(name)!.key, value };
+}
+
+/** Where on the sheet that best skill stands; of equal ones the first. */
+export function bestFittingIndex(skills: readonly Skill[], requirement: SkillRequirement): number | undefined {
+  let best: number | undefined;
+  skills.forEach(({ name, value }, index) => {
     const entry = findSkill(name);
-    if (!entry || !fits(entry, requirement)) continue;
-    if (best === null || value > best.value) best = { key: entry.key, value };
-  }
+    if (!entry || !fits(entry, requirement)) return;
+    if (best === undefined || value > skills[best]!.value) best = index;
+  });
   return best;
 }
 
@@ -174,6 +184,31 @@ const WEAPON_BY_NAME = indexByName(WEAPONS);
 /** The catalog weapon a sheet entry names, in either language; undefined for a name the catalog does not know. */
 export function findWeapon(name: string): WeaponEntry | undefined {
   return WEAPON_BY_NAME.get(normalizeName(name));
+}
+
+/**
+ * The skill an attack with the weapon is rolled on; one without a skill of its own takes any STR-based melee skill.
+ * `chosen` is what the player picked and counts only for a weapon the catalog does not know; without it such a weapon has none.
+ */
+export function attackRequirement(weapon: Pick<Weapon, "name">, chosen?: SkillKey): SkillRequirement | undefined {
+  const entry = findWeapon(weapon.name);
+  const key = entry ? entry.skill : chosen;
+  if (key === undefined) return undefined;
+  return key === null ? { min: 0, anyOf: "strMeleeWeapon" } : { min: 0, skills: [key] };
+}
+
+// The feature as either edition words it, wherever it stands among a weapon's features.
+const NO_DAMAGE_BONUS = /(?<!\p{L})(?:(?:kein(?:en)?|ohne)\s+schadensbonus|(?:no|without)\s+damage\s+bonus)(?!\p{L})/iu;
+
+/**
+ * Rule: a weapon's damage gets the bonus of the attribute its skill is based on, at range too. Undefined for a weapon
+ * that never gets one, by the catalog or by the features on the sheet, and for an unknown weapon without `chosen`.
+ */
+export function damageAttribute(weapon: Pick<Weapon, "name" | "features">, chosen?: SkillKey): AttributeKey | undefined {
+  if (findWeapon(weapon.name)?.noDamageBonus || NO_DAMAGE_BONUS.test(weapon.features)) return undefined;
+  const requirement = attackRequirement(weapon, chosen);
+  if (requirement && "anyOf" in requirement) return "STR";
+  return SKILLS.find(({ key }) => key === requirement?.skills[0])?.attribute;
 }
 
 const ARMOR_BY_NAME = indexByName(ARMOR);

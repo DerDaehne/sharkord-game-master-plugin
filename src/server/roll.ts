@@ -11,8 +11,12 @@ import {
   type GameMasterContract,
   type RollArgs,
   type RollPayload,
+  type Skill,
+  type Weapon,
 } from "../contract";
+import { findSkill, findWeapon, type SkillKey } from "../content";
 import { marksAdvancement, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckResult } from "../dice/check";
+import { weaponDamage } from "../dice/damage";
 import { cannotRoll, roll, type RollDie, type RollResult } from "../dice/dice";
 import { TEXTS, TextError, type Language, type Texts } from "../texts";
 import { CharacterStore, type Characters } from "./characters";
@@ -24,6 +28,7 @@ type Check = { value: number; mode?: CheckMode; label?: string };
 /** A failed skill roll its roller may push: the same check again, for the character and skill it was rolled for. */
 type Pushable = Check & { characterId: string; skillIndex: number; name: string };
 type SkillRequest = Extract<RollPayload, { kind: "skill" }>;
+type DamageRequest = Extract<RollPayload, { kind: "damage" }>;
 
 /** Each refusal is made new when thrown: the caller's wrapper rewords the one it gets. */
 const refusal = (code: string, sentence: (t: Texts) => string) => () => new TextError(code, sentence);
@@ -33,6 +38,8 @@ const CONDITION_KEYS = Object.keys(CONDITION_ATTRIBUTE).map((key) => `'${key}'`)
 const ROLL_BAD_PAYLOAD = refusal("ROLL_BAD_PAYLOAD", (t) => t.server.roll.badPayload(CONDITION_KEYS));
 const ROLL_NO_CHARACTER = refusal("ROLL_NO_CHARACTER", (t) => t.server.roll.noCharacter);
 const ROLL_NO_SKILL = refusal("ROLL_NO_SKILL", (t) => t.server.roll.noSkill);
+const ROLL_NO_WEAPON = refusal("ROLL_NO_WEAPON", (t) => t.server.roll.noWeapon);
+const ROLL_NO_DAMAGE = refusal("ROLL_NO_DAMAGE", (t) => t.server.roll.noDamage);
 const ROLL_NO_PUSH = refusal("ROLL_NO_PUSH", (t) => t.server.roll.noPush);
 const ROLL_PUSH_TAKEN = refusal("ROLL_PUSH_TAKEN", (t) => t.server.roll.pushTaken);
 const ROLL_NO_CHANNEL = refusal("ROLL_NO_CHANNEL", (t) => t.server.roll.noChannel);
@@ -133,7 +140,7 @@ function registerRollAction(roller: Roller) {
   ctx.actions.register({
     name: "roll",
     description:
-      "Rolls dice notation, or a check of a skill of the caller's active character, into the caller's open channel; " +
+      "Rolls dice notation, or a check of a skill or the damage of a weapon of the caller's active character, into the caller's open channel; " +
       "or pushes the caller's last roll if it was a failed skill check.",
     requiresPermission: ROLL_PERMISSION,
     executes: inCallerLanguage(languages, async (invoker, payload: unknown) => {
@@ -141,6 +148,7 @@ function registerRollAction(roller: Roller) {
       await assertCanWrite(ctx, invoker);
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
       if (request.kind === "skill") return rollSkill(roller, invoker, request);
+      if (request.kind === "damage") return rollDamage(roller, invoker, request);
       await postRoll(roller, invoker, request.notation);
       roller.pushable.set(invoker.userId, null);
       return undefined;
@@ -163,6 +171,24 @@ async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex,
   } else pushable.set(invoker.userId, null);
   if (marksAdvancement(result.outcome)) await markForAdvancement(roller, character.id, skillIndex, skill.name);
   return result;
+}
+
+/** Damage, damage bonus and the skill's attribute come from the stored character, never a notation from the client. */
+async function rollDamage(roller: Roller, invoker: TInvokerContext, { weaponIndex, weaponName, skillIndex }: DamageRequest): Promise<RollResult> {
+  const character = (await roller.store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
+  const weapon = character.weapons[weaponIndex];
+  if (weapon?.name !== weaponName) return fail(ROLL_NO_WEAPON);
+  const notation = weaponDamage(character, weapon, chosenSkill(character.skills, weapon, skillIndex)) ?? fail(ROLL_NO_DAMAGE);
+  const result = await postRoll(roller, invoker, notation, { weapon: weapon.name.trim() });
+  roller.pushable.set(invoker.userId, null);
+  return result;
+}
+
+/** The weapon skill picked for a weapon the catalog does not know; the catalog says it for every other one. */
+function chosenSkill(skills: readonly Skill[], weapon: Weapon, skillIndex: number | undefined): SkillKey | undefined {
+  if (skillIndex === undefined || findWeapon(weapon.name)) return undefined;
+  const entry = findSkill(skills[skillIndex]?.name ?? "");
+  return entry?.group === "weapon" ? entry.key : fail(ROLL_NO_SKILL);
 }
 
 /**
@@ -236,25 +262,29 @@ function readMode(text: string | undefined): CheckMode | undefined {
 const isCheckValue = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= MIN_CHECK_VALUE && (value as number) <= MAX_CHECK_VALUE;
 const isCheckMode = (mode: unknown): mode is CheckMode => (CHECK_MODES as readonly unknown[]).includes(mode);
-const isSkillIndex = (index: unknown): index is number => Number.isInteger(index) && (index as number) >= 0;
+const isIndex = (index: unknown): index is number => Number.isInteger(index) && (index as number) >= 0;
 // Own keys only: "toString" or "__proto__" are in every object, but no condition.
 const isCondition = (condition: unknown): condition is ConditionKey => typeof condition === "string" && Object.hasOwn(CONDITION_ATTRIBUTE, condition);
 
-/** The skill index is the only number a client sends; value and name come from the stored character. */
+/** Indexes are the only numbers a client sends; values, damage and names come from the stored character. */
 function readPayload(payload: unknown): RollPayload {
-  const { kind, notation, skillIndex, mode, condition } = (payload ?? {}) as Partial<Record<string, unknown>>;
+  const { kind, notation, skillIndex, mode, condition, weaponIndex, weaponName } = (payload ?? {}) as Partial<Record<string, unknown>>;
   if (kind === "dice" && typeof notation === "string") return { kind, notation };
-  if (kind === "skill" && isSkillIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
+  if (kind === "skill" && isIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
   if (kind === "push" && isCondition(condition)) return { kind, condition };
+  if (kind === "damage" && isIndex(weaponIndex) && typeof weaponName === "string" && (skillIndex === undefined || isIndex(skillIndex))) {
+    return { kind, weaponIndex, weaponName, skillIndex };
+  }
   return fail(ROLL_BAD_PAYLOAD);
 }
 
 // The channel's text is in the server's language, read as it is sent, so a change holds for the next message.
-async function postRoll({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, notation: string): Promise<RollResult> {
+/** `damage`: the weapon a damage roll is for, which the message names. */
+async function postRoll({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, notation: string, damage?: { weapon: string }): Promise<RollResult> {
   const channelId = await openChannel(ctx, invoker);
   const result = roll(notation, rollDie);
   const language = languages.server();
-  await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker, language), result, language), {
+  await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker, language), result, language, damage), {
     parentMessageId: invoker.parentMessageId,
     previews: false,
     components: [{ name: DICE_ROLL_COMPONENT, props: result }],
@@ -314,8 +344,11 @@ async function pushSecretRoll({ ctx, languages }: Roller, invoker: TInvokerConte
 const strong = (text: string | number) => `<strong>${text}</strong>`;
 
 /** Who rolled what and the total; the single dice are only in the dice component. */
-export function describeRoll(name: string, result: RollResult, language: Language): string {
-  return `<p>${TEXTS[language].server.chat.rolled(strong(Bun.escapeHTML(name)), result.notation, strong(result.total))}</p>`;
+export function describeRoll(name: string, { notation, total }: RollResult, language: Language, damage?: { weapon: string }): string {
+  const { chat } = TEXTS[language].server;
+  const who = strong(Bun.escapeHTML(name));
+  if (!damage) return `<p>${chat.rolled(who, notation, strong(total))}</p>`;
+  return `<p>${chat.damageRolled(who, Bun.escapeHTML(damage.weapon) || chat.aWeapon, notation, strong(total))}</p>`;
 }
 
 /** "2d6+1 = 8", plain text. */

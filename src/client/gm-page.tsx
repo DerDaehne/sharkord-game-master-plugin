@@ -4,7 +4,7 @@ import { Badge } from "@sharkord/ui/src/components/badge";
 import { Button } from "@sharkord/ui/src/components/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type DamageBonusKey, type Pool } from "../contract";
+import { CONDITION_ATTRIBUTE, type CharacterPatch, type CharacterView, type ConditionKey, type DamageBonus, type DamageBonusKey, type Pool } from "../contract";
 import type { Texts } from "../texts";
 import { useLanguage, useTexts } from "./language";
 import { partyActions, useParty, type PartyState } from "./party-store";
@@ -192,8 +192,8 @@ function conditionsText(t: Texts, character: CharacterView): string {
 }
 
 function damageBonusText(t: Texts, character: CharacterView): string {
-  const bonuses = (Object.entries(character.damageBonus) as [DamageBonusKey, string][]).filter(([, bonus]) => bonus !== "none");
-  return bonuses.length > 0 ? bonuses.map(([attribute, bonus]) => `${t.attributes[attribute]} ${bonus}`).join(", ") : t.gm.noDamageBonus;
+  const bonuses = (Object.entries(character.damageBonus) as [DamageBonusKey, DamageBonus][]).filter(([, bonus]) => bonus !== "none");
+  return bonuses.length > 0 ? bonuses.map(([attribute, bonus]) => `${t.attributes[attribute]} ${t.damageBonuses[bonus]}`).join(", ") : t.gm.noDamageBonus;
 }
 
 function Deleted() {

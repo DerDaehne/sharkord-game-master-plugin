@@ -194,7 +194,7 @@ function Head({ active }: { active: CharacterView | undefined }) {
 type ActiveCharacterProps = ActiveProps & { cards: OpenCard; tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** below the tab's content, but not below a card */ footer: ReactNode };
 
 function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: ActiveCharacterProps) {
-  const rolls = useSkillRolls();
+  const rolls = useSkillRolls(character.id);
   const targetId = useId();
   const { Content, hasRolls }: TabEntry = VOICE_TABS[tab];
   const pickTab = (next: VoiceTab) => {
