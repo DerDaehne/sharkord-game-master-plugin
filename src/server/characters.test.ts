@@ -992,3 +992,23 @@ test("each character action refuses a German caller in German, with the same fie
     "Nur die Spielleitung sieht die ganze Gruppe.",
   ]);
 });
+
+test("expected hit points are compared by subfield, and a null part never matches", async () => {
+  const { id, update, storedCharacter } = await setupInventory();
+  await update(GM, { hp: { current: 4 } });
+
+  await update(ALICE, { hp: { current: 3 } }, { hp: { current: 4 } });
+
+  expect(storedCharacter(id)?.hp).toEqual({ current: 3, max: 10 });
+  expect(isCharChanged(await rejection(update(ALICE, {}, { coins: null })))).toBe(true);
+});
+
+test("expected values match a record of an older version as the client sees it", async () => {
+  const { id, update, stored, storedCharacter } = await setupInventory();
+  const { abilities: _abilities, deathRolls: _deathRolls, ...old } = storedCharacter(id)!;
+  stored.set(`char:${id}`, JSON.stringify({ ...old, schemaVersion: 1 }));
+
+  await update(ALICE, { notes: "New" }, { abilities: [], deathRolls: { successes: 0, failures: 0 } });
+
+  expect(storedCharacter(id)?.notes).toBe("New");
+});
