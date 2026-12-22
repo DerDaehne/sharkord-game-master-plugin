@@ -62,8 +62,8 @@ const cardOf = (character: Character, kind: Parameters<typeof Card>[0]["card"]["
 
 test("a skill's card shows the stored name trimmed, its kind, the sheet's values, the catalog's text and its page", () => {
   // The catalog files Sneaking under AGL; a card that took it from there would not say WIL.
-  const character = { ...nils, skills: [skill(" Sneaking ", { attribute: "WIL", trained: true })] };
-  const card = cardOf(character, "skill", 0, " Sneaking ");
+  const character = { ...nils, skills: [skill("Juggling", { value: 9 }), skill(" Sneaking ", { attribute: "WIL", trained: true })] };
+  const card = cardOf(character, "skill", 1, " Sneaking ");
   expect(readCard(card)).toEqual(["Sneaking", "Skill · WIL", "Value 14", "Attribute WIL 11", "Trained ●trained"]);
   expect(textsOf(card, "p").slice(1)).toEqual([
     "Get past a guard or vanish behind a barrel. In a group everyone rolls, and one wrong step betrays you all; a lookout rolls Awareness against you, and with no foe in sight or earshot there is nothing to roll.",
@@ -209,6 +209,15 @@ test("in a narrow view the card takes the place of bar and list with the focus o
   expect([back.textContent, back.dataset.variant, back.dataset.size, scroller.querySelectorAll("button").length]).toEqual(["Back", "ghost", "sm", 1]);
   await press(back);
   expect([scroller.querySelector("nav") !== null, scroller.querySelectorAll("section").length, region(scroller) === undefined, focusText()]).toEqual([true, 5, true, "Night eyes Innatepassive"]);
+});
+
+// Safari does not focus a clicked button: the click takes the focus off the title and gives it to nothing.
+test("Back leads to the row even when the click took the focus out of the card", async () => {
+  const { scroller } = openView(639);
+  await press(entry(scroller, "Torch"));
+  (document.activeElement as HTMLElement).blur();
+  await act(async () => scroller.querySelector("button")!.click());
+  expect(focusText()).toBe("Torch ×3");
 });
 
 test("Escape in the narrow card leads back to the row too, and there the key goes on", async () => {
