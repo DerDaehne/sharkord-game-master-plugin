@@ -1,12 +1,13 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { MAX_DEATH_ROLLS, type CharacterPatch, type CharacterView, type DeathRolls, type Pool } from "../../contract";
 import { useTexts } from "../language";
-import { commitPool, Meter, ToggleButton } from "../sheet/controls";
+import { commitPool, Meter, saveLock, ToggleButton } from "../sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "../sheet/fields";
 import { columnStyle, errorStyle, lineStyle, lockedStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./parts";
 import { CONDITIONS, RollResult, type RollResultProps, type SkillRollsState } from "./rolls";
+import { NumberSent } from "./waiting-click";
 
 // On a low window it scrolls in itself, so what is below stays reachable.
 const valueFieldStyle: CSSProperties = {
@@ -138,7 +139,7 @@ function DeathRollCircles({ rolls, busy, onChange }: DeathRollCirclesProps) {
               size="icon"
               aria-label={t.circle(t.count[key], circle, MAX_DEATH_ROLLS)}
               aria-pressed={rolls[key] >= circle}
-              aria-disabled={busy || undefined}
+              {...saveLock(busy)}
               style={circleStyle}
               // the last filled circle takes itself back
               onClick={() => onChange({ deathRolls: { [key]: rolls[key] === circle ? circle - 1 : circle } })}
@@ -214,6 +215,7 @@ type PoolInputProps = { id: string; pool: Pool; /** `over` is the saved value th
  * Escape takes back; without one the field shows the saved value, so a change from elsewhere shows at once.
  */
 export function PoolInput({ id, pool, onSet }: PoolInputProps) {
+  const numberSent = useContext(NumberSent);
   const [draft, setDraft] = useState<string>();
   const [draftOver, setDraftOver] = useState(pool.current);
   /** a value on its way, shown until its answer or a change of the saved value it was sent over */
@@ -225,7 +227,8 @@ export function PoolInput({ id, pool, onSet }: PoolInputProps) {
     const value = commitPool(draft, pool.current, pool.max);
     if (value === undefined) return;
     setSent({ value, over: pool.current });
-    void onSet(value, draftOver).finally(() => setSent(undefined));
+    const answer = onSet(value, draftOver).finally(() => setSent(undefined));
+    numberSent(answer);
   };
   const shown = sent?.over === pool.current ? sent.value : pool.current;
   const onKeyDown = (event: KeyboardEvent) => {
@@ -257,14 +260,13 @@ export function PoolInput({ id, pool, onSet }: PoolInputProps) {
 
 type StepButtonProps = { name: string; text: string; blocked: boolean; busy: boolean; onClick: () => void };
 
-// aria-disabled, not disabled: a disabled button would drop the focus.
 export function StepButton({ name, text, blocked, busy, onClick }: StepButtonProps) {
   return (
     <Button
       variant="outline"
       size="sm"
       aria-label={name}
-      aria-disabled={blocked || busy || undefined}
+      {...saveLock(busy, blocked)}
       style={blocked ? lockedStyle : undefined}
       onClick={() => blocked || onClick()}
     >

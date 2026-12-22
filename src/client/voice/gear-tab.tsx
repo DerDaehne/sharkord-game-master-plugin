@@ -6,6 +6,7 @@ import type { CharacterPatch, CharacterView } from "../../contract";
 import { useLanguage, useTexts } from "../language";
 import { cardTitle } from "../sheet/card";
 import { suggestedNames } from "../sheet/catalog-name";
+import { saveLock } from "../sheet/controls";
 import { LABEL_CLASS, TextField } from "../sheet/fields";
 import { gearRows, sameGear, withAdded, withoutItem, withQuantity, withRestored, type GearList, type GearRow } from "./gear-list";
 import { CardButton, entryKeys, lineStyle, ListSection, mutedStyle, type ActiveProps } from "./parts";
@@ -147,7 +148,7 @@ function ItemRow({ row, gear, busy }: { row: GearRow; gear: GearChanges; busy: b
           variant="ghost"
           size="sm"
           aria-label={removed ? t.voice.undoRemoved(name) : t.voice.removeNamed(name)}
-          aria-disabled={busy || undefined}
+          {...saveLock(busy)}
           style={removeStyle}
           onClick={removeOrUndo}
         >
@@ -188,7 +189,7 @@ function AddItem({ gear, busy }: { gear: GearChanges; busy: boolean }) {
         suggestions={suggestedNames(GEAR_CATALOG, [{ name: text }], 0, language)}
         onChange={setText}
       />
-      <Button type="submit" variant="outline" style={{ height: 36 }} aria-disabled={busy || undefined}>
+      <Button type="submit" variant="outline" style={{ height: 36 }} {...saveLock(busy)}>
         {t.voice.add}
       </Button>
     </form>

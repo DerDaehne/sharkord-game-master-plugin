@@ -27,6 +27,12 @@ export function commitPool(text: string, saved: number, max: number): number | u
   return value === saved ? undefined : value;
 }
 
+/** Marks a button that saves with one click; see useWaitingClick in ../voice/waiting-click. */
+export const SAVES_ATTRIBUTE = "data-saves";
+
+/** What every button that saves has: locked while `busy` with a save, or while its own value has no such step. Never disabled, so it keeps the focus. */
+export const saveLock = (busy: boolean, blocked = false) => ({ "aria-disabled": blocked || busy || undefined, [SAVES_ATTRIBUTE]: "" });
+
 type ToggleButtonProps = { pressed: boolean; busy: boolean; onClick: () => void; children: ReactNode };
 
 /** A button that is on or off and fills its cell; locked with aria-disabled, so it keeps the focus. */
@@ -36,7 +42,7 @@ export function ToggleButton({ pressed, busy, onClick, children }: ToggleButtonP
       size="sm"
       variant={pressed ? "default" : "outline"}
       aria-pressed={pressed}
-      aria-disabled={busy || undefined}
+      {...saveLock(busy)}
       style={{ width: "100%" }}
       onClick={onClick}
     >

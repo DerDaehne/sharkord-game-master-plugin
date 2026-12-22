@@ -22,6 +22,7 @@ import { RollSetup, useSkillRolls } from "./voice/rolls";
 import { CardAction } from "./voice/skills-tab";
 import { TabFrame, useVoiceTab, VOICE_TABS, type TabEntry, type VoiceTab } from "./voice/tabs";
 import { DRAFT_ATTRIBUTE, ValueField } from "./voice/value-field";
+import { NumberSent, useWaitingClick } from "./voice/waiting-click";
 
 export const HOTKEY_ID = "toggle-character-sheet";
 
@@ -132,7 +133,7 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const error = formError ?? (notesWait ? (inNotes ? t.voice.notesWaitBelow : t.voice.notesWait) : undefined);
   // An error is about the character it was made for.
   useEffect(reset, [active?.id]);
-  // One action at a time: a second click before the answer would send the same value again.
+  // One action at a time: a second click before the answer would send the same value again. One right after a typed number waits, see useWaitingClick.
   const send = (work: () => Promise<unknown>) => {
     if (!busy) void run(work);
   };
@@ -208,6 +209,7 @@ type ActiveCharacterProps = ActiveProps & { cards: OpenCard; tab: VoiceTab; onTa
 function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: ActiveCharacterProps) {
   const rolls = useSkillRolls(character.id);
   const gear = useGearChanges(character, changes.busy, changes.onSet);
+  const { numberSent, onClickCapture } = useWaitingClick();
   const targetId = useId();
   const { Content, hasRolls }: TabEntry = VOICE_TABS[tab];
   const resting = cards.open?.kind === "rest";
@@ -217,21 +219,23 @@ function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: A
     onTab(next);
   };
   return (
-    <TabFrame tab={tab} onTab={pickTab} head={<ValueField character={character} rolls={rolls} {...changes} />} footer={!cards.open && footer}>
-      {hasRolls && !resting && <RollSetup character={character} rolls={rolls} targetId={targetId} />}
-      {resting && <RestCard cards={cards} character={character} rolls={rolls} />}
-      {!resting && (cards.open ? (
-        <CardLayer
-          cards={cards}
-          character={character}
-          action={<CardAction character={character} card={cards.open} rolls={rolls} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />}
-        />
-      ) : (
-        <CardOpener value={(kind, index, name) => cards.toggle({ characterId: character.id, kind, index, name })}>
-          <Content character={character} rolls={rolls} gear={gear} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />
-        </CardOpener>
-      ))}
-    </TabFrame>
+    <NumberSent value={numberSent}>
+      <TabFrame tab={tab} onTab={pickTab} head={<ValueField character={character} rolls={rolls} {...changes} />} footer={!cards.open && footer} onClickCapture={onClickCapture}>
+        {hasRolls && !resting && <RollSetup character={character} rolls={rolls} targetId={targetId} />}
+        {resting && <RestCard cards={cards} character={character} rolls={rolls} />}
+        {!resting && (cards.open ? (
+          <CardLayer
+            cards={cards}
+            character={character}
+            action={<CardAction character={character} card={cards.open} rolls={rolls} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />}
+          />
+        ) : (
+          <CardOpener value={(kind, index, name) => cards.toggle({ characterId: character.id, kind, index, name })}>
+            <Content character={character} rolls={rolls} gear={gear} targetId={targetId} busy={changes.busy} onChange={changes.onChange} />
+          </CardOpener>
+        ))}
+      </TabFrame>
+    </NumberSent>
   );
 }
 

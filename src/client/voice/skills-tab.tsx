@@ -5,7 +5,7 @@ import { Fragment, useId, type CSSProperties } from "react";
 import { ABILITY_KINDS, type Ability, type CharacterPatch, type CharacterView, type Pool, type Skill } from "../../contract";
 import { useTexts } from "../language";
 import { cardTitle, type CardRef } from "../sheet/card";
-import { wpCostOf } from "../sheet/controls";
+import { saveLock, wpCostOf } from "../sheet/controls";
 import { abilitiesOf, groupSkills } from "../sheet/view";
 import { CardButton, entryKeys, lineStyle, ListSection, lockedStyle, mutedStyle } from "./parts";
 import { BaneHint, describedBy, ignoreRepeat, rollName, rollProps, rowBaneStyle, rowEndStyle, useBane, type SkillRollsState } from "./rolls";
@@ -167,7 +167,7 @@ function UseButton({ variant = "outline", name, cost, wp, busy, onChange }: UseB
         size="sm"
         aria-label={t.voice.useNamed(name.trim(), `${cost} ${t.pools.wp}`)}
         aria-describedby={short ? needId : undefined}
-        aria-disabled={short || busy || undefined}
+        {...saveLock(busy, short)}
         title={short ? t.voice.moreWpNeeded(missing) : undefined}
         style={short ? lockedStyle : undefined}
         onKeyDown={ignoreRepeat}

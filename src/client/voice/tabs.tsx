@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type CSSProperties, type MouseEventHandler, type ReactNode } from "react";
 import type { CharacterView } from "../../contract";
 import { useTexts } from "../language";
 import { TabList, tabId } from "../sheet/controls";
@@ -79,10 +79,10 @@ const belowStyle: CSSProperties = { ...stackStyle, flexShrink: 0, minHeight: `ca
 // Takes what the footer leaves, for content that fills it.
 const panelStyle: CSSProperties = { ...stackStyle, flexGrow: 1 };
 
-type TabFrameProps = { tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** stays above the tabs, in view with them */ head: ReactNode; children: ReactNode; footer: ReactNode };
+type TabFrameProps = { tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** stays above the tabs, in view with them */ head: ReactNode; children: ReactNode; footer: ReactNode; /** hears every click in the frame before its target does */ onClickCapture: MouseEventHandler };
 
 /** The head and the row of tabs, which stay in view, over the content of the tab shown. It knows nothing of any content. */
-export function TabFrame({ tab, onTab, head, children, footer }: TabFrameProps) {
+export function TabFrame({ tab, onTab, head, children, footer, onClickCapture }: TabFrameProps) {
   const { voice: t, common } = useTexts();
   const marks: Partial<Record<VoiceTab, string>> = { fight: useOwnTurn() ? common.yourTurn : undefined };
   const panelId = useId();
@@ -97,14 +97,14 @@ export function TabFrame({ tab, onTab, head, children, footer }: TabFrameProps) 
   };
   return (
     <>
-      <div ref={headRef} style={headStyle}>
+      <div ref={headRef} style={headStyle} onClickCapture={onClickCapture}>
         {head}
         <div style={barStyle}>
           <TabList tabs={TAB_KEYS.map((key) => ({ value: key, label: t.tabs[key], mark: marks[key] }))} value={tab} onChange={change} label={t.tabList} panelId={panelId} />
           <TurnAnnouncement />
         </div>
       </div>
-      <div ref={belowRef} style={belowStyle}>
+      <div ref={belowRef} style={belowStyle} onClickCapture={onClickCapture}>
         <div id={panelId} role="tabpanel" aria-labelledby={tabId(panelId, tab)} style={panelStyle}>
           {children}
         </div>

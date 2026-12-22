@@ -19,7 +19,7 @@ export type NotesDraft = {
 /** How long the typing rests before it is saved, in ms. */
 const PAUSE = 1000;
 /** How long a save waits for its answer, in ms; the host itself takes over half a minute to give up a connection gone silent. */
-const PATIENCE = 10_000;
+export const PATIENCE = 10_000;
 /** The error of a save that nobody answered: it may have reached the server or not. */
 export const NO_ANSWER = "NO_ANSWER";
 
