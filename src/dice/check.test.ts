@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { CHECK_DIE_SIDES, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck } from "./check";
+import type { DeathRolls } from "../contract";
+import { CHECK_DIE_SIDES, countDeathRoll, deathRollsDecided, MAX_CHECK_VALUE, MIN_CHECK_VALUE, rollCheck, type CheckOutcome } from "./check";
 import type { RollDie } from "./dice";
 
 /** A die that returns the given faces in order and records the sides it was asked for. */
@@ -50,4 +51,25 @@ test("a kept 20 is a demon and fails even against the value 20", () => {
 test("a 1 or a 20 that is not kept decides nothing", () => {
   expect(check(12, "boon", 20, 5).outcome).toBe("success");
   expect(check(12, "bane", 1, 5).outcome).toBe("success");
+});
+
+test.each<[DeathRolls, CheckOutcome, DeathRolls]>([
+  [{ successes: 0, failures: 0 }, "success", { successes: 1, failures: 0 }],
+  [{ successes: 0, failures: 0 }, "failure", { successes: 0, failures: 1 }],
+  [{ successes: 0, failures: 0 }, "dragon", { successes: 2, failures: 0 }],
+  [{ successes: 0, failures: 0 }, "demon", { successes: 0, failures: 2 }],
+  [{ successes: 2, failures: 1 }, "dragon", { successes: 3, failures: 1 }],
+  [{ successes: 1, failures: 2 }, "demon", { successes: 1, failures: 3 }],
+  [{ successes: 2, failures: 0 }, "success", { successes: 3, failures: 0 }],
+  [{ successes: 3, failures: 1 }, "success", { successes: 3, failures: 1 }],
+  [{ successes: 1, failures: 3 }, "failure", { successes: 1, failures: 3 }],
+])("death rolls at %j count a %s as %j and leave the counts given as they were", (before, outcome, after) => {
+  const given = { ...before };
+  expect(countDeathRoll(given, outcome)).toEqual(after);
+  expect(given).toEqual(before);
+});
+
+test("death rolls are decided once either count is full", () => {
+  const decided = ([successes, failures]: number[]) => deathRollsDecided({ successes: successes!, failures: failures! });
+  expect([[0, 0], [2, 2], [3, 0], [0, 3]].map(decided)).toEqual([false, false, true, true]);
 });

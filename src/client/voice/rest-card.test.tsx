@@ -127,7 +127,7 @@ test("without an open channel every rest is locked and dimmed and says why", asy
 test("at 0 HP every rest is locked and dimmed and says why, and HP above 0 unlocks them", async () => {
   await openRests({ ...asta, hp: { current: 0, max: 14 } });
   expect([locks(), starting("Round").style.opacity]).toEqual([["true", "true", "true"], "0.5"]);
-  expect(reasons(starting("Round"))).toContain("At 0 HP your character cannot rest. Death rolls come first.");
+  expect(reasons(starting("Round"))).toContain("At 0 HP your character cannot rest. Death rolls come first, in the tab Skills or Fight.");
   for (const label of ["Round", "Stretch", "Shift"]) await click(starting(label));
   expect(sent()).toEqual([]);
   act(() => sdk.push({ type: "character", character: { ...asta, hp: { current: 1, max: 14 } }, active: true }));

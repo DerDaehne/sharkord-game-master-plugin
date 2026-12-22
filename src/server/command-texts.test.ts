@@ -59,9 +59,20 @@ async function failure(run: () => unknown): Promise<string> {
   throw new Error("expected an error");
 }
 
-/** Every refusal of the commands, keyed by its code or, without one, by its cause, as callers who chose `language` get it. */
+/** What the sheet's death roll is refused with above 0 HP and with a full count, which only a typed error of the action says. */
+async function deathRollErrors({ fake }: Awaited<ReturnType<typeof setup>>) {
+  const call = (name: string, payload: unknown) => fake.actions.get(name)!(gmInvoker, payload);
+  const { id } = (await call("char.create", { name: "Ylva", hp: { current: 5, max: 10 } })) as { id: string };
+  const roll = () => failure(() => call("roll", { kind: "deathRoll" }));
+  const notDying = await roll();
+  await call("char.update", { characterId: id, patch: { hp: { current: 0 }, deathRolls: { failures: 3 } } });
+  return [notDying, await roll()];
+}
+
+/** Every refusal of the commands and of the death roll, keyed by its code or, without one, by its cause, as callers who chose `language` get it. */
 async function commandErrors(language: Language): Promise<Record<string, string>> {
-  const { fake, command } = await setup(language);
+  const commands = await setup(language);
+  const { fake, command } = commands;
   for (const userId of [GM_ID, PLAYER_ID]) fake.userData.set(userId, { language });
   const run = (name: string, args: object, invoker: Partial<TInvokerContext> = {}) =>
     failure(() => command(name).executes({ ...gmInvoker, ...invoker }, args));
@@ -89,6 +100,7 @@ async function commandErrors(language: Language): Promise<Record<string, string>
   coded.push(await run("combat", { sub: "add", who: "Orc_10" }));
   coded.push(await run("check", { value: "abc" }), await run("check", { value: "12", mode: "boonx" }));
   coded.push(await run("roll", { term: "d6" }, { channelId: undefined }), await run("roll", { term: "d6" }, { channelId: DM }));
+  coded.push(...(await deathRollErrors(commands)));
   return {
     ...Object.fromEntries(coded.map((message) => [message.slice(0, message.indexOf(":")), message])),
     "dice error": await run("roll", { term: "0d6" }),
@@ -258,7 +270,9 @@ test("a German caller gets every command refusal with the English code in front,
     "COMBAT_START_TAKES_NO_NAMES",
     "COMBAT_TOO_MANY",
     "COMBAT_TOO_MANY_WORDS",
+    "ROLL_DEATH_ROLLS_DONE",
     "ROLL_IN_DM",
+    "ROLL_NOT_DYING",
     "ROLL_NO_CHANNEL",
     "dice error",
     "no dice notation",
@@ -281,6 +295,10 @@ test("a German caller gets every command refusal with the English code in front,
     "ROLL_IN_DM: In eine Direktnachricht lässt sich nicht würfeln. Öffne einen Textkanal und würfle noch einmal.",
     "COMBAT_IN_DM: In einer Direktnachricht kann kein Kampf laufen. Öffne einen Textkanal und versuch es noch einmal.",
   ]);
+  expect([german.ROLL_NOT_DYING, german.ROLL_DEATH_ROLLS_DONE]).toEqual([
+    "ROLL_NOT_DYING: Todeswürfe gibt es nur für einen Charakter mit 0 TP.",
+    "ROLL_DEATH_ROLLS_DONE: Die Todeswürfe sind entschieden. Setze die TP über 0 oder einen Zähler herunter, um wieder zu würfeln.",
+  ]);
   expect(german["dice error"]).toBe(
     "Kann 0d6 nicht würfeln: ein Term braucht mindestens 1 Würfel. Beispiel für das Feld term: 2d6+1 (höchstens 100 Würfel, d2 bis d1000, Modifikatoren bis 1000)",
   );
@@ -289,6 +307,10 @@ test("a German caller gets every command refusal with the English code in front,
 test("an English caller still gets the command refusals word for word as before", async () => {
   const english = await commandErrors("en");
 
+  expect([english.ROLL_NOT_DYING, english.ROLL_DEATH_ROLLS_DONE]).toEqual([
+    "ROLL_NOT_DYING: Death rolls are only for a character at 0 HP.",
+    "ROLL_DEATH_ROLLS_DONE: The death rolls are decided. Raise HP above 0 or lower a counter to roll again.",
+  ]);
   expect([english.COMBAT_NOT_GM, english.CHECK_BAD_MODE, english["roll error"]]).toEqual([
     "COMBAT_NOT_GM: Only the game master controls the combat.",
     "CHECK_BAD_MODE: Leave the field mode empty, or fill it with boon or bane.",

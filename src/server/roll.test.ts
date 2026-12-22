@@ -99,6 +99,7 @@ const BAD_PAYLOAD =
   "ROLL_BAD_PAYLOAD: Expected { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: a whole number from 0, mode?: 'boon' | 'bane' } " +
   "or { kind: 'push', condition: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened' } " +
   "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 } " +
+  "or { kind: 'deathRoll', mode?: 'boon' | 'bane' } " +
   "or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened', tended?: boolean }. " +
   "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, or the kind of rest.";
 const NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
@@ -1122,6 +1123,7 @@ test("the roll action refuses a German caller in German with the English code in
   }
   expect(german.push).toBe("ROLL_NO_PUSH: Es gibt keinen misslungenen Wurf zum Strapazieren. Würfle zuerst eine Fertigkeit.");
   expect(german.payload).toStartWith("ROLL_BAD_PAYLOAD: Erwartet { kind: 'dice', notation: string }, { kind: 'skill', skillIndex: eine ganze Zahl ab 0, mode?: ");
+  expect(german.payload).toContain("{ kind: 'deathRoll', mode?: 'boon' | 'bane' }");
   expect([isNoPush(german.push), isNoPush(english.push), isNoPush(german.skill)]).toEqual([true, true, false]);
 });
 

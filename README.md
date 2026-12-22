@@ -27,9 +27,10 @@ What works:
   game, a short text in this project's own words with the page in the German
   rulebook; what a thing costs, and where an ability or a weapon asks for
   something, whether the character has it
-- death rolls: at 0 HP the sheet counts successes and failures, up to three
-  each, as circles in the character sheet beside the voice controls; it only
-  counts, what follows is up to the table
+- death rolls: at 0 HP "Death roll" in the character sheet beside the voice
+  controls rolls against CON into the open channel and counts the outcome, a
+  Dragon or Demon twice; successes and failures show as circles, up to three each,
+  which a click corrects; what follows is up to the table
 - rests: "Rest" in the character sheet beside the voice controls rolls a round,
   stretch or shift rest, adds the hit points and willpower, takes off the
   conditions it heals and says so in the channel
@@ -336,11 +337,15 @@ up as described under Requirements, and the plugin switched on.
    or "WP" and press Enter or leave the field to set it (it is held to 0 and the
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each
    condition is a button that is on or off. At 0 HP a line "Death rolls" appears
-   below "HP", with three circles each for "Successes" and "Failures": roll your
-   CON with `/check` (step 8), then click the next circle; a click on the last
-   filled one takes it back. The plugin does not see damage taken at 0 HP, so
-   click a failure for it yourself. With HP above 0 the line goes and both
-   counts start again at 0. After three successes or failures nothing happens by
+   below "HP", with three circles each for "Successes" and "Failures", and in the
+   tabs "Skills" and "Fight" a button "Death roll" above the list. Press it once a
+   round: it rolls against your CON into the open channel, with "Boon" or "Bane" if
+   you chose one, and fills the next circle; a Dragon fills two successes, a Demon
+   two failures. A death roll cannot be pushed. To correct a count click a circle
+   yourself; a click on the last filled one takes it back. The plugin does not see
+   damage taken at 0 HP, so click a failure for it. With HP above 0 the line and
+   the button go and both counts start again at 0. After three successes or
+   failures the button says "decided" and rolls no more; nothing else happens by
    itself: type the HP you regain into "HP". Every change is saved at once and
    shown on your voice card and the "GM" page. The tabs "Skills", "Fight", "Gear" and "Notes" end
    the top part and stay in view with it (the arrow keys move between them); the
@@ -418,7 +423,7 @@ up as described under Requirements, and the plugin switched on.
    scared"; the channel you have open gets a message with the dice. Like a roll, a
    rest needs an open text channel and the "Roll dice" permission, and it ends an
    offer to push. If the message cannot be posted, the rest still counts and the
-   result says so. At 0 HP there is no rest: death rolls come first. The plugin
+   result says so. At 0 HP there is no rest: death rolls come first, in the tab "Skills" or "Fight". The plugin
    knows no shifts, so it does not stop you from resting twice in one, and it has no
    undo: set HP, WP and conditions by hand if a rest was interrupted.
    "Active character" switches between your characters. "No character" there, or
