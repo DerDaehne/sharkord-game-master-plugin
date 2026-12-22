@@ -618,12 +618,14 @@ test("another setting saved pushes nothing", async () => {
 });
 
 test("a choice of channels saved while a snapshot is read counts for that snapshot", async () => {
-  const { snapshot, settings } = await setupTwoChannels([]);
+  const { ctx, snapshot, settings } = await setupTwoChannels([]);
+  const { get } = ctx.storage;
+  ctx.storage.get = (key) => {
+    settings.valueChannels = [VOICE];
+    return get(key);
+  };
 
-  const reading = snapshot(BOB, OTHER_VOICE);
-  settings.valueChannels = [VOICE];
-
-  expect(await reading).toEqual([]);
+  expect(await snapshot(BOB, OTHER_VOICE)).toEqual([]);
 });
 
 test("a sheet saved while the choice of channels changes is not overwritten by its older values", async () => {
