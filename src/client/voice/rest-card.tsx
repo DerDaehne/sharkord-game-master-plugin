@@ -10,9 +10,9 @@ import { INPUT_CLASS, nativeDarkStyle } from "../sheet/fields";
 import { columnStyle, lineStyle, lockedStyle, mutedStyle } from "./parts";
 import { CONDITIONS, lockProps, type SkillRollsState } from "./rolls";
 
-const cardStyle: CSSProperties = { ...columnStyle, gap: 12, width: "100%" };
+const cardStyle: CSSProperties = { ...columnStyle, gap: 8, width: "100%" };
 const titleStyle: CSSProperties = { fontSize: 16, fontWeight: 600, margin: 0 };
-const blockStyle: CSSProperties = { ...columnStyle, gap: 8, alignItems: "flex-start", padding: 12, fontSize: 14 };
+const blockStyle: CSSProperties = { ...columnStyle, alignItems: "flex-start", padding: "8px 12px", fontSize: 14 };
 const buttonStyle: CSSProperties = { maxWidth: "100%", height: "auto", padding: "6px 12px", whiteSpace: "normal" };
 // As high with a choice as with the sentence in its place: the button below must not move when the rest heals the last condition.
 const conditionLineStyle: CSSProperties = { ...lineStyle, width: "100%", minHeight: 36 };
@@ -72,12 +72,15 @@ function Rests({ titleRef, character, rolls }: Omit<RestCardProps, "cards"> & { 
 
   return (
     <div style={cardStyle}>
-      <h3 ref={titleRef} tabIndex={-1} style={titleStyle}>
-        {t.open}
-      </h3>
-      <p id={targetId} style={mutedStyle}>
-        {rolls.target ?? texts.voice.noChannel}
-      </p>
+      {/* One line for both: on a low window it lets the stretch rest's button show without scrolling. */}
+      <div style={{ ...lineStyle, alignItems: "baseline" }}>
+        <h3 ref={titleRef} tabIndex={-1} style={titleStyle}>
+          {t.open}
+        </h3>
+        <p id={targetId} style={mutedStyle}>
+          {rolls.target ?? texts.voice.noChannel}
+        </p>
+      </div>
       {dying && (
         <p id={dyingId} style={{ margin: 0 }}>
           {t.dying}

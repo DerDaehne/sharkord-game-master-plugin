@@ -32,8 +32,8 @@ export const en = {
     open: "Rest",
     about: {
       round: "A breather for one round. Once per shift.",
-      stretch: "A longer break that also takes one condition off you. Once per shift.",
-      shift: "Sleep or idle for a whole shift, somewhere safe. All HP and WP come back and every condition goes.",
+      stretch: "A longer break. Once per shift.",
+      shift: "A whole shift of quiet, somewhere safe.",
     },
     all: "everything",
     condition: "Condition to heal",

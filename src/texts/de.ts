@@ -34,8 +34,8 @@ export const de = {
     open: "Rasten",
     about: {
       round: "Eine Runde lang durchatmen. Einmal je Tagesabschnitt.",
-      stretch: "Eine längere Pause, die dir auch einen Zustand nimmt. Einmal je Tagesabschnitt.",
-      shift: "Einen ganzen Tagesabschnitt an einem sicheren Ort schlafen oder ausruhen. Alle TP und WP kommen zurück, alle Zustände gehen.",
+      stretch: "Eine längere Pause. Einmal je Tagesabschnitt.",
+      shift: "Ein ganzer Tagesabschnitt Ruhe an einem sicheren Ort.",
     },
     all: "alles",
     condition: "Zustand heilen",
