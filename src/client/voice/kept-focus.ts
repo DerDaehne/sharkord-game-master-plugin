@@ -1,27 +1,23 @@
 import { useEffect, type RefObject } from "react";
 
-/** On a part that is no list of entries but whose buttons can go away under the focus; the focus then goes to the tab. */
-export const KEEPS_FOCUS = { "data-keeps-focus": "" };
 // See `cardSection` and `cardButton` in ../sheet/card.
-const LIST = "[data-cards], [data-keeps-focus]";
+const LIST = "[data-cards]";
 const ARROW = "[data-card]";
 
-/** the focused control with its list, its entry's arrow and all arrows of the list, as they were before the next change */
-type Held = { element: Element; list: Element; own: Element | null; arrows: Element[] };
+/** the focused control and, in a list of entries, that list, its entry's arrow and all arrows, as they were before the next change */
+type Held = { element: Element; list: Element | null; own: Element | null; arrows: Element[] };
 
 const arrowsIn = (list: Element) => Array.from(list.querySelectorAll(ARROW));
 
-function hold(element: Element): Held | undefined {
+function hold(element: Element): Held {
   const list = element.closest(LIST);
-  if (!list) return undefined;
   const own = element.closest(ARROW) ?? element.closest("li")?.querySelector(ARROW) ?? null;
-  return { element, list, own, arrows: arrowsIn(list) };
+  return { element, list, own, arrows: list ? arrowsIn(list) : [] };
 }
 
-/** The arrow of the same entry, else of the one now in its place, else of the one before. */
+/** The arrow now in the entry's place, its own if that is still there, else the one before. */
 function neighbour({ list, own, arrows }: Held): Element | undefined {
-  if (!own || !list.isConnected) return undefined;
-  if (own.isConnected) return own;
+  if (!own || !list?.isConnected) return undefined;
   const before = arrows.slice(0, arrows.indexOf(own)).findLast((arrow) => arrow.isConnected);
   const now = arrowsIn(list);
   return now[before ? now.indexOf(before) + 1 : 0] ?? before;
@@ -29,8 +25,8 @@ function neighbour({ list, own, arrows }: Held): Element | undefined {
 
 /**
  * Keeps the focus in the sheet when a push or an answer takes away the control that has it: it goes to the arrow of the
- * neighbouring entry, else to the selected tab. Neither rolls, spends or removes anything, so a key pressed a moment too late does no harm.
- * What moves the focus itself while React changes the page comes first, as an opened card does.
+ * neighbouring entry, else to the selected tab, and without a character to the sheet itself. None of them rolls, spends
+ * or removes anything, so a key pressed a moment too late does no harm. What moves the focus itself while React changes the page comes first, as an opened card does.
  */
 export function useKeptFocus(sheet: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -47,16 +43,13 @@ export function useKeptFocus(sheet: RefObject<HTMLElement | null>) {
         if (held?.element === element && element.isConnected && document.activeElement !== element) held = undefined;
       });
     const observer = new MutationObserver(() => {
-      if (!held) return;
-      if (held.element.isConnected) {
-        held = hold(held.element);
-        return;
+      if (held && !held.element.isConnected && document.activeElement === document.body) {
+        const next = neighbour(held) ?? root.querySelector('[role="tab"][aria-selected="true"]') ?? root;
+        (next as HTMLElement).focus({ preventScroll: true });
       }
-      const lost = held;
-      held = undefined;
-      if (document.activeElement !== document.body) return;
-      const next = neighbour(lost) ?? root.querySelector('[role="tab"][aria-selected="true"]') ?? root;
-      (next as HTMLElement).focus({ preventScroll: true });
+      // Read from the page: a window in the background moves its focus without telling of it.
+      const focused = document.activeElement;
+      held = focused && root.contains(focused) ? hold(focused) : undefined;
     });
     root.addEventListener("focusin", onFocusIn);
     root.addEventListener("focusout", onFocusOut);

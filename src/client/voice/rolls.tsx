@@ -15,7 +15,6 @@ import { useActionErrors } from "../patch-editor";
 import { cardTitle } from "../sheet/card";
 import { SegmentedChoice, type SegmentOption } from "../sheet/controls";
 import { LABEL_CLASS } from "../sheet/fields";
-import { KEEPS_FOCUS } from "./kept-focus";
 import { columnStyle, lineStyle, lockedStyle, mutedStyle } from "./parts";
 import { useWeaponSkills } from "./weapon-skills";
 
@@ -191,7 +190,7 @@ function PushOffer({ conditions, busy, onPush }: PushOfferProps) {
   const free = CONDITIONS.filter((key) => !conditions[key]);
   if (free.length === 0) return <p style={mutedStyle}>{t.voice.allConditionsActive}</p>;
   return (
-    <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }} {...KEEPS_FOCUS}>
+    <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span id={labelId} className={LABEL_CLASS}>
         {t.voice.pushPrompt}
       </span>
