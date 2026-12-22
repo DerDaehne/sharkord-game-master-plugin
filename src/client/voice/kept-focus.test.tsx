@@ -4,7 +4,7 @@ import { act } from "react";
 import type { CharacterView, Skill } from "../../contract";
 import { sampleCharacter } from "../sample-character";
 import { sdk } from "../sdk-mock";
-import { click, closeStage, focusedName, named, openSheet, panel, press, resetStage, sheet, tab } from "./stage";
+import { card, click, closeStage, focusedName, named, openSheet, panel, press, resetStage, sheet, tab } from "./stage";
 
 const skill = (name: string): Skill => ({ name, attribute: "AGL", value: 10, trained: false, advancement: false });
 const ability = (name: string) => ({ name, kind: "heroic" as const, wpCost: "3" });
@@ -94,6 +94,86 @@ test("an entry removed while the window is in the background still hands its foc
   await act(async () => void focusOn(arrow("Bee")).dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
   await pushed(having(["Ant"]));
   expect(focusedName()).toBe(arrow("Ant"));
+});
+
+/** what `change` does in a window in the background, which moves its focus without any event */
+async function inBackground(change: () => Promise<void>) {
+  const silence = (event: Event) => event.stopImmediatePropagation();
+  window.addEventListener("focusin", silence, true);
+  try {
+    await change();
+  } finally {
+    window.removeEventListener("focusin", silence, true);
+  }
+}
+
+test("in a window in the background the focus is handed on at every change, not only at the first", async () => {
+  const { with: having } = LISTS[0]!;
+  await openTab("Skills", having(["Ant", "Bee", "Cat"]));
+  focusOn(arrow("Bee"));
+  await inBackground(async () => {
+    await pushed(having(["Ant", "Newt", "Cat"]));
+    await pushed(having(["Ant", "Cat"]));
+    await pushed(having(["Ant"]));
+  });
+  expect(focusedName()).toBe(arrow("Ant"));
+});
+
+const deleted = () => act(async () => sdk.push({ type: "characterDeleted", characterId: base.id }));
+
+test("in a window in the background a focus that a closing card gave back is handed on too", async () => {
+  const { with: having } = LISTS[0]!;
+  await openTab("Skills", having(["Ant"]));
+  await press(named(arrow("Ant")));
+  await inBackground(async () => {
+    await pushed(having(["Newt"]));
+    expect([card() === undefined, document.activeElement?.tagName]).toEqual([true, "H2"]);
+    await deleted();
+  });
+  expect(document.activeElement === sheet()).toBe(true);
+});
+
+test("an entry that goes in the same moment as a blur is told of still hands its focus on", async () => {
+  const { with: having } = LISTS[0]!;
+  await openTab("Skills", having(["Ant", "Bee"]));
+  const target = focusOn(arrow("Bee"));
+  // Some browsers tell of the blur when they remove the element.
+  act(() => {
+    target.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    sdk.push({ type: "character", character: having(["Ant"]), active: true });
+  });
+  await act(async () => {});
+  expect(focusedName()).toBe(arrow("Ant"));
+});
+
+const swords = { ...skill("Swords"), attribute: "STR" as const };
+const armedWith = (skills: Skill[]): CharacterView => ({ ...base, skills, weapons: [weapon("Broadsword"), weapon("Dagger")] });
+
+test("an attack button that goes with its skill hands the focus to its own weapon's arrow, on the open card to the tab", async () => {
+  await openTab("Fight", armedWith([swords]));
+  focusOn("Broadsword: Attack · Swords 10");
+  await pushed(armedWith([]));
+  const inRow = focusedName();
+  await pushed(armedWith([swords]));
+  await press(named(arrow("Broadsword")));
+  focusOn("Broadsword: Attack · Swords 10");
+  await pushed(armedWith([]));
+  expect([inRow, card() === undefined, document.activeElement === tab("Fight")]).toEqual([arrow("Broadsword"), false, true]);
+});
+
+test.each([arrow("Ant"), "WP −1"])("a character deleted elsewhere hands the focus from %s to the sheet", async (from) => {
+  await openTab("Skills", LISTS[0]!.with(["Ant"]));
+  focusOn(from);
+  await deleted();
+  expect(document.activeElement === sheet()).toBe(true);
+});
+
+test("another character made active elsewhere hands the focus from the value field to the tab", async () => {
+  const other = { ...base, id: `${base.id}2`, name: "Brann", active: false };
+  await openSheet([base, other]);
+  focusOn("WP −1");
+  await act(async () => sdk.push({ type: "activeCharacter", userId: 7, characterId: other.id }));
+  expect(document.activeElement === tab("Skills")).toBe(true);
 });
 
 test("the focus passes over neighbours that go at the same time, and follows an entry renamed under it", async () => {
