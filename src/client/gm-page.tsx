@@ -13,6 +13,8 @@ import type { EscapeRef, OpenCard } from "./sheet/card";
 import { DeathRollsLine, IdentityLine } from "./sheet/view";
 
 const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
+// As wide as the column already is, so the line never widens the table; small enough that its longest word stays clear of the next column.
+const deathRollsStyle: CSSProperties = { width: 0, minWidth: "100%", fontSize: 12, lineHeight: 1.35 };
 const pageStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -157,7 +159,7 @@ function PartyRow({ character, player, onOpen }: { character: CharacterView; pla
       <td style={cellStyle}>{player}</td>
       <td style={numberStyle}>
         <PoolReading pool={character.hp} />
-        <DeathRollsLine character={character} />
+        <DeathRollsLine character={character} style={deathRollsStyle} />
       </td>
       <td style={numberStyle}>
         <PoolReading pool={character.wp} />

@@ -447,12 +447,12 @@ function PoolLine({ label, pool, children }: { label: string; pool: Pool; childr
 }
 
 /** Both counts of death rolls in words; nothing above 0 HP, where none are rolled. Wraps also in a table cell that does not. */
-export function DeathRollsLine({ character }: { character: Character }) {
+export function DeathRollsLine({ character, style }: { character: Character; style?: CSSProperties }) {
   const t = useTexts().deathRolls;
   if (character.hp.current > 0) return null;
   const { successes, failures } = character.deathRolls;
   return (
-    <p className="text-sm" style={{ ...lineStyle, ...tabular, whiteSpace: "normal" }}>
+    <p className="text-sm" style={{ ...lineStyle, ...tabular, whiteSpace: "normal", ...style }}>
       {t.tally(successes, failures, MAX_DEATH_ROLLS)}
     </p>
   );

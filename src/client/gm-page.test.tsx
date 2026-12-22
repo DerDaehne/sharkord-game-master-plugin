@@ -130,6 +130,8 @@ test("at 0 HP the HP cell and the open panel tell the death rolls, follow a push
   const line = rowOf("Brann")!.querySelectorAll("td")[1]!.querySelector("p")!;
   // the cell itself keeps its numbers on one line
   expect([line.parentElement!.style.whiteSpace, line.style.whiteSpace]).toEqual(["nowrap", "normal"]);
+  // the line asks for no width of its own, so it cannot push the table out of the page
+  expect([line.style.width, line.style.minWidth]).toEqual(["0px", "100%"]);
   const seen = [[cells("Asta")[1], cells("Brann")[1], inPanel()]];
   act(() => sdk.push({ type: "character", character: dying(2), active: true }));
   seen.push([cells("Asta")[1], cells("Brann")[1], inPanel()]);
