@@ -203,8 +203,11 @@ test("healing that takes the death roll away from under the focus hands it to th
   expect(focusedName()).toBe("No boon or bane");
   pushed(dying());
   named("WP −1")!.focus();
+  // React gives a focus taken during its update back, so only the blur tells of it.
+  let blurs = 0;
+  named("WP −1")!.addEventListener("blur", () => blurs++);
   pushed(healed);
-  expect(focusedName()).toBe("WP −1");
+  expect([focusedName(), blurs]).toEqual(["WP −1", 0]);
 });
 
 test("the rest card at 0 HP names the tabs that hold the death roll, and a click on one shows it", async () => {
