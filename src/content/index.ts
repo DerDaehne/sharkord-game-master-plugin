@@ -143,7 +143,8 @@ export function checkRequirement(skills: readonly Skill[], { requirement }: Hero
   return { best, met: best.value >= requirement.min ? "yes" : "no" };
 }
 
-function bestFitting(skills: readonly Skill[], requirement: SkillRequirement): RequirementCheck["best"] {
+/** The character's best skill among those a requirement names, whatever its minimum. */
+export function bestFitting(skills: readonly Skill[], requirement: SkillRequirement): RequirementCheck["best"] {
   let best: RequirementCheck["best"] = null;
   for (const { name, value } of skills) {
     const entry = findSkill(name);

@@ -95,6 +95,8 @@ export const de = {
     innate: "Angeborene Fähigkeit",
     heroic: "Heroisches Talent",
     rating: "Rüstungswert",
+    price: "Preis",
+    coins: { gold: "Gold", silver: "Silber", copper: "Kupfer" },
     requirement: "Voraussetzung",
     noRequirement: "keine",
     anySkill: {

@@ -1,7 +1,21 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { checkRequirement, findHeroic, findSkill, normalizeName, SKILLS, type HeroicEntry, type Localized, type SkillKey } from "../../content";
+import {
+  bestFitting,
+  checkRequirement,
+  findArmor,
+  findHeroic,
+  findSkill,
+  findWeapon,
+  normalizeName,
+  SKILLS,
+  type HeroicEntry,
+  type Localized,
+  type Price,
+  type SkillKey,
+  type WeaponEntry,
+} from "../../content";
 import type { Ability, Character, GearItem, Protection, Skill, Weapon } from "../../contract";
 import { TEXTS, type Language, type Texts } from "../../texts";
 import { useLanguage, useTexts } from "../language";
@@ -208,20 +222,54 @@ function abilityContent(t: Texts, character: Character, { name, kind, wpCost }: 
   };
 }
 
-function weaponContent({ sheet: t }: Texts, weapon: Weapon): Content {
+/** The usual price, the largest coin first: "1 gold 5 silver"; a dash for what nobody sells. */
+export function priceText(t: Texts, price: Price | null): string {
+  if (!price) return "—";
+  const coins = (["gold", "silver", "copper"] as const).filter((coin) => price[coin]);
+  return coins.map((coin) => `${price[coin]} ${t.card.coins[coin]}`).join(" ");
+}
+
+/** The skill a weapon is used with and the character's best value in it: "Bows 14". */
+function weaponSkill(language: Language, { skills }: Character, key: SkillKey): string {
+  const best = bestFitting(skills, { min: 0, skills: [key] });
+  return best ? `${skillName(key, language)} ${best.value}` : skillName(key, language);
+}
+
+function Strength({ character, weapon }: { character: Character; weapon: WeaponEntry }) {
+  if (weapon.str === null) return "—";
+  const own = character.attributes.STR;
+  return (
+    <>
+      {weapon.str} <OwnValue character={character} value={own} met={own >= weapon.str} />
+    </>
+  );
+}
+
+function weaponContent(t: Texts, language: Language, character: Character, weapon: Weapon): Content {
+  const catalog = findWeapon(weapon.name);
+  const strength: Content["values"] = catalog ? [[t.attributes.STR, <Strength character={character} weapon={catalog} />]] : [];
+  const price: Content["values"] = catalog ? [[t.card.price, priceText(t, catalog.price)]] : [];
   return {
-    kind: [t.weapon],
+    kind: catalog?.skill ? [t.sheet.weapon, weaponSkill(language, character, catalog.skill)] : [t.sheet.weapon],
     values: [
-      [t.grip, weapon.grip],
-      [t.range, orDash(weapon.range)],
-      [t.damage, orDash(weapon.damage)],
-      [t.durability, weapon.durability],
-      [t.features, orDash(weapon.features)],
+      [t.sheet.grip, weapon.grip],
+      ...strength,
+      [t.sheet.range, orDash(weapon.range)],
+      [t.sheet.damage, orDash(weapon.damage)],
+      [t.sheet.durability, weapon.durability],
+      ...price,
+      [t.sheet.features, orDash(weapon.features)],
     ],
+    catalog,
   };
 }
 
-const protectionContent = (t: Texts, slot: "armor" | "helmet", { rating }: Protection): Content => ({ kind: [t.sheet[slot]], values: [[t.card.rating, rating]] });
+function protectionContent(t: Texts, slot: "armor" | "helmet", { name, rating }: Protection): Content {
+  const catalog = findArmor(slot, name);
+  const price: Content["values"] = catalog ? [[t.card.price, priceText(t, catalog.price)]] : [];
+  return { kind: [t.sheet[slot]], values: [[t.card.rating, rating], ...price], catalog };
+}
+
 const itemContent = (t: Texts, { quantity }: GearItem): Content => ({ kind: [t.sheet.item], values: [[t.sheet.quantity, quantity]] });
 
 /** What the card says; the values are the sheet's, only name, text and page come from the catalog. */
@@ -232,7 +280,7 @@ function contentOf(t: Texts, language: Language, character: Character, { kind, i
     case "ability":
       return abilityContent(t, character, character.abilities[index]!);
     case "weapon":
-      return weaponContent(t, character.weapons[index]!);
+      return weaponContent(t, language, character, character.weapons[index]!);
     case "armor":
     case "helmet":
       return protectionContent(t, kind, character[kind]!);

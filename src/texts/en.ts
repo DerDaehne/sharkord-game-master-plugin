@@ -91,6 +91,8 @@ export const en = {
     innate: "Innate ability",
     heroic: "Heroic ability",
     rating: "Rating",
+    price: "Price",
+    coins: { gold: "gold", silver: "silver", copper: "copper" },
     requirement: "Requirement",
     noRequirement: "none",
     /** an ability asks for one skill of a kind, whichever it is */

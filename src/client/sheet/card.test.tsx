@@ -4,16 +4,17 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import { findHeroic } from "../../content";
-import type { Character, Skill } from "../../contract";
+import { findArmor, findHeroic, findWeapon } from "../../content";
+import type { Character, Skill, Weapon } from "../../contract";
 import { sampleCharacter } from "../sample-character";
 import { installSdkMock, installUiMock, resetUserData, setUserData } from "../sdk-mock";
+import { TEXTS } from "../../texts";
 import { englishIn, shownTexts } from "../text-sweep";
 import { stageWidth } from "../width-stage";
 
 installSdkMock();
 installUiMock();
-const { Card } = await import("./card");
+const { Card, priceText } = await import("./card");
 const { SheetView } = await import("./view");
 const { createRoot } = await import("react-dom/client");
 
@@ -45,6 +46,7 @@ const nils = sampleCharacter({
     { name: "Steady hand", kind: "heroic", wpCost: "3" },
     { name: "Night eyes", kind: "innate", wpCost: "" },
   ],
+  weapons: [...sampleCharacter().weapons, { name: "Family blade", grip: "1h", range: "2", damage: "2d8", durability: 9, features: "Humming" }],
   helmet: { name: "Open helm", rating: 2 },
   gear: [
     { name: "Rope", quantity: 1 },
@@ -92,7 +94,7 @@ test.each([
 test.each([
   ["ability", 0, "Steady hand", ["Steady hand", "Heroic ability", "WP 3"]],
   ["ability", 1, "Night eyes", ["Night eyes", "Innate ability · Human", "WP —"]],
-  ["weapon", 0, "Longbow", ["Longbow", "Weapon", "Grip 2h", "Range 100", "Damage d12", "Durability 6", "Features Spare string"]],
+  ["weapon", 1, "Family blade", ["Family blade", "Weapon", "Grip 1h", "Range 2", "Damage 2d8", "Durability 9", "Features Humming"]],
   ["armor", 0, "Leather vest", ["Leather vest", "Armor", "Rating 1"]],
   ["helmet", 0, "Open helm", ["Open helm", "Helmet", "Rating 2"]],
   ["item", 1, "Torch", ["Torch", "Item", "Quantity 3"]],
@@ -159,6 +161,67 @@ test("a heroic ability of the catalog has its cost, requirement, short text and 
   expect(textsOf(innate, "p").slice(1)).toEqual(["No short text for this entry."]);
 });
 
+/** a character with this one weapon; every value but the name is the sheet's own, unlike the rulebook's */
+const armed = (name: string, more: Partial<Character> = {}) => {
+  const weapon: Weapon = { name, grip: "1h", range: "12.5 m", damage: "W12", durability: 3, features: "2d8 on Mondays" };
+  return { ...nils, weapons: [weapon], ...more };
+};
+const withStrength = (value: number) => ({ attributes: { ...nils.attributes, STR: value } });
+
+test("a weapon of the catalog names its skill with the character's value, the strength it asks for and its price between the sheet's own values", () => {
+  const card = cardOf(armed("Longbow", { skills: [skill("Bows", { value: 14 })], ...withStrength(12) }), "weapon", 0, "Longbow");
+  expect(readCard(card)).toEqual([
+    "Longbow",
+    "Weapon · Bows 14",
+    "Grip 1h",
+    "STR 13 (Asta: 12 ✗not met)",
+    "Range 12.5 m",
+    "Damage W12",
+    "Durability 3",
+    "Price 50 gold",
+    "Features 2d8 on Mondays",
+  ]);
+  expect(textsOf(card, "p").slice(1)).toEqual([findWeapon("Longbow")!.text.en, "Rulebook p. 75 (German edition)"]);
+});
+
+test.each([
+  ["Longbow", [], "Weapon · Bows"],
+  ["Longbow", [skill("Bögen", { value: 9 }), skill("Bows", { value: 14 }), skill("Swords", { value: 18 })], "Weapon · Bows 14"],
+  ["Longbow", [skill("Bows", { value: 0 })], "Weapon · Bows 0"],
+  ["Waffenlos", [skill("Brawling", { value: 11 })], "Weapon · Brawling 11"],
+  ["Shield", [skill("Hammers", { value: 14 })], "Weapon"],
+  ["Large Shield", [skill("Swords", { value: 14 })], "Weapon"],
+])("the kind line of %s with the skills %j is %p", (name, skills, kindLine) => {
+  expect(readCard(cardOf(armed(name, { skills }), "weapon", 0, name))[1]).toBe(kindLine);
+});
+
+test("a weapon without a strength requirement and without a price shows a dash for both", () => {
+  const card = cardOf(armed("Unarmed"), "weapon", 0, "Unarmed");
+  expect([valueOf(card, "STR")?.textContent, valueOf(card, "Price")?.textContent]).toEqual(["—", "—"]);
+});
+
+test("armor and helmet show the sheet's rating and the catalog's price, text and page, each only from its own place", () => {
+  const worn = { ...nils, armor: { name: "Leather", rating: 5 }, helmet: { name: "Offener Helm", rating: 3 } };
+  const armor = cardOf(worn, "armor", 0, "Leather");
+  const helmet = cardOf(worn, "helmet", 0, "Offener Helm");
+  expect([readCard(armor), readCard(helmet)]).toEqual([
+    ["Leather", "Armor", "Rating 5", "Price 2 gold"],
+    ["Offener Helm", "Helmet", "Rating 3", "Price 12 gold"],
+  ]);
+  expect([textsOf(armor, "p").slice(1), textsOf(helmet, "p")[1]]).toEqual([[findArmor("armor", "Leather")!.text.en, "Rulebook p. 73 (German edition)"], findArmor("helmet", "Open Helmet")!.text.en]);
+  const swapped = { ...nils, helmet: { name: "Leather", rating: 1 } };
+  expect(readCard(cardOf(swapped, "helmet", 0, "Leather"))).toEqual(["Leather", "Helmet", "Rating 1"]);
+});
+
+test.each([
+  [{ gold: 50 }, "50 gold", "50 Gold"],
+  [{ silver: 5, gold: 1 }, "1 gold 5 silver", "1 Gold 5 Silber"],
+  [{ copper: 3, silver: 2, gold: 1 }, "1 gold 2 silver 3 copper", "1 Gold 2 Silber 3 Kupfer"],
+  [null, "—", "—"],
+])("the price %j reads %p in English and %p in German", (price, english, german) => {
+  expect([priceText(TEXTS.en, price), priceText(TEXTS.de, price)]).toEqual([english, german]);
+});
+
 test("without a kin an innate ability's kind stands alone, and blank names and values have a stand-in", () => {
   const blank = { ...nils, kin: " ", skills: [skill(" ")], weapons: [{ name: "", grip: "1h" as const, range: " ", damage: "", durability: 0, features: "" }] };
   expect(readCard(cardOf(blank, "ability", 1, "Night eyes"))[1]).toBe("Innate ability");
@@ -195,20 +258,20 @@ test("every skill, ability, weapon name, armor, helmet and item is a button that
     [],
     ["trained Sneaking AGL14", "BowsAGL13", "JugglingAGL9"],
     ["Night eyes Innatepassive", "Steady hand Heroic3 WP"],
-    ["Longbow", "Leather vest (1)", "Open helm (2)", "Rope ×1", "Torch ×3"],
+    ["Longbow", "Family blade", "Leather vest (1)", "Open helm (2)", "Rope ×1", "Torch ×3"],
     [],
   ]);
   const buttons = Array.from(scroller.querySelectorAll<HTMLButtonElement>("section button"));
   expect(new Set(buttons.map((button) => [button.dataset.variant, button.getAttribute("aria-expanded"), button.hasAttribute("aria-controls")].join()))).toEqual(new Set(["ghost,false,false"]));
   const weapon = scroller.querySelector("table button")!;
-  expect([weapon.parentElement!.tagName, scroller.querySelectorAll("table button").length]).toEqual(["TD", 1]);
+  expect([weapon.parentElement!.tagName, scroller.querySelectorAll("table button").length]).toEqual(["TD", 2]);
 });
 
 test.each([
   ["Sneaking", "Skill · AGL"],
   ["Steady hand", "Heroic ability"],
   ["Night eyes", "Innate ability · Human"],
-  ["Longbow", "Weapon"],
+  ["Longbow", "Weapon · Bows 13"],
   ["Leather vest", "Armor"],
   ["Open helm", "Helmet"],
   ["Torch", "Item"],
@@ -375,6 +438,15 @@ test.each([640, 639])("at %p px a new value of the skill an open card asks for c
   expect(requirement()).toBe("Hunting & Fishing 12 (Asta: 12 ✓met)");
 });
 
+test.each([640, 639])("at %p px a new strength changes number and sign in the open card of a weapon", async (width) => {
+  const { scroller, show } = openView(width, { character: armed("Longbow", withStrength(12)) });
+  await press(entry(scroller, "Longbow"));
+  const strength = () => valueOf(region(scroller)!, "STR")?.textContent;
+  expect(strength()).toBe("13 (Asta: 12 ✗not met)");
+  show(armed("Longbow", withStrength(13)));
+  expect(strength()).toBe("13 (Asta: 13 ✓met)");
+});
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((file) => (file.isDirectory() ? sourceFiles(join(dir, file.name)) : [join(dir, file.name)]));
 }
@@ -384,6 +456,7 @@ test.each([
   [640, "Sneaking"],
   [639, "Sneaking"],
   [640, "Companion"],
+  [640, "Longbow"],
 ])("at %p px every class with the card of %s open occurs in the host's ui sources", async (width, name) => {
   const uiDir = join(import.meta.dir, "../../../.repos/sharkord/packages/ui/src");
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
@@ -424,4 +497,26 @@ test("a heroic ability's card reads in German, and no English text is left", asy
     "Double Slash Äxte oder Schwerter 123 WP",
   ]);
   expect(englishIn(shownTexts(scroller))).toEqual([]);
+});
+
+test("the cards of a weapon and an armor read in German, the sheet's own values as typed, and no English text is left", async () => {
+  setUserData({ language: "de" });
+  const character = armed("Langbogen", { skills: [skill("Bows", { value: 14 })], armor: { name: "Lederrüstung", rating: 1 }, helmet: null, gear: [] });
+  const { scroller } = openView(640, { character });
+  await press(entry(scroller, "Langbogen"));
+  expect(readCard(region(scroller)!)).toEqual([
+    "Langbogen",
+    "Waffe · Bögen 14",
+    "Griff 1h",
+    "STÄ 13 (Asta: 12 ✗nicht erfüllt)",
+    "Reichweite 12.5 m",
+    "Schaden W12",
+    "Haltbarkeit 3",
+    "Preis 50 Gold",
+    "Merkmale 2d8 on Mondays",
+  ]);
+  expect(englishIn(shownTexts(region(scroller)!))).toEqual([]);
+  await press(entry(scroller, "Lederrüstung"));
+  expect(readCard(region(scroller)!)).toEqual(["Lederrüstung", "Rüstung", "Rüstungswert 1", "Preis 2 Gold"]);
+  expect(englishIn(shownTexts(region(scroller)!))).toEqual([]);
 });
