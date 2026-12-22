@@ -201,8 +201,8 @@ bun run build
 ```
 
 This writes `dist/game-master/` and the archive `dist/game-master-<version>.tar.gz`.
-The version comes from `version` in `package.json`; to build an update, raise it
-there first.
+The version comes from `version` in `package.json`. [CHANGELOG.md](CHANGELOG.md) lists what
+each version brings; how to number a new one is in [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
 ### Install by upload (recommended)
 

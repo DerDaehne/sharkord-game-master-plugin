@@ -100,6 +100,30 @@ the token the server logs at its first start; then turn on "Plugins" under Serve
 General, press "Save Changes", and give a player's role "Use plugins" (the default Member role
 lacks it).
 
+## Versions
+
+`version` in `package.json` follows [Semantic Versioning](https://semver.org). Before 1.0.0:
+
+- **Minor** (0.1.0 → 0.2.0): a new feature, or a change people have to act on or cannot undo by
+  installing the older build: the way characters are stored, a command's name, the Sharkord
+  version the plugin needs.
+- **Patch** (0.1.0 → 0.1.1): everything else, above all fixes.
+
+From 1.0.0 on, the changes people have to act on or cannot undo raise the major number.
+
+Every build that goes onto a server gets its own number, even for one small fix: Sharkord loads the
+plugin's client code by version, so a page that is already open keeps the old code when the number
+stays the same.
+
+To make a version: raise `version` in `package.json` (the build puts it in place of the 0.0.0 in
+`manifest.json`), add its entry at the top of `CHANGELOG.md`
+(a test compares the two), commit both, and once CI is green tag that commit:
+
+```sh
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
+```
+
 ## Commits
 
 - Commit with your GitHub noreply address (`git config user.email`).
