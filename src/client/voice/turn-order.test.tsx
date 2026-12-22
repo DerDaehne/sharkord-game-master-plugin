@@ -62,7 +62,7 @@ test("one who joins or reloads during a combat sees its order and the mark, and 
   const marked = tabTexts();
   await click(fightTab());
 
-  expect([marked, rows()[0], announcement().textContent]).toEqual([["Skills", "Fight Your turn"], "▸1AstaYour turncard 2", ""]);
+  expect([marked, rows()[0], announcement().textContent]).toEqual([["Skills", "Fight Your turn", "Gear", "Notes"], "▸1AstaYour turncard 2", ""]);
 });
 
 test("the Fight tab says Your turn on the viewer's turn alone, whichever tab is open, and the open tab stays", async () => {
@@ -84,12 +84,12 @@ test("the Fight tab says Your turn on the viewer's turn alone, whichever tab is 
   note();
 
   expect(seen).toEqual([
-    ["Skills", "Fight", "Skills"],
-    ["Skills", "Fight", "Skills"],
-    ["Skills", "Fight Your turn", "Skills"],
-    ["Skills", "Fight Your turn", "Fight Your turn"],
-    ["Skills", "Fight", "Fight"],
-    ["Skills", "Fight", "Fight"],
+    ["Skills", "Fight", "Gear", "Notes", "Skills"],
+    ["Skills", "Fight", "Gear", "Notes", "Skills"],
+    ["Skills", "Fight Your turn", "Gear", "Notes", "Skills"],
+    ["Skills", "Fight Your turn", "Gear", "Notes", "Fight Your turn"],
+    ["Skills", "Fight", "Gear", "Notes", "Fight"],
+    ["Skills", "Fight", "Gear", "Notes", "Fight"],
   ]);
 });
 
@@ -125,7 +125,7 @@ test("while the host has not said who the viewer is, a non-player character's tu
   await openSheet([asta]);
   await turnOf(2);
 
-  expect(tabTexts()).toEqual(["Skills", "Fight"]);
+  expect(tabTexts()).toEqual(["Skills", "Fight", "Gear", "Notes"]);
 });
 
 test("a turn in a combat the voice channel does not show is not announced", async () => {

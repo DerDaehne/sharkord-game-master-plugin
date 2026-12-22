@@ -388,7 +388,7 @@ test("in a combat the Fight tab, its order and the announcement are German, and 
   act(() => sdk.push({ type: "yourTurn", channelId: 1, name: "Asta" }));
 
   expect([textsOf(sheet, '[role="tab"]'), textsOf(sheet, '[role="tabpanel"] ol li'), sheet.querySelector('[role="tabpanel"] strong')?.textContent]).toEqual([
-    ["Fertigkeiten", "Kampf Du bist dran"],
+    ["Fertigkeiten", "Kampf Du bist dran", "Gepäck", "Notizen"],
     ["▸1AstaDu bist dranKarte 1"],
     "Runde 2",
   ]);
