@@ -6,7 +6,7 @@ import { registerCharacters } from "./characters";
 import { fakeContext } from "./fake-context";
 import { registerRoll } from "./roll";
 import { ROLL_PERMISSION, PLUGIN_PERMISSIONS } from "./rights";
-import { createWriteQueue } from "./write-queue";
+import { createWriteQueue, type WriteQueue } from "./write-queue";
 
 const PLAYER = 7;
 const GM = 9;
@@ -26,7 +26,8 @@ async function setup(...faces: number[]) {
   const dice = { rolled: 0 };
   const die: RollDie = () => ((dice.rolled += 1), faces.shift()!);
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
-  registerRoll(fake.ctx, await registerCharacters(fake.ctx, createWriteQueue()), die);
+  const queue = createWriteQueue();
+  registerRoll(fake.ctx, await registerCharacters(fake.ctx, queue), die);
   const call = (name: string, payload: unknown, invoker = player) => fake.actions.get(name)!(invoker, payload);
   const rest = (payload: object, invoker = player) => call("roll", { kind: "rest", ...payload }, invoker);
   const create = async (patch: CharacterPatch = {}) =>
@@ -35,7 +36,19 @@ async function setup(...faces: number[]) {
   /** everything a refused rest must leave as it was */
   const traces = () => ({ stored: Object.fromEntries(fake.stored), pushes: fake.pushes.length, messages: fake.messages.size, dice: dice.rolled });
   const posted = () => [...fake.messages.values()].at(-1);
-  return { ...fake, dice, call, rest, create, storedOf, traces, posted };
+  return { ...fake, dice, queue, call, rest, create, storedOf, traces, posted };
+}
+/** Keeps the player's writes waiting; `queued` resolves once that many tasks wait behind it. */
+function holdQueue(queue: WriteQueue) {
+  const gate = Promise.withResolvers<void>();
+  const run = queue.run;
+  let waiting = 0;
+  void run(PLAYER, () => gate.promise);
+  queue.run = (key, task) => ((waiting += 1), run(key, task));
+  const queued = async (count: number) => {
+    while (waiting < count) await Bun.sleep(1);
+  };
+  return { queued, release: gate.resolve };
 }
 const refusal = (work: Promise<unknown>) => work.then(() => "resolved", (error: Error) => error.message);
 
@@ -140,11 +153,18 @@ test("without an active character, an open channel or the right to write a rest 
 });
 
 test("a change by the game master at the same moment is kept, whichever comes first", async () => {
-  const { create, rest, call, storedOf } = await setup(4, 2, 4, 2);
+  const { create, rest, call, storedOf, queue } = await setup(4, 2, 4, 2);
   const character = await create();
   const byGm = (patch: CharacterPatch) => call("char.update", { characterId: character.id, patch }, gm);
 
-  await Promise.all([byGm({ hp: { current: 8 }, conditions: { angry: true }, notes: "Cursed" }), rest({ rest: "stretch", condition: "scared" })]);
+  // Both have read what they need and wait for the same queue, the game master's change first.
+  const hold = holdQueue(queue);
+  const changed = byGm({ hp: { current: 8 }, conditions: { angry: true }, notes: "Cursed" });
+  await hold.queued(1);
+  const rested = rest({ rest: "stretch", condition: "scared" });
+  await hold.queued(2);
+  hold.release();
+  await Promise.all([changed, rested]);
   const first = storedOf(character);
   expect([first.hp.current, first.wp.current, first.notes, first.conditions]).toMatchObject([12, 4, "Cursed", { angry: true, scared: false, dazed: true }]);
 
@@ -154,10 +174,14 @@ test("a change by the game master at the same moment is kept, whichever comes fi
 });
 
 test("a character taken to 0 HP while the rest waits is refused and no die falls", async () => {
-  const { create, rest, call, storedOf, dice, messages } = await setup();
+  const { create, rest, call, storedOf, dice, messages, queue } = await setup();
   const character = await create();
+  const hold = holdQueue(queue);
   const down = call("char.update", { characterId: character.id, patch: { hp: { current: 0 } } }, gm);
+  await hold.queued(1);
   const rested = refusal(rest({ rest: "shift" }));
+  await hold.queued(2);
+  hold.release();
   await down;
   expect([(await rested).split(":")[0], storedOf(character).hp.current, storedOf(character).wp.current, dice.rolled, messages.size]).toEqual(["ROLL_NO_REST", 0, 2, 0, 0]);
 });
