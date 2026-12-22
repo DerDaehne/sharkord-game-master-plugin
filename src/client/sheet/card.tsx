@@ -5,6 +5,7 @@ import {
   bestFitting,
   checkRequirement,
   findArmor,
+  findGear,
   findHeroic,
   findSkill,
   findWeapon,
@@ -222,11 +223,13 @@ function abilityContent(t: Texts, character: Character, { name, kind, wpCost }: 
   };
 }
 
-/** The usual price, the largest coin first: "1 gold 5 silver"; a dash for what nobody sells. */
+/** The usual price, the largest coin first: "1 gold 5 silver", and for some goods "12 silver × potency" or "25 gold or more"; a dash for what nobody sells. */
 export function priceText(t: Texts, price: Price | null): string {
   if (!price) return "—";
-  const coins = (["gold", "silver", "copper"] as const).filter((coin) => price[coin]);
-  return coins.map((coin) => `${price[coin]} ${t.card.coins[coin]}`).join(" ");
+  const kinds = (["gold", "silver", "copper"] as const).filter((coin) => price[coin]);
+  const coins = kinds.map((coin) => `${price[coin]} ${t.card.coins[coin]}`).join(" ");
+  if (price.perPotency) return t.card.perPotency(coins);
+  return price.orMore ? t.card.orMore(coins) : coins;
 }
 
 /** The skill a weapon is used with and the character's best value in it: "Bows 14". */
@@ -270,7 +273,11 @@ function protectionContent(t: Texts, slot: "armor" | "helmet", { name, rating }:
   return { kind: [t.sheet[slot]], values: [[t.card.rating, rating], ...price], catalog };
 }
 
-const itemContent = (t: Texts, { quantity }: GearItem): Content => ({ kind: [t.sheet.item], values: [[t.sheet.quantity, quantity]] });
+function itemContent(t: Texts, { name, quantity }: GearItem): Content {
+  const catalog = findGear(name);
+  const price: Content["values"] = catalog ? [[t.card.price, priceText(t, catalog.price)]] : [];
+  return { kind: [t.sheet.item], values: [[t.sheet.quantity, quantity], ...price], catalog };
+}
 
 /** What the card says; the values are the sheet's, only name, text and page come from the catalog. */
 function contentOf(t: Texts, language: Language, character: Character, { kind, index }: CardRef): Content {

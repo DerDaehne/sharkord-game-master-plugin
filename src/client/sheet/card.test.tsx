@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
-import { findArmor, findHeroic, findWeapon } from "../../content";
+import { findArmor, findGear, findHeroic, findWeapon } from "../../content";
 import type { Character, Skill, Weapon } from "../../contract";
 import { sampleCharacter } from "../sample-character";
 import { installSdkMock, installUiMock, resetUserData, setUserData } from "../sdk-mock";
@@ -97,7 +97,7 @@ test.each([
   ["weapon", 1, "Family blade", ["Family blade", "Weapon", "Grip 1h", "Range 2", "Damage 2d8", "Durability 9", "Features Humming"]],
   ["armor", 0, "Leather vest", ["Leather vest", "Armor", "Rating 1"]],
   ["helmet", 0, "Open helm", ["Open helm", "Helmet", "Rating 2"]],
-  ["item", 1, "Torch", ["Torch", "Item", "Quantity 3"]],
+  ["item", 0, "Rope", ["Rope", "Item", "Quantity 1"]],
 ] as const)("the card of the %s at %p, %s, shows its kind and values and the neutral sentence", (kind, index, name, shown) => {
   const card = cardOf(nils, kind, index, name);
   expect(readCard(card)).toEqual([...shown]);
@@ -217,9 +217,29 @@ test.each([
   [{ gold: 50 }, "50 gold", "50 Gold"],
   [{ silver: 5, gold: 1 }, "1 gold 5 silver", "1 Gold 5 Silber"],
   [{ copper: 3, silver: 2, gold: 1 }, "1 gold 2 silver 3 copper", "1 Gold 2 Silber 3 Kupfer"],
+  [{ silver: 12, perPotency: true as const }, "12 silver × potency", "12 Silber × Wirkstärke"],
+  [{ gold: 25, orMore: true as const }, "25 gold or more", "25 Gold oder mehr"],
   [null, "—", "—"],
 ])("the price %j reads %p in English and %p in German", (price, english, german) => {
   expect([priceText(TEXTS.en, price), priceText(TEXTS.de, price)]).toEqual([english, german]);
+});
+
+const packed = (name: string, quantity = 2) => ({ ...nils, gear: [{ name, quantity }] });
+
+test("an item of the catalog shows the sheet's quantity, its price, text and page; one of the player's own only the quantity", () => {
+  const torch = cardOf(packed("Torch"), "item", 0, "Torch");
+  expect(readCard(torch)).toEqual(["Torch", "Item", "Quantity 2", "Price 5 copper"]);
+  expect(textsOf(torch, "p").slice(1)).toEqual([findGear("Torch")!.text.en, "Rulebook p. 78 (German edition)"]);
+  const own = cardOf(packed("Juggling balls"), "item", 0, "Juggling balls");
+  expect(readCard(own)).toEqual(["Juggling balls", "Item", "Quantity 2"]);
+  expect(textsOf(own, "p").slice(1)).toEqual(["No short text for this entry."]);
+});
+
+test.each([
+  ["Paralyzing Poison", "12 silver × potency"],
+  ["Book", "25 gold or more"],
+])("the card of %s shows the price %p", (name, price) => {
+  expect(valueOf(cardOf(packed(name), "item", 0, name), "Price")?.textContent).toBe(price);
 });
 
 test("without a kin an innate ability's kind stands alone, and blank names and values have a stand-in", () => {
@@ -457,6 +477,7 @@ test.each([
   [639, "Sneaking"],
   [640, "Companion"],
   [640, "Longbow"],
+  [640, "Torch"],
 ])("at %p px every class with the card of %s open occurs in the host's ui sources", async (width, name) => {
   const uiDir = join(import.meta.dir, "../../../.repos/sharkord/packages/ui/src");
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
@@ -518,5 +539,17 @@ test("the cards of a weapon and an armor read in German, the sheet's own values 
   expect(englishIn(shownTexts(region(scroller)!))).toEqual([]);
   await press(entry(scroller, "Lederrüstung"));
   expect(readCard(region(scroller)!)).toEqual(["Lederrüstung", "Rüstung", "Rüstungswert 1", "Preis 2 Gold"]);
+  expect(englishIn(shownTexts(region(scroller)!))).toEqual([]);
+});
+
+test.each([
+  ["Fackel", "5 Kupfer"],
+  ["Gift, Lähmung", "12 Silber × Wirkstärke"],
+  ["Buch", "25 Gold oder mehr"],
+])("the card of %s reads in German with the price %p, and no English text is left", async (name, price) => {
+  setUserData({ language: "de" });
+  const { scroller } = openView(640, { character: packed(name) });
+  await press(entry(scroller, name));
+  expect(readCard(region(scroller)!)).toEqual([name, "Gegenstand", "Anzahl 2", `Preis ${price}`]);
   expect(englishIn(shownTexts(region(scroller)!))).toEqual([]);
 });

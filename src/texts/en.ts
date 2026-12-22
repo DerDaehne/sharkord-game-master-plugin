@@ -93,6 +93,10 @@ export const en = {
     rating: "Rating",
     price: "Price",
     coins: { gold: "gold", silver: "silver", copper: "copper" },
+    /** a poison's price grows with its potency */
+    perPotency: (coins: string) => `${coins} × potency`,
+    /** the least a book costs */
+    orMore: (coins: string) => `${coins} or more`,
     requirement: "Requirement",
     noRequirement: "none",
     /** an ability asks for one skill of a kind, whichever it is */

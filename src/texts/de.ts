@@ -97,6 +97,8 @@ export const de = {
     rating: "Rüstungswert",
     price: "Preis",
     coins: { gold: "Gold", silver: "Silber", copper: "Kupfer" },
+    perPotency: (coins: string) => `${coins} × Wirkstärke`,
+    orMore: (coins: string) => `${coins} oder mehr`,
     requirement: "Voraussetzung",
     noRequirement: "keine",
     anySkill: {
