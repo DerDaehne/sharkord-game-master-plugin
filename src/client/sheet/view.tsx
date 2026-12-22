@@ -1,12 +1,12 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { findSkill } from "../../content";
+import { findHeroic, findSkill } from "../../content";
 import { ATTRIBUTE_KEYS, type Ability, type AbilityKind, type Character, type DamageBonus, type GearItem, type Pool, type Protection, type Skill, type Weapon } from "../../contract";
-import type { Texts } from "../../texts";
-import { useTexts } from "../language";
+import type { Language, Texts } from "../../texts";
+import { useLanguage, useTexts } from "../language";
 import { CONDITION_OF } from "./blocks";
-import { Card, cardButton, CardLayer, cardSection, orDash, useEscapeOf, useOpenCard, type CardKind, type EscapeRef, type OpenCard } from "./card";
+import { Card, cardButton, CardLayer, cardSection, orDash, requirementText, useEscapeOf, useOpenCard, type CardKind, type EscapeRef, type OpenCard } from "./card";
 import { Meter, wpCostOf } from "./controls";
 import { useFitsWidth } from "./fields";
 
@@ -552,14 +552,22 @@ function AbilityList({ rows }: { rows: IndexedAbility[] }) {
   );
 }
 
+/** What stands beside an ability's name: what it asks for where the catalog knows it, else its kind. */
+function abilityNote(t: Texts, language: Language, { name, kind }: Ability): string {
+  const catalog = kind === "heroic" ? findHeroic(name) : undefined;
+  if (!catalog) return t.abilityKinds[kind];
+  const text = requirementText(t, language, catalog);
+  return catalog.requirement ? text : `${t.card.requirement}: ${text}`;
+}
+
 function AbilityLine({ ability, index }: IndexedAbility) {
-  const t = useTexts();
+  const { language, texts: t } = useLanguage();
   const cost = abilityCost(t, ability.wpCost);
   return (
     <div style={rowLine}>
       <EntryButton kind="ability" index={index} name={ability.name} style={abilityRowStyle}>
         <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-          <span className="text-sm font-medium">{ability.name}</span> <span className={MUTED_XS}>{t.abilityKinds[ability.kind]}</span>
+          <span className="text-sm font-medium">{ability.name}</span> <span className={MUTED_XS}>{abilityNote(t, language, ability)}</span>
         </span>
         <span className={cost.muted ? MUTED_SM : "text-sm font-medium"} style={{ ...tabular, whiteSpace: "nowrap" }}>
           {cost.text}

@@ -2099,6 +2099,16 @@ test("a changed value of the same skill shows in the open card and on its Roll",
   expect([cardLayer()?.querySelector("dd")?.textContent, cardAction()?.textContent, focusedName()]).toEqual(["15", "Roll Sneaking (15)", "Sneaking"]);
 });
 
+test("a heroic ability's card holds the active character's skill against the requirement, and a push changes it", async () => {
+  const withHunting = (value: number) => ({ ...asta, skills: [{ ...asta.skills[0]!, name: "Hunting & Fishing", value }], abilities: [{ name: "Companion", kind: "heroic" as const, wpCost: "3" }] });
+  await mount([withHunting(11)]);
+  await press(named("Card: Companion"));
+  const requirement = () => cardLayer()?.querySelectorAll("dd")[1]?.textContent;
+  const before = requirement();
+  act(() => sdk.push({ type: "character", character: withHunting(12), active: true }));
+  expect([before, requirement()]).toEqual(["Hunting & Fishing 12 (Asta: 11 ✗not met)", "Hunting & Fishing 12 (Asta: 12 ✓met)"]);
+});
+
 test("the sheet opens with the list again after it was closed over a card", async () => {
   await mount([asta]);
   await press(named("Card: Sneaking"));

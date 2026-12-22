@@ -91,6 +91,20 @@ export const en = {
     innate: "Innate ability",
     heroic: "Heroic ability",
     rating: "Rating",
+    requirement: "Requirement",
+    noRequirement: "none",
+    /** an ability asks for one skill of a kind, whichever it is */
+    anySkill: {
+      weapon: "Any weapon skill",
+      meleeWeapon: "Any melee weapon skill",
+      strMeleeWeapon: "Any STR-based melee weapon skill",
+      magicSchool: "Any magic school",
+    },
+    /** in place of the name of a character without one, before their own value */
+    you: "You",
+    met: "met",
+    notMet: "not met",
+    inRulebook: (value: string) => `Rulebook: ${value}`,
   },
   sheet: {
     character: "Character",

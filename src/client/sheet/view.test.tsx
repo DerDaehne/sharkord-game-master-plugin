@@ -212,6 +212,20 @@ test("abilities sit under their kind with name, kind and cost, and an empty kind
   expect([underSubheading(none, "Innate abilities")?.textContent, underSubheading(none, "Heroic abilities")?.textContent]).toEqual(["None", "None"]);
 });
 
+test("a heroic ability of the catalog shows what it asks for in place of its kind, in the reader's words and with room to wrap", () => {
+  const abilities: Character["abilities"] = [
+    { name: "Tierbegleiter", kind: "heroic", wpCost: "3" },
+    { name: "Battle Cry", kind: "heroic", wpCost: "3" },
+    { name: "Steady hand", kind: "heroic", wpCost: "3" },
+    { name: "Companion", kind: "innate", wpCost: "" },
+  ];
+  const section = sectionNamed(render(sampleCharacter({ abilities })), "Abilities")!;
+  const notes = Array.from(section.querySelectorAll<HTMLElement>("button .text-xs"));
+
+  expect(notes.map((note) => note.textContent)).toEqual(["Innate", "Hunting & Fishing 12", "Requirement: none", "Heroic"]);
+  expect([notes[1]!.classList.contains("text-muted-foreground"), notes[1]!.closest("button")!.style.whiteSpace, notes[1]!.parentElement!.style.minWidth]).toEqual([true, "normal", "0"]);
+});
+
 test("gear shows the weapons as a table that scrolls sideways, armor and helmet, the inventory and the coins", () => {
   const gear = sectionNamed(render(sampleCharacter({ gear: [{ name: "Rope", quantity: 1 }, { name: "Torch", quantity: 3 }] })), "Gear")!;
   const table = gear.querySelector("table")!;

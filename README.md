@@ -23,7 +23,7 @@ What works:
   such as "variable"); "Use" beside one in the character sheet beside the voice
   controls takes its WP off
 - a card for every skill, ability, weapon, armor and item on the sheet: its
-  values and, for the skills of the game, a short text in this project's own
+  values and, for the skills and heroic abilities of the game, a short text in this project's own
   words with the page in the German rulebook
 - `/roll` for dice, shown as a card in the channel
 - `/check` for a Dragonbane skill or attribute check with an optional boon or

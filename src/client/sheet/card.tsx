@@ -1,9 +1,9 @@
 // Deep import, as on the pages: the ui barrel breaks the type check.
 import { Button } from "@sharkord/ui/src/components/button";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { findSkill, normalizeName, type SkillEntry } from "../../content";
+import { checkRequirement, findHeroic, findSkill, normalizeName, SKILLS, type HeroicEntry, type Localized, type SkillKey } from "../../content";
 import type { Ability, Character, GearItem, Protection, Skill, Weapon } from "../../contract";
-import type { Language, Texts } from "../../texts";
+import { TEXTS, type Language, type Texts } from "../../texts";
 import { useLanguage, useTexts } from "../language";
 
 const MUTED_XS = "text-xs text-muted-foreground";
@@ -108,7 +108,7 @@ export function useEscapeOf(ref: EscapeRef | undefined, onEscape: OpenCard["onEs
   });
 }
 
-type Content = { kind: string[]; values: [label: string, value: ReactNode][]; catalog?: SkillEntry };
+type Content = { kind: string[]; values: [label: string, value: ReactNode][]; catalog?: { text: Localized; page: number } };
 
 function skillContent(t: Texts, language: Language, character: Character, { name, attribute, value, trained }: Skill): Content {
   const catalog = findSkill(name);
@@ -120,25 +120,92 @@ function skillContent(t: Texts, language: Language, character: Character, { name
     values: [
       [t.sheet.value, value],
       [t.sheet.attribute, `${t.attributes[attribute]} ${character.attributes[attribute]}`],
-      [t.sheet.trained, trained ? <TrainedDot /> : "—"],
+      [t.sheet.trained, trained ? <Sign sign="●" word={t.view.trained} /> : "—"],
     ],
     catalog,
   };
 }
 
-function TrainedDot() {
-  const t = useTexts().view;
+/** A sign that a screen reader hears as a word. */
+const Sign = ({ sign, word }: { sign: string; word: string }) => (
+  <>
+    <span aria-hidden="true">{sign}</span>
+    <span className="sr-only">{word}</span>
+  </>
+);
+
+type OwnValueProps = { character: Character; /** absent where the sheet has nothing that fits */ value?: string | number; met?: boolean };
+
+/** What the character has where the catalog asks for something: "(Asta: 13 ✓)". */
+function OwnValue({ character, value, met }: OwnValueProps) {
+  const t = useTexts().card;
   return (
     <>
-      <span aria-hidden="true">●</span>
-      <span className="sr-only">{t.trained}</span>
+      ({character.name.trim() || t.you}: {value ?? "—"}
+      {value !== undefined && <> {met ? <Sign sign="✓" word={t.met} /> : <Sign sign="✗" word={t.notMet} />}</>})
     </>
   );
 }
 
-function abilityContent(t: Texts, { kin }: Character, { kind, wpCost }: Ability): Content {
-  const isInnateOfKin = kind === "innate" && kin.trim() !== "";
-  return { kind: isInnateOfKin ? [t.card.innate, kin.trim()] : [t.card[kind]], values: [[t.pools.wp, orDash(wpCost)]] };
+const skillName = (key: SkillKey, language: Language) => SKILLS.find((skill) => skill.key === key)!.name[language];
+
+/** What a heroic ability asks for, without the character's own value: "Axes or Swords 12". */
+export function requirementText(t: Texts, language: Language, { requirement }: HeroicEntry): string {
+  if (!requirement) return t.card.noRequirement;
+  if ("anyOf" in requirement) return `${t.card.anySkill[requirement.anyOf]} ${requirement.min}`;
+  const names = requirement.skills.map((key) => skillName(key, language));
+  return `${new Intl.ListFormat(language, { type: "disjunction" }).format(names)} ${requirement.min}`;
+}
+
+function Requirement({ character, ability }: { character: Character; ability: HeroicEntry }) {
+  const { language, texts: t } = useLanguage();
+  const text = requirementText(t, language, ability);
+  const { requirement } = ability;
+  // the sheet has no magic schools to hold against the requirement
+  if (!requirement || ("anyOf" in requirement && requirement.anyOf === "magicSchool")) return text;
+  const { best, met } = checkRequirement(character.skills, ability);
+  const isNamed = "skills" in requirement && requirement.skills.length === 1;
+  const nameBefore = best && !isNamed ? `${skillName(best.key, language)} ` : "";
+  return (
+    <>
+      {text} <OwnValue character={character} value={best ? `${nameBefore}${best.value}` : undefined} met={met === "yes"} />
+    </>
+  );
+}
+
+function catalogCost(t: Texts, wp: HeroicEntry["wp"]): string {
+  if (wp === "none") return "—";
+  return wp === "variable" ? t.sheet.variableCost : String(wp);
+}
+
+/** The sheet's cost, which counts; beside it the rulebook's where the two differ, a word counting in every language. */
+function AbilityCost({ wpCost, wp }: { wpCost: string; wp: HeroicEntry["wp"] }) {
+  const t = useTexts();
+  const cost = orDash(wpCost);
+  const isRulebooks = Object.values(TEXTS).some((texts) => catalogCost(texts, wp) === cost.trim().toLowerCase());
+  if (isRulebooks) return cost;
+  const inRulebook = typeof wp === "number" ? `${wp} ${t.pools.wp}` : catalogCost(t, wp);
+  return (
+    <>
+      {cost} <span className={MUTED_XS}>{t.card.inRulebook(inRulebook)}</span>
+    </>
+  );
+}
+
+function abilityContent(t: Texts, character: Character, { name, kind, wpCost }: Ability): Content {
+  const kin = character.kin.trim();
+  // no catalog knows the innate abilities, whatever they are called
+  if (kind === "innate") return { kind: kin ? [t.card.innate, kin] : [t.card.innate], values: [[t.pools.wp, orDash(wpCost)]] };
+  const catalog = findHeroic(name);
+  if (!catalog) return { kind: [t.card.heroic], values: [[t.pools.wp, orDash(wpCost)]] };
+  return {
+    kind: [t.card.heroic],
+    values: [
+      [t.pools.wp, <AbilityCost wpCost={wpCost} wp={catalog.wp} />],
+      [t.card.requirement, <Requirement character={character} ability={catalog} />],
+    ],
+    catalog,
+  };
 }
 
 function weaponContent({ sheet: t }: Texts, weapon: Weapon): Content {

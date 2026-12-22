@@ -95,6 +95,18 @@ export const de = {
     innate: "Angeborene Fähigkeit",
     heroic: "Heroisches Talent",
     rating: "Rüstungswert",
+    requirement: "Voraussetzung",
+    noRequirement: "keine",
+    anySkill: {
+      weapon: "Beliebige Waffenfertigkeit",
+      meleeWeapon: "Beliebige Nahkampfwaffenfertigkeit",
+      strMeleeWeapon: "Beliebige Nahkampfwaffenfertigkeit auf STÄ",
+      magicSchool: "Beliebige Magieschule",
+    },
+    you: "Du",
+    met: "erfüllt",
+    notMet: "nicht erfüllt",
+    inRulebook: (value: string) => `Grundregelwerk: ${value}`,
   },
   sheet: {
     character: "Charakter",

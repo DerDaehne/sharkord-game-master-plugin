@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
+import { findHeroic } from "../../content";
 import type { Character, Skill } from "../../contract";
 import { sampleCharacter } from "../sample-character";
 import { installSdkMock, installUiMock, resetUserData, setUserData } from "../sdk-mock";
@@ -99,6 +100,63 @@ test.each([
   const card = cardOf(nils, kind, index, name);
   expect(readCard(card)).toEqual([...shown]);
   expect(textsOf(card, "p").slice(1)).toEqual(["No short text for this entry."]);
+});
+
+const heroic = (name: string, wpCost = "3") => ({ name, kind: "heroic" as const, wpCost });
+/** a character with this one heroic ability and these skills */
+const talented = (name: string, skills: Skill[], wpCost?: string) => ({ ...nils, skills, abilities: [heroic(name, wpCost)] });
+const valueOf = (card: ParentNode, label: string) => Array.from(card.querySelectorAll("dt")).find((term) => term.textContent === label)?.nextElementSibling;
+
+test.each([
+  ["one skill, a point short", "Companion", [skill("Hunting & Fishing", { value: 11 })], "Hunting & Fishing 12 (Asta: 11 ✗not met)"],
+  ["one skill, just enough", "Companion", [skill("Jagen & Fischen", { value: 12 })], "Hunting & Fishing 12 (Asta: 12 ✓met)"],
+  ["one skill the sheet lacks", "Companion", [skill("Bows", { value: 18 })], "Hunting & Fishing 12 (Asta: —)"],
+  ["either of two skills", "Double Slash", [skill("Axes", { value: 9 }), skill("Schwerter", { value: 13 })], "Axes or Swords 12 (Asta: Swords 13 ✓met)"],
+  ["a kind of skill", "Defensive", [skill("Bows", { value: 18 }), skill("Knives", { value: 0 })], "Any melee weapon skill 12 (Asta: Knives 0 ✗not met)"],
+  ["a kind the sheet lacks", "Defensive", [skill("Bows", { value: 18 })], "Any melee weapon skill 12 (Asta: —)"],
+  ["any weapon", "Veteran", [skill("Bows", { value: 12 })], "Any weapon skill 12 (Asta: Bows 12 ✓met)"],
+  ["a melee skill on STR", "Massive Blow", [skill("Knives", { value: 18 }), skill("Hammers", { value: 12 })], "Any STR-based melee weapon skill 12 (Asta: Hammers 12 ✓met)"],
+  ["a magic school, which the sheet does not have", "Master Spellcaster", [skill("Bows", { value: 18 })], "Any magic school 12"],
+  ["nothing", "Battle Cry", [skill("Bows")], "none"],
+])("a requirement of %s reads with the character's own value and a sign", (_what, name, skills, text) => {
+  expect(valueOf(cardOf(talented(name, skills), "ability", 0, name), "Requirement")?.textContent).toBe(text);
+});
+
+test("a screen reader hears the word in place of the sign", () => {
+  const met = valueOf(cardOf(talented("Companion", [skill("Hunting & Fishing")]), "ability", 0, "Companion"), "Requirement")!;
+  expect([textsOf(met, '[aria-hidden="true"]'), textsOf(met, ".sr-only")]).toEqual([["✓"], ["met"]]);
+});
+
+test("a character without a name is addressed", () => {
+  const card = cardOf({ ...talented("Companion", [skill("Hunting & Fishing", { value: 11 })]), name: " " }, "ability", 0, "Companion");
+  expect(valueOf(card, "Requirement")?.textContent).toBe("Hunting & Fishing 12 (You: 11 ✗not met)");
+  act(() => setUserData({ language: "de" }));
+  expect(valueOf(card, "Voraussetzung")?.textContent).toBe("Jagen & Fischen 12 (Du: 11 ✗nicht erfüllt)");
+});
+
+test.each([
+  ["Double Slash", " 3 ", " 3 ", undefined],
+  ["Double Slash", "2", "2 Rulebook: 3 WP", "Rulebook: 3 WP"],
+  ["Double Slash", "", "— Rulebook: 3 WP", "Rulebook: 3 WP"],
+  ["Catlike", "Variabel", "Variabel", undefined],
+  ["Catlike", "variable", "variable", undefined],
+  ["Catlike", "1", "1 Rulebook: variable", "Rulebook: variable"],
+  ["Focused", "", "—", undefined],
+  ["Focused", "—", "—", undefined],
+  ["Focused", "1", "1 Rulebook: —", "Rulebook: —"],
+])("%s with the cost %p on the sheet reads %p", (name, wpCost, text, muted) => {
+  const cost = valueOf(cardOf(talented(name, [], wpCost), "ability", 0, name), "WP")!;
+  expect([cost.textContent, cost.querySelector(".text-muted-foreground")?.textContent]).toEqual([text, muted]);
+});
+
+test("a heroic ability of the catalog has its cost, requirement, short text and page; an innate one of the same name has none of them", () => {
+  const character = { ...talented("Double Slash", [skill("Axes", { value: 12 })]), kin: "" };
+  const known = cardOf(character, "ability", 0, "Double Slash");
+  expect(readCard(known)).toEqual(["Double Slash", "Heroic ability", "WP 3", "Requirement Axes or Swords 12 (Asta: Axes 12 ✓met)"]);
+  expect(textsOf(known, "p").slice(1)).toEqual([findHeroic("Double Slash")!.text.en, "Rulebook p. 36 (German edition)"]);
+  const innate = cardOf({ ...character, abilities: [{ name: "Double Slash", kind: "innate", wpCost: "2" }] }, "ability", 0, "Double Slash");
+  expect(readCard(innate)).toEqual(["Double Slash", "Innate ability", "WP 2"]);
+  expect(textsOf(innate, "p").slice(1)).toEqual(["No short text for this entry."]);
 });
 
 test("without a kin an innate ability's kind stands alone, and blank names and values have a stand-in", () => {
@@ -308,17 +366,30 @@ test.each([640, 639])("at %p px a changed value of the same entry shows in the o
   expect(readCard(region(scroller)!).slice(0, 3)).toEqual(["Bows", "Skill · AGL", "Value 17"]);
 });
 
+test.each([640, 639])("at %p px a new value of the skill an open card asks for changes number and sign", async (width) => {
+  const { scroller, show } = openView(width, { character: talented("Companion", [skill("Hunting & Fishing", { value: 11 })]) });
+  await press(entry(scroller, "Companion"));
+  const requirement = () => valueOf(region(scroller)!, "Requirement")?.textContent;
+  expect(requirement()).toBe("Hunting & Fishing 12 (Asta: 11 ✗not met)");
+  show(talented("Companion", [skill("Hunting & Fishing", { value: 12 })]));
+  expect(requirement()).toBe("Hunting & Fishing 12 (Asta: 12 ✓met)");
+});
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((file) => (file.isDirectory() ? sourceFiles(join(dir, file.name)) : [join(dir, file.name)]));
 }
 
 // The host's Tailwind generates only the classes that occur in its ui sources.
-test.each([640, 639])("at %p px every class with a card open occurs in the host's ui sources", async (width) => {
+test.each([
+  [640, "Sneaking"],
+  [639, "Sneaking"],
+  [640, "Companion"],
+])("at %p px every class with the card of %s open occurs in the host's ui sources", async (width, name) => {
   const uiDir = join(import.meta.dir, "../../../.repos/sharkord/packages/ui/src");
   if (!existsSync(uiDir)) throw new Error(`HOST_SOURCES_MISSING: ${uiDir} does not exist; run \`bun run setup\` to check out the pinned host sources`);
   const hostTokens = new Set(sourceFiles(uiDir).flatMap((path) => readFileSync(path, "utf8").split(/[\s'"`{}()]+/)));
-  const { scroller } = openView(width);
-  await press(entry(scroller, "Sneaking"));
+  const { scroller } = openView(width, { character: { ...nils, abilities: [heroic("Companion", "")] } });
+  await press(entry(scroller, name));
   const classes = Array.from(scroller.querySelectorAll("[class]")).flatMap((element) => Array.from(element.classList));
   expect(classes).toContain("text-muted-foreground");
   expect([...new Set(classes)].filter((token) => !hostTokens.has(token))).toEqual([]);
@@ -334,5 +405,23 @@ test.each([640, 639])("at %p px the card reads in German, and no English text is
   expect(readCard(region(scroller)!)).toEqual(["Heimlichkeit", "Fertigkeit · GEW", "Wert 14", "Attribut GEW 15", "Geübt ●geübt"]);
   expect(textsOf(region(scroller)!, "p").at(-1)).toBe("Grundregelwerk S. 34 (deutsche Ausgabe)");
   expect(textsOf(region(scroller)!, "button")).toEqual(width === 640 ? [] : ["Zurück"]);
+  expect(englishIn(shownTexts(scroller))).toEqual([]);
+});
+
+test("a heroic ability's card reads in German, and no English text is left", async () => {
+  setUserData({ language: "de" });
+  const character = { ...nils, skills: [skill("Knives", { value: 12 })], abilities: [heroic("Defensive", "2"), heroic("Double Slash")] };
+  const { scroller } = openView(640, { character });
+  await press(entry(scroller, "Defensive"));
+  expect(readCard(region(scroller)!)).toEqual([
+    "Defensive",
+    "Heroisches Talent",
+    "WP 2 Grundregelwerk: 3 WP",
+    "Voraussetzung Beliebige Nahkampfwaffenfertigkeit 12 (Asta: Messer 12 ✓erfüllt)",
+  ]);
+  expect(["Defensive", "Double Slash"].map((name) => entry(scroller, name)!.textContent)).toEqual([
+    "Defensive Beliebige Nahkampfwaffenfertigkeit 122 WP",
+    "Double Slash Äxte oder Schwerter 123 WP",
+  ]);
   expect(englishIn(shownTexts(scroller))).toEqual([]);
 });
