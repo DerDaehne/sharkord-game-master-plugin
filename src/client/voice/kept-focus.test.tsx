@@ -106,6 +106,28 @@ test("the focus passes over neighbours that go at the same time, and follows an 
   expect([passed, focusedName()]).toEqual([arrow("Eel"), arrow("Owl")]);
 });
 
+test("an entry that joined the list after the focus came counts as a neighbour", async () => {
+  const { with: having } = LISTS[0]!;
+  await openTab("Skills", having(["Ant", "Dog"]));
+  focusOn(arrow("Dog"));
+  await pushed(having(["Ant", "Bee", "Dog"]));
+  await pushed(having(["Ant", "Bee", "Eel"]));
+  expect(focusedName()).toBe(arrow("Eel"));
+});
+
+test("a focus that moves to the chat just as its entry goes stays in the chat", async () => {
+  const { with: having } = LISTS[0]!;
+  await openTab("Skills", having(["Ant", "Bee"]));
+  const chat = document.body.appendChild(document.createElement("input"));
+  focusOn(arrow("Bee"));
+  act(() => {
+    chat.focus();
+    sdk.push({ type: "character", character: having(["Ant"]), active: true });
+  });
+  await act(async () => {});
+  expect([named(arrow("Bee")) === undefined, document.activeElement === chat]).toEqual([true, true]);
+});
+
 test("the arrow takes the focus without scrolling the sheet", async () => {
   const { with: having } = LISTS[0]!;
   await openTab("Skills", having(["Ant", "Bee"]));
@@ -137,16 +159,16 @@ test("in the gear a removed entry's Undo row is passed over", async () => {
   expect([named("Undo: Bee removed") === undefined, focusedName()]).toEqual([false, arrow("Cat")]);
 });
 
-test("two entries of the same name are two rows, and one of them going leaves the other", async () => {
+test("two entries of the same name are two rows, and one of them going leaves the other, also when the order changes", async () => {
   const { with: having } = LISTS[2]!;
   await openTab("Fight", having(["Ant", "Ant", "Bee"]));
   const rows = () => Array.from(panel()!.querySelectorAll("li"), (row) => row.querySelector("[data-card]")!.getAttribute("aria-label"));
   const both = rows();
-  await pushed(having(["Ant", "Bee"]));
-  expect([both, rows()]).toEqual([[arrow("Ant"), arrow("Ant"), arrow("Bee")], [arrow("Ant"), arrow("Bee")]]);
+  await pushed(having(["Bee", "Ant"]));
+  expect([both, rows()]).toEqual([[arrow("Ant"), arrow("Ant"), arrow("Bee")], [arrow("Bee"), arrow("Ant")]]);
 });
 
-const pushButton = (name: string) => Array.from(sheet()!.querySelectorAll<HTMLButtonElement>("[data-keeps-focus] button")).find((button) => button.textContent === name);
+const pushButton = (name: string) => Array.from(sheet()!.querySelectorAll<HTMLButtonElement>('[role="group"] button')).find((button) => button.textContent === name);
 
 test("a push button that goes hands the focus to the tab, whether its condition was set elsewhere or it was used", async () => {
   const character = LISTS[0]!.with(["Ant"]);
