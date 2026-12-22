@@ -5,7 +5,9 @@ import type { GameMasterContract, InitiativeProps } from "../contract";
 const callAction = createCallAction<GameMasterContract>();
 
 // The combat of the viewer's voice channel, shared by every component: one
-// snapshot per channel, then pushes, each of which carries the whole combat.
+// snapshot per channel, then pushes, each of which carries the whole combat. The
+// server also pushes on every join, so a snapshot refused before the join or
+// missed changes after a reconnect are made up for.
 let combat: InitiativeProps | null = null;
 let loadedChannelId: number | undefined;
 let loadRun = 0;
@@ -45,7 +47,7 @@ function showChannel(channelId: number | undefined) {
 async function load(channelId: number) {
   const run = loadRun;
   const snapshot = await callAction("combat.state", { channelId }).catch((error: unknown) => {
-    console.warn("Game Master: the running combat could not load; it shows with its next change.", error);
+    console.warn("Game Master: the running combat could not load; it shows with the next push.", error);
     return null;
   });
   if (run === loadRun) show(snapshot);
