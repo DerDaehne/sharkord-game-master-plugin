@@ -145,9 +145,9 @@ test("a picked skill that left the sheet counts as none until another is picked"
 
 test("where the browser refuses its storage the picked skill holds while the sheet is open, over the weapon's card too", async () => {
   const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage")!;
-  await openFight();
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => { throw new Error("SecurityError"); } });
   try {
+    await openFight();
     await pick("bows");
     await click(named("Card: Family blade"));
     expect(card()!.textContent).toContain("Attack · Bows 12");
