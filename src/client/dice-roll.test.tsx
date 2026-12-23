@@ -115,3 +115,18 @@ test("the dice card of a rest says in the reader's language which points it give
   resetUserData();
   expect([english, german]).toEqual(["HP3=3", "TP3=3"]);
 });
+
+test("a card taken back says so in the reader's language and still shows the roll", () => {
+  const check = { value: 14, rolls: [7], keptIndex: 0, outcome: "success" };
+  const texts = (props: object) => {
+    act(() => root.render(<CheckRoll props={{ ...check, ...props }} messageId={1} channelId={1} />));
+    const checkText = container.textContent;
+    act(() => root.render(<DiceRoll props={{ ...roll("2d6+1", alternating()), ...props }} messageId={1} channelId={1} />));
+    return [checkText, container.textContent];
+  };
+  const plain = texts({});
+  expect(texts({ takenBack: true })).toEqual(plain.map((text) => `Taken back${text}`));
+  act(() => setUserData({ language: "de" }));
+  expect(texts({ takenBack: true })[1]).toStartWith("Zurückgenommen");
+  act(() => resetUserData());
+});
