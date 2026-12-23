@@ -27,6 +27,7 @@ import { DRAFT_ATTRIBUTE, ValueField } from "./voice/value-field";
 import { NumberSent, useWaitingClick } from "./voice/waiting-click";
 
 export const HOTKEY_ID = "toggle-character-sheet";
+const TEXT_FIELD = 'input, textarea, [contenteditable="true"]';
 
 // Wide enough for the sheet's left column; the voice and user bars in the sidebar stay free at 1280 px.
 const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`, maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING, outlineStyle: "none" };
@@ -63,9 +64,10 @@ export function VoiceSheet() {
     else cardEscape.current?.(event);
   };
   // Radix would focus the first control, the language switch, where an arrow key meant to scroll changes the language.
+  // Someone typing in the chat opened it with the hotkey and types on.
   const focusSheet = (event: Event) => {
     event.preventDefault();
-    contentRef.current?.focus();
+    if (!document.activeElement?.closest(TEXT_FIELD)) contentRef.current?.focus();
   };
   // Without a SheetTrigger Radix hands the focus back to nothing. It goes to the button only from
   // inside the sheet, so a hotkey pressed while typing in the chat leaves the focus there.

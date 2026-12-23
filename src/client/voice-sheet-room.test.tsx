@@ -140,6 +140,18 @@ test.each([
   expect([room()[0], styleOf(".row").display === "grid"]).toEqual([0, false]);
 });
 
+test("the hotkey leaves the focus and the text in the chat field, on opening and on closing", async () => {
+  await joinVoice(1280);
+  const chat = at("main [contenteditable]");
+  chat.focus();
+  let blurs = 0;
+  chat.addEventListener("blur", () => blurs++);
+  await hotkey();
+  expect([document.querySelector("[data-sheet]") !== null, document.activeElement === chat]).toEqual([true, true]);
+  await hotkey();
+  expect([document.querySelector("[data-sheet]") !== null, document.activeElement === chat, blurs, chat.textContent]).toEqual([false, true, 0, "half a sentence"]);
+});
+
 test("the pinned host still draws what the rules look for", () => {
   const client = join(import.meta.dir, "../../.repos/sharkord/apps/client");
   if (!existsSync(client)) throw new Error(`HOST_SOURCES_MISSING: ${client} does not exist; run \`bun run setup\` to check out the pinned host sources`);
