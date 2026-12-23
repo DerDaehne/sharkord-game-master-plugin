@@ -49,6 +49,11 @@ const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" | "dea
 const callDamage = (payload: Extract<RollPayload, { kind: "damage" }>) => callAction("roll", payload) as Promise<DiceResult>;
 const callRest = (request: RestRequest) => callAction("roll", { kind: "rest", ...request }) as Promise<RestResult>;
 
+/** The host's refusal for a player without the right to roll, in English only and without a code. Reworded there, it shows as the host sends it. */
+const HOST_REFUSAL = "This action is not available.";
+/** Why a roll or rest was refused, as the server says it; the host's own refusal in the sheet's language. */
+export const rollErrorText = (t: Texts, error: string) => t.voice.notRolled(error === HOST_REFUSAL ? t.voice.noRollRight : error);
+
 export type SkillRollsState = ReturnType<typeof useSkillRolls>;
 
 /**

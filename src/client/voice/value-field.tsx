@@ -6,7 +6,7 @@ import { useTexts } from "../language";
 import { commitPool, Meter, saveLock, ToggleButton } from "../sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "../sheet/fields";
 import { columnStyle, errorStyle, lineStyle, lockedStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./parts";
-import { CONDITIONS, RollResult, type RollResultProps, type SkillRollsState } from "./rolls";
+import { CONDITIONS, rollErrorText, RollResult, type RollResultProps, type SkillRollsState } from "./rolls";
 import { NumberSent } from "./waiting-click";
 
 // On a low window it scrolls in itself, so what is below stays reachable.
@@ -97,10 +97,9 @@ function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
       {hasError && (
         <div ref={errors} style={rollErrorsStyle}>
           <SaveError error={saveError} />
-          {/* the server's message as it came, behind the client's own prefix */}
           {rolls.error && (
             <p role="alert" style={errorStyle}>
-              {t.voice.notRolled(rolls.error)}
+              {rollErrorText(t, rolls.error)}
             </p>
           )}
         </div>

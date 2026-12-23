@@ -134,8 +134,9 @@ with different languages see the same character.
   needed as well). Both are open to everyone with "Use plugins" until you pick
   "Specific roles"; the server owner always has both. The commands stay offered to
   everyone with "Use plugins"; a player without "Roll dice" gets "This command is
-  not available." for `/roll` and `/check`, and "This action is not available." in
-  the character sheet, both in English only, as they come from Sharkord.
+  not available." for `/roll` and `/check`, in English only, as it comes from
+  Sharkord. The character sheet says in its own language that the player may not
+  roll and has to ask an admin for "Roll dice".
 - **Rolls and combat need a channel.** In a direct message `/roll` and
   `/check` answer with `ROLL_IN_DM` and `/combat` with `COMBAT_IN_DM`, and
   nothing is posted; a roll with `secret` and `/help-gamemaster` work there too.

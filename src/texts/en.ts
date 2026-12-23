@@ -227,6 +227,8 @@ export const en = {
     rolled: (what: string, value: number) => `Rolled ${what} (${value})`,
     pushed: (what: string, condition: string) => `Pushed ${what}, took ${condition}`,
     notRolled: (error: string) => `Not rolled: ${error}`,
+    /** behind "Not rolled:"; the right's name is English on the host's page in either language */
+    noRollRight: "you are not allowed to roll on this server. Ask an admin of the server for the permission “Roll dice”.",
     allConditionsActive: "All conditions are active, so this roll cannot be pushed.",
     pushPrompt: "Push the roll and take a condition:",
     demonNoPush: "A Demon cannot be pushed.",

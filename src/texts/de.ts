@@ -220,6 +220,7 @@ export const de = {
     rolled: (what: string, value: number) => `${what} (${value}) gewürfelt`,
     pushed: (what: string, condition: string) => `${what} strapaziert, Zustand ${condition}`,
     notRolled: (error: string) => `Nicht gewürfelt: ${error}`,
+    noRollRight: "Du darfst auf diesem Server nicht würfeln. Bitte einen Admin des Servers um das Recht „Roll dice“.",
     allConditionsActive: "Alle Zustände sind aktiv, darum lässt sich dieser Wurf nicht strapazieren.",
     pushPrompt: "Strapaziere den Wurf und nimm einen Zustand:",
     demonNoPush: "Ein Dämon lässt sich nicht strapazieren.",
