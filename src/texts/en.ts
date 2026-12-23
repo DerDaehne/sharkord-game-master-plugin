@@ -244,7 +244,10 @@ export const en = {
     undo: "Undo",
     removeNamed: (name: string) => `Remove ${name}`,
     undoRemoved: (name: string) => `Undo: ${name} removed`,
-    changedMeanwhile: "Changed in the meantime – please try again.",
+    /** behind "Not saved:"; `field` as the sheet names it */
+    changedMeanwhile: (field: string) => `${field} changed in the meantime – please try again.`,
+    /** behind "Not saved:"; a click that waited for a typed number, and the button is gone or does something else by now */
+    clickTooLate: (button: string) => `“${button}” came too late.`,
     notesSaved: "Saved",
     notesSaving: "Saving…",
     saveAgain: "Try again",

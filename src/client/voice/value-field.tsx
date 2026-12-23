@@ -56,7 +56,7 @@ export function ValueField({ character, busy, saveError, rolls, onChange, onSet 
         pool={character.hp}
         busy={busy}
         onStep={(current) => onChange({ hp: { current } })}
-        onSet={(current) => onSet({ hp: { current } })}
+        onSet={(current, over) => onSet({ hp: { current } }, { hp: { current: over } })}
       />
       {character.hp.current === 0 && <DeathRollCircles rolls={character.deathRolls} busy={busy} onChange={onChange} />}
       <PoolRow
@@ -65,7 +65,7 @@ export function ValueField({ character, busy, saveError, rolls, onChange, onSet 
         pool={character.wp}
         busy={busy}
         onStep={(current) => onChange({ wp: { current } })}
-        onSet={(current) => onSet({ wp: { current } })}
+        onSet={(current, over) => onSet({ wp: { current } }, { wp: { current: over } })}
       />
       <ConditionToggles conditions={character.conditions} busy={busy} onChange={onChange} />
       <RollPlace conditions={character.conditions} saveError={saveError} rolls={rolls} />
@@ -185,7 +185,7 @@ type PoolRowProps = {
   pool: Pool;
   busy: boolean;
   onStep: (current: number) => void;
-  onSet: (current: number) => Promise<unknown>;
+  onSet: PoolInputProps["onSet"];
 };
 
 // The server refuses a value below 0 or above max, so those buttons send nothing.
@@ -210,7 +210,7 @@ function PoolRow({ label, meterLabel, pool, busy, onStep, onSet }: PoolRowProps)
   );
 }
 
-type PoolInputProps = { id: string; pool: Pool; /** `over` is the saved value the typing began on, which another one may have replaced since */ onSet: (current: number, over: number) => Promise<unknown> };
+type PoolInputProps = { id: string; pool: Pool; /** `over` is the value the typing began on, which another one may have replaced since */ onSet: (current: number, over: number) => Promise<unknown> };
 
 /**
  * The pool's current value to type over. A typed text is a draft that Enter or leaving the field sets and
@@ -219,20 +219,21 @@ type PoolInputProps = { id: string; pool: Pool; /** `over` is the saved value th
 export function PoolInput({ id, pool, onSet }: PoolInputProps) {
   const numberSent = useContext(NumberSent);
   const [draft, setDraft] = useState<string>();
+  /** what the field showed when the typing began: the saved value, or one still on its way, which the server has by the time the next one arrives */
   const [draftOver, setDraftOver] = useState(pool.current);
   /** a value on its way, shown until its answer or a change of the saved value it was sent over */
   const [sent, setSent] = useState<{ value: number; over: number }>();
+  const shown = sent?.over === pool.current ? sent.value : pool.current;
   // The draft ends here, so the blur that follows Enter finds none and sends nothing.
   const commit = () => {
     if (draft === undefined) return;
     setDraft(undefined);
-    const value = commitPool(draft, pool.current, pool.max);
+    const value = commitPool(draft, shown, pool.max);
     if (value === undefined) return;
     setSent({ value, over: pool.current });
     const answer = onSet(value, draftOver).finally(() => setSent(undefined));
     numberSent(answer);
   };
-  const shown = sent?.over === pool.current ? sent.value : pool.current;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Enter") commit();
     if (event.key === "Escape") setDraft(undefined);
@@ -249,7 +250,7 @@ export function PoolInput({ id, pool, onSet }: PoolInputProps) {
       style={pool.max > 999 ? wideInputStyle : poolInputStyle}
       {...(differs && { [DRAFT_ATTRIBUTE]: "" })}
       onChange={(event) => {
-        if (draft === undefined) setDraftOver(pool.current);
+        if (draft === undefined) setDraftOver(shown);
         setDraft(event.currentTarget.value);
       }}
       onBlur={commit}

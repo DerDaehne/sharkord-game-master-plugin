@@ -415,7 +415,7 @@ test("the voice sheet's Gear tab is German, with a removed entry, a change that 
   sdk.answers["char.update"] = async () => Promise.reject(new Error(`CHAR_CHANGED: ${TEXTS.de.server.characters.changed}`));
   sdk.answers["char.get"] = async () => ({ ...asta, gear: [] });
   await click(buttonNamed(gear, "Rückgängig"));
-  expect(textsOf(sheet, '[role="alert"]')).toEqual(["Inzwischen geändert – bitte noch einmal."]);
+  expect(textsOf(sheet, '[role="alert"]')).toEqual(["Nicht gespeichert: Gepäck inzwischen geändert – bitte noch einmal."]);
   await click(sheet.querySelectorAll('[role="tab"]')[0]);
   await click(sheet.querySelectorAll('[role="tab"]')[2]);
   expect(gear.textContent).toContain("Noch nichts im Gepäck.");
@@ -529,7 +529,7 @@ test("a quick change of a condition shows the German name and sends the conditio
   const voice = await openVoiceSheet([asta]);
   await click(buttonNamed(voice.querySelector("[data-sheet] section")!, "Benommen"));
 
-  expect(sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update")).toEqual([{ characterId: asta.id, patch: { conditions: { dazed: false } } }]);
+  expect(sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update")).toEqual([{ characterId: asta.id, patch: { conditions: { dazed: false } }, expected: { conditions: { dazed: true } } }]);
 });
 
 test("the voice sheet's other states are German: no active character, no skill, no channel, voice chat, hotkeys off", async () => {

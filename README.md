@@ -435,8 +435,9 @@ up as described under Requirements, and the plugin switched on.
    coin's number can also be typed over, as "HP" can. "Remove" takes an item out
    and leaves "Undo" in its row until you change the tab or close the panel. "Add
    item" suggests names while you type; Enter or "Add" puts the item in, or counts
-   one up if you have it already. If the game master changed the same thing just
-   before you, nothing is saved: the panel says "Changed in the meantime – please
+   one up if you have it already. If a rest, a roll or the game master
+   changed the same value just before you, in any tab, your change is not saved over
+   it: the panel says, for example, "Not saved: HP changed in the meantime – please
    try again." and shows the new state. In the tab "Notes" you write straight into
    the field, up to 4000 characters. It saves by itself a second after the last
    key and at once when you leave the field, change the tab or close the panel; the

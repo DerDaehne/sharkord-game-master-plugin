@@ -21,6 +21,13 @@ export function withPatch<T extends CharacterPatch>(base: T, patch: CharacterPat
   return result as T;
 }
 
+/** What `base` holds in the fields and subfields that `patch` names: the `expected` of a change made from `base`. */
+export function valuesUnder(base: CharacterPatch, patch: CharacterPatch): CharacterPatch {
+  const [values, changes] = [base, patch] as Record<string, any>[];
+  const under = (key: string) => (key in MERGED_OBJECTS ? Object.fromEntries(Object.keys(changes![key]).map((field) => [field, values![key][field]])) : values![key]);
+  return Object.fromEntries(Object.keys(patch).map((key) => [key, under(key)]));
+}
+
 /**
  * What of `patch` a successful save of `sent` leaves unsaved: an entry goes only while it still holds the very value sent,
  * MergedObjectKey objects per subfield; a list edited since stays whole.

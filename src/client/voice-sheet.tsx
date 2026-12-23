@@ -5,7 +5,8 @@ import { HotkeyInput } from "@sharkord/ui/src/components/hotkey-input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@sharkord/ui/src/components/sheet";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import manifest from "../../manifest.json";
-import type { CharacterView } from "../contract";
+import type { CharacterPatch, CharacterView } from "../contract";
+import { valuesUnder } from "./character-list";
 import { characterActions, useCharacters, type CharactersState } from "./characters-store";
 import { useLanguage, useTexts } from "./language";
 import { LanguageSwitch } from "./language-choice";
@@ -15,7 +16,7 @@ import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 import { useKeptFocus } from "./voice/kept-focus";
 import { useNotesDraft } from "./voice/notes-draft";
-import { CardOpener, errorStyle, lineStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
+import { CardOpener, errorStyle, lineStyle, mutedStyle, nameRefused, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
 import { useGearChanges } from "./voice/gear-tab";
 import { RestButton, RestCard } from "./voice/rest-card";
 import { RollSetup, useSkillRolls } from "./voice/rolls";
@@ -125,7 +126,7 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   useKeptFocus(content);
   const [tab, setTab] = useVoiceTab();
   // The sheet has one place for errors, not one per field, so each keeps the name of its field.
-  const { run, reset, busy, formError } = useActionErrors({});
+  const { run, fail, reset, busy, formError } = useActionErrors({});
   const notes = useNotesDraft(active?.id);
   // Also in the Notes tab: its own line is out of view in a low window, and the text would wait unnoticed.
   const notesWait = notes?.error !== undefined || notes?.conflict;
@@ -137,6 +138,10 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
   const send = (work: () => Promise<unknown>) => {
     if (!busy) void run(work);
   };
+  // Every value sent is a fixed one, counted from what the sheet shows. A rest, a roll or the game master may have changed that
+  // since; saved over it, the value would take their change back. So each names what it was counted from, and is refused with a message.
+  const change = (id: string, patch: CharacterPatch, expected: CharacterPatch) =>
+    characterActions.update(id, patch, expected).catch((error: unknown) => nameRefused(error, patch));
   const footer = (
     <>
       <PageButton onClose={onClose} />
@@ -164,8 +169,9 @@ function SheetBody({ status, characters, error: loadError, content, cardEscape, 
           footer={footer}
           busy={busy}
           saveError={error}
-          onChange={(patch) => send(() => characterActions.update(active.id, patch))}
-          onSet={(patch, expected) => run(() => characterActions.update(active.id, patch, expected))}
+          onChange={(patch) => send(() => change(active.id, patch, valuesUnder(active, patch)))}
+          onSet={(patch, expected) => run(() => change(active.id, patch, expected))}
+          onClickLost={(name) => fail(t.voice.clickTooLate(name))}
         />
       )}
       {!active && <SaveError error={error} />}
@@ -204,12 +210,12 @@ function Head({ active }: { active: CharacterView | undefined }) {
   );
 }
 
-type ActiveCharacterProps = ActiveProps & { cards: OpenCard; tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** below the tab's content, but not below a card */ footer: ReactNode };
+type ActiveCharacterProps = ActiveProps & { onClickLost: (name: string) => void; cards: OpenCard; tab: VoiceTab; onTab: (tab: VoiceTab) => void; /** below the tab's content, but not below a card */ footer: ReactNode };
 
-function ActiveCharacter({ character, cards, tab, onTab, footer, ...changes }: ActiveCharacterProps) {
+function ActiveCharacter({ character, cards, tab, onTab, footer, onClickLost, ...changes }: ActiveCharacterProps) {
   const rolls = useSkillRolls(character.id);
   const gear = useGearChanges(character, changes.busy, changes.onSet);
-  const { numberSent, onClickCapture } = useWaitingClick();
+  const { numberSent, onClickCapture } = useWaitingClick(onClickLost);
   const targetId = useId();
   const { Content, hasRolls }: TabEntry = VOICE_TABS[tab];
   const resting = cards.open?.kind === "rest";

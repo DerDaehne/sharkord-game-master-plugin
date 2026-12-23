@@ -109,7 +109,12 @@ const reading = (pool: "HP" | "WP") =>
   Array.from(sheet()?.querySelectorAll("span") ?? []).find((span) => span.textContent!.startsWith(`${pool} `))?.textContent;
 const alertText = () => sheet()?.querySelector('[role="alert"]')?.textContent;
 const sheetText = () => sheet()?.textContent ?? "";
-const updates = () => sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update");
+/** what each char.update asks for; what it was counted from, its `expected`, is in voice/stale-change.test.tsx */
+const updates = () =>
+  sdk.payloads.filter((_, index) => sdk.calls[index] === "char.update").map((payload) => {
+    const { expected, ...change } = payload as { characterId: string; patch: CharacterPatch; expected?: CharacterPatch };
+    return change;
+  });
 // a boolean: a failed match on an element prints the whole document
 const hasFocus = (element: Element | undefined) => element !== undefined && document.activeElement === element;
 const click = (target: HTMLElement | undefined) => act(async () => target!.click());

@@ -3,6 +3,7 @@ import { Button } from "@sharkord/ui/src/components/button";
 import { createContext, useContext, useId, type CSSProperties, type ReactNode } from "react";
 import { isCharChanged, type CharacterPatch, type CharacterView } from "../../contract";
 import type { Texts } from "../../texts";
+import { errorMessage } from "../character-list";
 import { useTexts } from "../language";
 import { cardButton, cardSection, cardTitle, Chevron, type CardKind } from "../sheet/card";
 
@@ -17,27 +18,35 @@ const headingStyle: CSSProperties = { fontSize: 15, fontWeight: 600, margin: 0 }
 // As high as the rest of its row, never higher: the rows without a button of their own would grow, and fewer of them would show.
 const cardButtonStyle: CSSProperties = { flex: "none", alignSelf: "stretch", width: 36, height: "auto" };
 
+const fieldNames = (t: Texts): { [Field in keyof CharacterPatch]: string } => ({
+  hp: t.pools.hp,
+  wp: t.pools.wp,
+  conditions: t.gm.conditions,
+  deathRolls: t.deathRolls.title,
+  coins: t.sheet.coins,
+  gear: t.voice.tabs.gear,
+  notes: t.sheet.notes,
+});
+
 /** The server's message with the field it is about ("gear[3].name: …") named as the sheet names it. */
-export function inPlayersWords(message: string, t: Texts) {
-  const fields: { [Field in keyof CharacterPatch]: string } = {
-    hp: t.pools.hp,
-    wp: t.pools.wp,
-    conditions: t.gm.conditions,
-    deathRolls: t.deathRolls.title,
-    coins: t.sheet.coins,
-    gear: t.voice.tabs.gear,
-    notes: t.sheet.notes,
-  };
-  return message.replace(/^(\w+)[\w.[\]]*(?=: )/, (path, field) => fields[field as keyof CharacterPatch] ?? path);
+export const inPlayersWords = (message: string, t: Texts) =>
+  message.replace(/^(\w+)[\w.[\]]*(?=: )/, (path, field) => fieldNames(t)[field as keyof CharacterPatch] ?? path);
+
+/** A change refused because another one came first says of itself only that: this puts the field it was for before it, for SaveError. */
+export function nameRefused(error: unknown, patch: CharacterPatch): never {
+  const message = errorMessage(error);
+  throw isCharChanged(message) ? new Error(`${Object.keys(patch)[0]}: ${message}`) : error;
 }
 
-// The server's message behind the client's own prefix; a change that came first gets a shorter line, as the new values show already.
+// The server's message behind the client's own prefix; a change that came first gets a shorter one, as the new values show already.
 export function SaveError({ error }: { error: string | undefined }) {
   const t = useTexts();
   if (!error) return null;
+  const [, field, refusal] = /^(\w+): (.+)$/s.exec(error) ?? [];
+  const message = isCharChanged(refusal) ? t.voice.changedMeanwhile(fieldNames(t)[field as keyof CharacterPatch]!) : inPlayersWords(error, t);
   return (
     <p role="alert" style={errorStyle}>
-      {isCharChanged(error) ? t.voice.changedMeanwhile : t.common.notSaved(inPlayersWords(error, t))}
+      {t.common.notSaved(message)}
     </p>
   );
 }
@@ -46,10 +55,10 @@ export type ActiveProps = {
   character: CharacterView;
   busy: boolean;
   saveError: string | undefined;
-  /** one step from the saved value; sends nothing while another change is on its way */
+  /** one step from the saved value, saved only while the server still holds that; sends nothing while another change is on its way */
   onChange: (patch: CharacterPatch) => void;
-  /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order; with `expected`, only over those values. Resolves to nothing when refused. */
-  onSet: (patch: CharacterPatch, expected?: CharacterPatch) => Promise<unknown>;
+  /** a fixed value, so it is sent whatever else is on its way: sending it twice changes nothing, and the server keeps the order; `expected` is what the player saw under it, and only over that it is saved. Resolves to nothing when refused. */
+  onSet: (patch: CharacterPatch, expected: CharacterPatch) => Promise<unknown>;
 };
 
 /** Keys for the rows of a list, by name and not by place: when an entry goes, the focus on another one stays with that one. */

@@ -31,27 +31,33 @@ export function useActionErrors(draft: object) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string>();
+  const failures = useRef(0);
   const reset = () => {
     setErrors({});
     setFormError(undefined);
   };
+  const fail = (message: string) => {
+    failures.current++;
+    const split = splitError(message, draft as CharacterView);
+    setErrors(split.errors);
+    setFormError(split.formError);
+  };
   const run = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true);
+    const before = failures.current;
     try {
       const result = await work();
-      reset();
+      // A failure while this one was on its way is another action's, and nobody has read it yet.
+      if (failures.current === before) reset();
       return result;
     } catch (error) {
-      const message = errorMessage(error);
-      const split = splitError(message, draft as CharacterView);
-      setErrors(split.errors);
-      setFormError(split.formError);
+      fail(errorMessage(error));
       return undefined;
     } finally {
       setBusy(false);
     }
   };
-  return { run, reset, busy, errors, formError };
+  return { run, fail, reset, busy, errors, formError };
 }
 
 type PatchEditorProps = {

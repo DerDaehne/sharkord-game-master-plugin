@@ -269,7 +269,7 @@ test("a change that came first is told in one line, the new list shows, and noth
   stored = { ...asta, gear: [ROPE, TORCH, LAMP, { name: "Magic ring", quantity: 1 }] };
   await click(named("Remove Rope"));
   expect([alertText(), shownRows(), names(stored.gear)]).toEqual([
-    "Changed in the meantime – please try again.",
+    "Not saved: Gear changed in the meantime – please try again.",
     ["Rope 2", "Torch 1", "Lamp 999", "Magic ring 1"],
     "Rope 2, Torch 1, Lamp 999, Magic ring 1",
   ]);
@@ -283,7 +283,7 @@ test("coins changed by another while a value is typed are not overwritten by it"
   stored = { ...asta, coins: { ...asta.coins, gold: 52 } };
   await pushCharacter(stored);
   await pressKey(field("Gold"), "Enter");
-  expect([alertText(), field("Gold").value, stored.coins.gold]).toEqual(["Changed in the meantime – please try again.", "52", 52]);
+  expect([alertText(), field("Gold").value, stored.coins.gold]).toEqual(["Not saved: Coins changed in the meantime – please try again.", "52", 52]);
 });
 
 test("a coin value typed on after a push still counts from where the typing began", async () => {

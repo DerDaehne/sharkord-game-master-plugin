@@ -202,7 +202,7 @@ test("another character made active meanwhile gets nothing of the waiting click,
   await answerNext();
   expect(sent()).toEqual([{ hp: { current: 7 } }]);
   await press(named("HP −1"));
-  expect(sdk.payloads.at(-1)).toEqual({ characterId: brann.id, patch: { hp: { current: 8 } } });
+  expect(sdk.payloads.at(-1)).toEqual({ characterId: brann.id, patch: { hp: { current: 8 } }, expected: { hp: { current: 9 } } });
 });
 
 test("a sheet closed and gone takes its waiting click with it, also when it is open again before the answer", async () => {
