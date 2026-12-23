@@ -359,8 +359,11 @@ up as described under Requirements, and the plugin switched on.
    limit this to some voice channels (see [Requirements](#requirements)).
 10. In the voice channel, press the "Character sheet" button at the bottom of the
    left sidebar, beside camera and screen share (not in the bar in the middle of
-   the voice channel). A panel opens on the right with your active character. Its
-   top part stays in place while the rest scrolls: "HP" and "WP" each with a
+   the voice channel). A panel opens on the right with your active character. In
+   a window of at least 1024 px the chat and Sharkord's settings move over for it,
+   so you can type and send beside it; below 1536 px the member list makes way
+   until you close the panel, and an open thread or voice chat moves below the
+   channel. Its top part stays in place while the rest scrolls: "HP" and "WP" each with a
    bar, the six conditions and the last roll's result. Type a number into "HP"
    or "WP" and press Enter or leave the field to set it (it is held to 0 and the
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each

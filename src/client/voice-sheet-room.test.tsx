@@ -129,7 +129,8 @@ test.each([
 });
 
 test.each([
-  ["no element beside the channel", () => at(".row").replaceChildren(at('[data-testid="left-sidebar"]'), at("main"))],
+  ["no panel for a thread or the voice chat", () => [".voice-chat", ".thread"].forEach((panel) => at(panel).remove())],
+  ["nothing beside the channel", () => at(".row").replaceChildren(at('[data-testid="left-sidebar"]'), at("main"))],
   ["a member list it cannot tell from a panel", () => void (at(".members").dataset.testid = "member-list")],
   ["another channel list", () => void delete at('[data-testid="left-sidebar"]').dataset.testid],
   ["no channel element", () => at("main").replaceWith(document.createElement("section"))],
