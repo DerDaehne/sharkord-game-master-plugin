@@ -14,6 +14,7 @@ import { useActionErrors } from "./patch-editor";
 import { CardLayer, useEscapeOf, useOpenCard, type EscapeRef, type OpenCard } from "./sheet/card";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "./sheet/fields";
 import { setVoiceSheetOpen, VOICE_SHEET_WIDTH } from "./voice-sheet-open";
+import { VoiceSheetRoom } from "./voice-sheet-room";
 import { useKeptFocus } from "./voice/kept-focus";
 import { useNotesDraft } from "./voice/notes-draft";
 import { CardOpener, errorStyle, lineStyle, mutedStyle, nameRefused, SaveError, SHEET_PADDING, type ActiveProps } from "./voice/parts";
@@ -88,6 +89,7 @@ export function VoiceSheet() {
       >
         <SheetIcon />
       </Button>
+      {open && <VoiceSheetRoom />}
       {/* Not modal: no overlay, and the voice controls, the user bar and the chat stay usable; a click there keeps it open.
           The host draws it outside the button's place, so it carries the language itself. */}
       <Sheet open={open} onOpenChange={toggle} modal={false}>

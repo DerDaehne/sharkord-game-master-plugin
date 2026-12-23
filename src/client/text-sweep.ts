@@ -52,6 +52,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Each text a user meets in the tree: every text node on its own, and every name, tooltip and placeholder. */
 export function shownTexts(root: Node): string[] {
   if (root.nodeType === Node.TEXT_NODE) return [root.nodeValue ?? ""];
+  if (root.nodeName === "STYLE") return [];
   const own =
     root instanceof Element ? ["aria-label", "title", "placeholder"].flatMap((name) => root.getAttribute(name) ?? []) : [];
   return [...own, ...Array.from(root.childNodes).flatMap(shownTexts)];
