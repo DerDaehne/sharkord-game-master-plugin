@@ -33,7 +33,7 @@ function setup(faces: number[] = []) {
   // The commands never change a character; roll.test.ts wires the real write path.
   fake.ctx.permissions.register(PLUGIN_PERMISSIONS);
   const languages = languagesOf(fake.ctx, () => fake.settings.language);
-  registerRoll(fake.ctx, { gmRoleId: () => gmRole.id, changeCharacter: async () => undefined, languages }, facesDie(...faces));
+  registerRoll(fake.ctx, { gmRoleId: () => gmRole.id, changeCharacter: async () => undefined, onActiveChanged: () => {}, languages }, facesDie(...faces));
   const run = (command: "roll" | "check", args: object, userId = PLAYER) =>
     fake.commands.get(command)!.executes({ userId, source: "chat", locale: "en", channelId: 5 } satisfies TInvokerContext, args);
   return { ...fake, gmRole, run };

@@ -109,7 +109,13 @@ export async function registerCharacters(ctx: Context, queue: WriteQueue) {
   ctx.events.on("setting:set", async ({ key }) => {
     if (key === VALUE_CHANNELS) await characters.refreshVoice();
   });
-  return { gmRoleId: () => settings.get("gmRole"), changeCharacter: characters.change, languages };
+  return {
+    gmRoleId: () => settings.get("gmRole"),
+    changeCharacter: characters.change,
+    /** `listener` hears of each user whose active character was switched or deleted */
+    onActiveChanged: (listener: (userId: number) => void) => void (characters.activeChanged = listener),
+    languages,
+  };
 }
 
 /** What registerCharacters hands to the other parts of the server. */
@@ -119,6 +125,7 @@ export type Characters = Awaited<ReturnType<typeof registerCharacters>>;
 class CharacterActions {
   private readonly store: CharacterStore;
   private readonly announce: Announcer;
+  activeChanged = (_userId: number) => {};
 
   constructor(
     private readonly ctx: Context,
@@ -196,7 +203,10 @@ class CharacterActions {
       await this.ctx.storage.delete(characterKey(characterId));
       // The owner's pointer, not the caller's: a game master may be deleting.
       const wasActive = (await this.store.activeIdOf(owner)) === characterId;
-      if (wasActive) await this.ctx.storage.delete(activeKey(owner));
+      if (wasActive) {
+        await this.ctx.storage.delete(activeKey(owner));
+        this.activeChanged(owner);
+      }
       await this.announce.deleted(owner, characterId, wasActive);
     });
   };
@@ -207,11 +217,13 @@ class CharacterActions {
     await this.queue.run(me.userId, async () => {
       if (characterId === null) {
         await this.ctx.storage.delete(activeKey(me.userId));
+        this.activeChanged(me.userId);
         return this.announce.activeChanged(me.userId, null);
       }
       // Only one's own character, a game master's included.
       const character = await this.loadFor({ userId: me.userId, gm: false }, characterId);
       await this.ctx.storage.set(activeKey(me.userId), character.id);
+      this.activeChanged(me.userId);
       await this.announce.activeChanged(me.userId, character);
     });
   };

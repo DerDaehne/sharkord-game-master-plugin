@@ -223,6 +223,13 @@ export const de = {
     noRollRight: "Du darfst auf diesem Server nicht würfeln. Bitte einen Admin des Servers um das Recht „Roll dice“.",
     allConditionsActive: "Alle Zustände sind aktiv, darum lässt sich dieser Wurf nicht strapazieren.",
     pushPrompt: "Strapaziere den Wurf und nimm einen Zustand:",
+    takeBack: "Zurücknehmen",
+    takenBack: "Zurückgenommen:",
+    pushTakenBack: "Strapazieren zurückgenommen.",
+    keptValues: (values: string) => `Nicht zurückgesetzt, weil inzwischen geändert: ${values}.`,
+    advancementOf: (skill: string) => `Marke bei ${skill}`,
+    notMarked: "Die Nachricht im Kanal ließ sich nicht als zurückgenommen markieren.",
+    notTakenBack: (error: string) => `Nicht zurückgenommen: ${error}`,
     demonNoPush: "Ein Dämon lässt sich nicht strapazieren.",
     resultPlace: "Hier erscheint das Ergebnis deines Wurfs.",
     nextRoll: "Nächster Wurf",
@@ -304,6 +311,7 @@ export const de = {
     body: (name: string) => `${name} ist in der Initiative an der Reihe`,
   },
   cards: {
+    takenBack: "Zurückgenommen",
     kept: "behalten",
     notKept: "nicht behalten",
     round: (round: number) => `Runde ${round}`,
@@ -368,6 +376,7 @@ export const de = {
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} würfelt ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
         `${who} strapaziert ${what}, Zustand ${condition}, ${line} ${outcome}`,
+      takenBack: "Zurückgenommen:",
       initiative: "Initiative",
       tracker: (title: string, round: number, name: string) => `${title}, Runde ${round}: ${name} ist dran`,
       combatOver: (title: string, rounds: string) => `${title}, Kampf nach ${rounds} beendet`,
@@ -408,8 +417,9 @@ export const de = {
         `oder { kind: 'push', condition: ${conditions} } ` +
         "oder { kind: 'damage', weaponIndex: eine ganze Zahl ab 0, weaponName: string, skillIndex?: eine ganze Zahl ab 0 } " +
         "oder { kind: 'deathRoll', mode?: 'boon' | 'bane' } " +
-        `oder { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean }. ` +
-        "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit oder Waffe im Bogen deines aktiven Charakters, gezählt ab 0, den Zustand, den ein Strapazieren nimmt, oder die Art der Rast.",
+        `oder { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean } ` +
+        "oder { kind: 'takeBack', rollId: string }. " +
+        "Sende Würfelnotation wie 2d6+1, die Stelle einer Fertigkeit oder Waffe im Bogen deines aktiven Charakters, gezählt ab 0, den Zustand, den ein Strapazieren nimmt, die Art der Rast oder die Id, mit der ein Wurf geantwortet hat.",
       noCharacter: "Du hast keinen aktiven Charakter. Wähle einen im Charakterbogen.",
       noSkill: "Diese Fertigkeit steht nicht mehr im Bogen. Würfle noch einmal aus der neuen Liste.",
       noWeapon: "Diese Waffe steht nicht mehr an ihrer Stelle im Bogen. Würfle noch einmal aus der neuen Liste.",
@@ -419,6 +429,7 @@ export const de = {
       notDying: "Todeswürfe gibt es nur für einen Charakter mit 0 TP.",
       deathRollsDone: "Die Todeswürfe sind entschieden. Setze die TP über 0 oder einen Zähler herunter, um wieder zu würfeln.",
       noRest: "Bei 0 TP kann dein Charakter nicht rasten. Mach stattdessen Todeswürfe.",
+      notLast: "Dieser Wurf lässt sich nicht mehr zurücknehmen. Das geht nur mit deinem letzten Wurf aus dem Charakterbogen, einmal und solange derselbe Charakter aktiv ist.",
       noChannel: "Kein Kanal ist offen. Öffne einen Textkanal und würfle noch einmal.",
       inDm: "In eine Direktnachricht lässt sich nicht würfeln. Öffne einen Textkanal und würfle noch einmal.",
       noWrite: "Du kannst in diesem Kanal nicht schreiben. Öffne einen Kanal, in dem du schreiben kannst, und würfle noch einmal.",

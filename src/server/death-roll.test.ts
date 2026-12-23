@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { TInvokerContext } from "@sharkord/plugin-sdk";
 import { CHARACTER_SCHEMA_VERSION, CHECK_ROLL_COMPONENT, ROLL_NO_PUSH, type Character, type CharacterPatch, type CharacterView, type DeathRolls } from "../contract";
 import { registerCharacters } from "./characters";
-import { fakeContext } from "./fake-context";
+import { cardOf, fakeContext } from "./fake-context";
 import { PLUGIN_PERMISSIONS } from "./rights";
 import { registerRoll } from "./roll";
 import { createWriteQueue } from "./write-queue";
@@ -58,8 +58,8 @@ test("a death roll with a boon rolls two d20 against CON, posts the check card w
   const { create, deathRoll, posted } = await setup(15, 3);
   await create();
   const answer = await deathRoll({ mode: "boon" });
-  expect(answer).toEqual({ value: 14, mode: "boon", rolls: [15, 3], keptIndex: 1, outcome: "success" });
-  expect(posted()).toMatchObject({ channelId: 3, components: [{ name: CHECK_ROLL_COMPONENT, props: answer }] });
+  expect(answer).toEqual({ value: 14, mode: "boon", rolls: [15, 3], keptIndex: 1, outcome: "success", rollId: expect.any(String) });
+  expect(posted()).toMatchObject({ channelId: 3, components: [{ name: CHECK_ROLL_COMPONENT, props: cardOf(answer) }] });
   expect(posted()!.content).toBe("<p><strong>Alice</strong> rolled a death roll against CON 14 with a boon: 15 and 3, kept 3. <strong>Success.</strong></p>");
 });
 

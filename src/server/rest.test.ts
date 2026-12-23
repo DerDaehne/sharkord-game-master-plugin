@@ -57,7 +57,7 @@ test("a stretch rest saves the rolled HP and WP and the healed condition, tells 
   const character = await create();
   const before = pushes.length;
 
-  expect(await rest({ rest: "stretch", condition: "scared" })).toEqual({ rest: "stretch", hp: 4, wp: 2, healed: ["scared"], posted: true });
+  expect(await rest({ rest: "stretch", condition: "scared" })).toEqual({ rest: "stretch", hp: 4, wp: 2, healed: ["scared"], posted: true, rollId: expect.any(String) });
 
   const { active: _, ...record } = character;
   expect(storedOf(character)).toEqual({ ...record, hp: { current: 7, max: 14 }, wp: { current: 4, max: 11 }, conditions: { ...record.conditions, scared: false } });
@@ -199,7 +199,7 @@ test("a rest whose message cannot be sent stays saved, says so to the caller and
   ctx.messages.send = async () => {
     throw new Error("channel gone");
   };
-  expect(await rest({ rest: "stretch" })).toEqual({ rest: "stretch", hp: 4, wp: 2, healed: [], posted: false });
+  expect(await rest({ rest: "stretch" })).toEqual({ rest: "stretch", hp: 4, wp: 2, healed: [], posted: false, rollId: expect.any(String) });
   expect([storedOf(character).hp.current, errors.filter((error) => error.includes("channel gone")).length]).toEqual([7, 1]);
 });
 

@@ -232,3 +232,9 @@ export function fakeContext(options: FakeOptions) {
 
   return { ctx, actions, events, stored, pushes, errors, settings, settingRegistrations, userData, reads, voice, commands, messages: messageLog, permissions, policies, registrations };
 }
+
+/** What the card of a roll shows: its answer without the id that takes it back. */
+export const cardOf = (answer: unknown) => {
+  const { rollId: _rollId, ...card } = answer as { rollId?: string };
+  return card;
+};

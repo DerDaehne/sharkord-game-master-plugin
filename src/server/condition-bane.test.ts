@@ -3,7 +3,7 @@ import type { TInvokerContext } from "@sharkord/plugin-sdk";
 import { ATTRIBUTE_CONDITION, ATTRIBUTE_KEYS, CHECK_ROLL_COMPONENT, type AttributeKey, type CharacterPatch, type CharacterView, type CheckMode, type ConditionKey, type DeathRolls } from "../contract";
 import type { CheckResult } from "../dice/check";
 import { registerCharacters } from "./characters";
-import { fakeContext } from "./fake-context";
+import { cardOf, fakeContext } from "./fake-context";
 import { PLUGIN_PERMISSIONS } from "./rights";
 import { registerRoll } from "./roll";
 import { createWriteQueue } from "./write-queue";
@@ -61,7 +61,7 @@ test.each<[string, CheckMode | undefined, number[], number, string]>([
   const answer = await roll({ ...SKILL, mode });
   expect(answer).toMatchObject({ value: 14, rolls: dice, keptIndex });
   expect([answer.mode, faces.length]).toEqual([dice.length === 1 ? undefined : "bane", 0]);
-  expect(posted()).toMatchObject({ content: `<p><strong>Alice</strong> ${sentence}</p>`, components: [{ name: CHECK_ROLL_COMPONENT, props: answer }] });
+  expect(posted()).toMatchObject({ content: `<p><strong>Alice</strong> ${sentence}</p>`, components: [{ name: CHECK_ROLL_COMPONENT, props: cardOf(answer) }] });
 });
 
 test.each([...ATTRIBUTE_KEYS])("a skill based on %s gets a bane from that attribute's condition, and none from the five others together", async (attribute) => {

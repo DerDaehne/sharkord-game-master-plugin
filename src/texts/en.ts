@@ -231,6 +231,16 @@ export const en = {
     noRollRight: "you are not allowed to roll on this server. Ask an admin of the server for the permission “Roll dice”.",
     allConditionsActive: "All conditions are active, so this roll cannot be pushed.",
     pushPrompt: "Push the roll and take a condition:",
+    /** the button beside the last result */
+    takeBack: "Take back",
+    /** in front of what the roll showed */
+    takenBack: "Taken back:",
+    /** in front of the failed check that stands again */
+    pushTakenBack: "Push taken back.",
+    keptValues: (values: string) => `Not reset, as it changed in the meantime: ${values}.`,
+    advancementOf: (skill: string) => `mark of ${skill}`,
+    notMarked: "The message in the channel could not be marked as taken back.",
+    notTakenBack: (error: string) => `Not taken back: ${error}`,
     demonNoPush: "A Demon cannot be pushed.",
     resultPlace: "The result of your roll shows here.",
     nextRoll: "Next roll",
@@ -319,6 +329,7 @@ export const en = {
     body: (name: string) => `${name} is up in the initiative order`,
   },
   cards: {
+    takenBack: "Taken back",
     kept: "kept",
     notKept: "not kept",
     round: (round: number) => `Round ${round}`,
@@ -393,6 +404,8 @@ export const en = {
       checkRolled: (who: string, what: string, line: string, outcome: string) => `${who} rolled ${what} ${line} ${outcome}`,
       checkPushed: (who: string, what: string, condition: string, line: string, outcome: string) =>
         `${who} pushed ${what}, taking ${condition}, ${line} ${outcome}`,
+      /** in front of all the message said, set in bold */
+      takenBack: "Taken back:",
       initiative: "Initiative",
       tracker: (title: string, round: number, name: string) => `${title}, round ${round}: ${name} is up`,
       combatOver: (title: string, rounds: string) => `${title}, combat over after ${rounds}`,
@@ -435,8 +448,9 @@ export const en = {
         `or { kind: 'push', condition: ${conditions} } ` +
         "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 } " +
         "or { kind: 'deathRoll', mode?: 'boon' | 'bane' } " +
-        `or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean }. ` +
-        "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, or the kind of rest.",
+        `or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: ${conditions}, tended?: boolean } ` +
+        "or { kind: 'takeBack', rollId: string }. " +
+        "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, the kind of rest, or the id a roll answered with.",
       noCharacter: "You have no active character. Choose one in the character sheet.",
       noSkill: "This skill is no longer on the sheet. Roll again from the updated list.",
       noWeapon: "This weapon is no longer at its place on the sheet. Roll again from the updated list.",
@@ -446,6 +460,7 @@ export const en = {
       notDying: "Death rolls are only for a character at 0 HP.",
       deathRollsDone: "The death rolls are decided. Raise HP above 0 or lower a counter to roll again.",
       noRest: "At 0 HP your character cannot rest. Make death rolls instead.",
+      notLast: "This roll can no longer be taken back. Only your last roll from the character sheet can, once, while the same character is active.",
       noChannel: "No channel is open. Open a text channel and roll again.",
       inDm: "Dice cannot be rolled into a direct message. Open a text channel and roll again.",
       noWrite: "You cannot write in this channel. Open a channel you can write in and roll again.",

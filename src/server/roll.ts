@@ -1,4 +1,4 @@
-import { ChannelPermission, Permission, type PluginContext, type TCommandArg, type TInvokerContext } from "@sharkord/plugin-sdk";
+import { ChannelPermission, Permission, type PluginContext, type TCommandArg, type TInvokerContext, type TPluginMessageComponent } from "@sharkord/plugin-sdk";
 import { randomInt } from "node:crypto";
 import {
   ATTRIBUTE_CONDITION,
@@ -8,6 +8,7 @@ import {
   DICE_ROLL_COMPONENT,
   type AttributeKey,
   type Character,
+  type CharacterPatch,
   type CheckArgs,
   type CheckMode,
   type ConditionKey,
@@ -15,7 +16,10 @@ import {
   type RestResult,
   type RollArgs,
   type RollPayload,
+  type RolledValue,
   type Skill,
+  type TakenBack,
+  type Undoable,
   type Weapon,
 } from "../contract";
 import { findSkill, findWeapon, type SkillKey } from "../content";
@@ -27,6 +31,7 @@ import { TEXTS, TextError, type Language, type Texts } from "../texts";
 import { CharacterStore, type Characters } from "./characters";
 import { answerInCallerLanguage, inCallerLanguage, type Languages } from "./language";
 import { gmUserIds, ROLL_PERMISSION } from "./rights";
+import { changesBetween, newRoll, undoChanges, type LastRoll, type SentRoll } from "./take-back";
 
 type Context = PluginContext<GameMasterContract>;
 /** The bane an active condition gave a check, and the boon or bane the player had chosen beside it. */
@@ -56,6 +61,7 @@ const ROLL_PUSH_TAKEN = refusal("ROLL_PUSH_TAKEN", (t) => t.server.roll.pushTake
 const ROLL_NO_REST = refusal("ROLL_NO_REST", (t) => t.server.roll.noRest);
 const ROLL_NOT_DYING = refusal("ROLL_NOT_DYING", (t) => t.server.roll.notDying);
 const ROLL_DEATH_ROLLS_DONE = refusal("ROLL_DEATH_ROLLS_DONE", (t) => t.server.roll.deathRollsDone);
+const ROLL_NOT_LAST = refusal("ROLL_NOT_LAST", (t) => t.server.roll.notLast);
 const ROLL_NO_CHANNEL = refusal("ROLL_NO_CHANNEL", (t) => t.server.roll.noChannel);
 const ROLL_IN_DM = refusal("ROLL_IN_DM", (t) => t.server.roll.inDm);
 const ROLL_NO_WRITE = refusal("ROLL_NO_WRITE", (t) => t.server.roll.noWrite);
@@ -87,7 +93,7 @@ const checkArgs = (t: CommandTexts): TCommandArg[] => [
   secretArg(t),
 ];
 
-/** What the rolls work with: the host, the characters, the dice, the languages and each caller's failed roll to push. */
+/** What the rolls work with: the host, the characters, the dice, the languages, each caller's failed roll to push and last roll to take back. */
 type Roller = {
   ctx: Context;
   store: CharacterStore;
@@ -96,19 +102,22 @@ type Roller = {
   languages: Languages;
   /** null: the caller's last roll left nothing to push; Taking: a push of it is on its way */
   pushable: Map<number, Pushable | Taking | null>;
+  /** each caller's last roll through the action, also once it is taken back; dice notation leaves none */
+  lastRolls: Map<number, LastRoll<Pushable>>;
 };
 /** Stands while a push waits, so any roll or push since replaces it and the push does not put its roll back. */
 type Taking = { taking: Pushable };
 
 export function registerRoll(
   ctx: Context,
-  { gmRoleId, changeCharacter, languages }: Pick<Characters, "gmRoleId" | "changeCharacter" | "languages">,
+  { gmRoleId, changeCharacter, onActiveChanged, languages }: Pick<Characters, "gmRoleId" | "changeCharacter" | "onActiveChanged" | "languages">,
   rollDie: RollDie = fairDie,
 ) {
   // ponytail: the failed rolls live in memory only, so a reload or restart forgets them; no expiry,
   // one stands until the caller's next roll through the action, and a push through the API may come
   // much later. Store it with a time if a stale push matters in play.
-  const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, languages, pushable: new Map() };
+  const roller: Roller = { ctx, store: new CharacterStore(ctx), changeCharacter, rollDie, languages, pushable: new Map(), lastRolls: new Map() };
+  onActiveChanged((userId) => roller.lastRolls.delete(userId));
   registerRollCommands(roller, gmRoleId);
   registerRollAction(roller);
 }
@@ -127,7 +136,7 @@ function registerRollCommands(roller: Roller, gmRoleId: () => number) {
     executes: answerInCallerLanguage(languages, async (invoker, args: RollArgs) => {
       const notation = joinParts(args);
       const secret = args.secret === true;
-      const result = secret ? roll(notation, rollDie) : await postRoll(roller, invoker, notation);
+      const result = secret ? roll(notation, rollDie) : (await postRoll(roller, invoker, notation)).result;
       if (secret) await pushSecretRoll(roller, invoker, gmRoleId(), () => rollText(result));
       return (language) => rollAnswer(result, language, secret);
     }),
@@ -142,7 +151,7 @@ function registerRollCommands(roller: Roller, gmRoleId: () => number) {
     executes: answerInCallerLanguage(languages, async (invoker, args: CheckArgs) => {
       const check = readCheckArgs(args);
       const secret = args.secret === true;
-      const result = secret ? rollCheck(check.value, check.mode, rollDie) : await postCheck(roller, invoker, check);
+      const result = secret ? rollCheck(check.value, check.mode, rollDie) : (await postCheck(roller, invoker, check)).result;
       if (secret) await pushSecretRoll(roller, invoker, gmRoleId(), (language) => checkAnswer(result, language));
       return (language) => checkAnswer(result, language, secret);
     }),
@@ -155,10 +164,12 @@ function registerRollAction(roller: Roller) {
     name: "roll",
     description:
       "Rolls dice notation, or a check of a skill or the damage of a weapon of the caller's active character, into the caller's open channel; " +
-      "or pushes the caller's last roll if it was a failed skill check; or makes and counts a death roll for that character; or rests it.",
+      "or pushes the caller's last roll if it was a failed skill check; or makes and counts a death roll for that character; or rests it; or takes the caller's last roll back.",
     requiresPermission: ROLL_PERMISSION,
     executes: inCallerLanguage(languages, async (invoker, payload: unknown) => {
       const request = readPayload(payload);
+      // Before the channel is asked for: the message is where it was sent, whatever is open now.
+      if (request.kind === "takeBack") return takeBackRoll(roller, invoker.userId, request.rollId);
       await assertCanWrite(ctx, invoker);
       if (request.kind === "push") return pushFailedRoll(roller, invoker, request.condition);
       if (request.kind === "skill") return rollSkill(roller, invoker, request);
@@ -167,6 +178,7 @@ function registerRollAction(roller: Roller) {
       if (request.kind === "rest") return restCharacter(roller, invoker, request);
       await postRoll(roller, invoker, request.notation);
       roller.pushable.set(invoker.userId, null);
+      roller.lastRolls.delete(invoker.userId);
       return undefined;
     }),
   });
@@ -179,53 +191,112 @@ function withCondition(chosen: CheckMode | undefined, { conditions }: Character,
   return { ...combineModes(chosen, active), bane: active ? { condition, chosen } : undefined };
 }
 
-/** Each roll that reaches the channel replaces the caller's last one, which only a failure leaves to push. */
-async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex, mode }: SkillRequest): Promise<CheckResult> {
-  const { store, pushable } = roller;
+/** The roll stands: it replaces the caller's last one, to take back and to push. */
+function keepRoll({ pushable, lastRolls }: Roller, userId: number, last: LastRoll<Pushable>, failed: Pushable | null = null) {
+  lastRolls.set(userId, last);
+  pushable.set(userId, failed);
+}
+
+/** The one way a roll changes its character: what it changed is kept with the roll. */
+async function changeForRoll({ changeCharacter }: Roller, last: LastRoll<Pushable>, change: (stored: Character) => CharacterPatch | undefined) {
+  const seen: { before?: Character } = {};
+  const after = await changeCharacter(last.characterId, (stored) => {
+    seen.before = stored;
+    return change(stored);
+  });
+  if (seen.before && after) last.changes.push(...changesBetween(seen.before, after));
+  return after;
+}
+
+/**
+ * Undoes what the caller's last roll changed and marks its message. The roll is taken without a wait between the
+ * checks and the mark on it, so a second request at the same time finds it gone; one that could not be saved can be tried again.
+ */
+async function takeBackRoll(roller: Roller, userId: number, rollId: string): Promise<TakenBack> {
+  const { store, changeCharacter, pushable, lastRolls } = roller;
+  const active = await store.activeCharacterOf(userId);
+  const last = lastRolls.get(userId);
+  const pushing = "taking" in (pushable.get(userId) ?? {});
+  if (last?.id !== rollId || last.takenBack || last.characterId !== active?.id || pushing) return fail(ROLL_NOT_LAST);
+  last.takenBack = true;
+  pushable.set(userId, null);
+  let kept: RolledValue[] | undefined;
+  await changeCharacter(last.characterId, (stored) => {
+    const undone = undoChanges(stored, last.changes);
+    kept = undone.kept;
+    return undone.patch;
+  }).catch((error: unknown) => {
+    last.takenBack = false;
+    throw error;
+  });
+  if (!kept) return fail(ROLL_NOT_LAST);
+  // Unless another roll came meanwhile, the failed check is there to push again, with another condition.
+  if (last.pushed && lastRolls.get(userId) === last && !pushable.get(userId)) pushable.set(userId, last.pushed);
+  return { kept, marked: await markTakenBack(roller, last.message) };
+}
+
+/** Text and cards both say it: some readers see no cards. The change to the character stands even if the message is gone. */
+async function markTakenBack({ ctx }: Roller, message: SentRoll | undefined): Promise<boolean> {
+  if (!message) return true;
+  const { messageId, content, components, language } = message;
+  try {
+    await ctx.messages.edit(messageId, describeTakenBack(content, language), { previews: false });
+    await ctx.messages.setComponents(messageId, components.map(({ name, props }) => ({ name, props: { ...props, takenBack: true } })));
+    return true;
+  } catch (error) {
+    ctx.logger.error(`Could not mark message ${messageId} as taken back: ${(error as Error).message}`);
+    return false;
+  }
+}
+
+/** Only a failure leaves a roll to push. */
+async function rollSkill(roller: Roller, invoker: TInvokerContext, { skillIndex, mode }: SkillRequest): Promise<Undoable<CheckResult>> {
+  const { store } = roller;
   const character = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
   // ponytail: rolls the skill at this index now; one changed between showing and clicking rolls
   // the new one, and the sheet's "marked" sentence follows the outcome even if the mark was not
   // set. Add the expected name to the payload when that matters in play.
   const skill = character.skills[skillIndex] ?? fail(ROLL_NO_SKILL);
   const check = { value: skill.value, ...withCondition(mode, character, skill.attribute), label: skill.name.trim() || undefined };
-  const result = await postCheck(roller, invoker, check);
-  if (result.outcome === "failure") {
-    pushable.set(invoker.userId, { ...check, characterId: character.id, skillIndex, name: skill.name });
-  } else pushable.set(invoker.userId, null);
-  if (marksAdvancement(result.outcome)) await markForAdvancement(roller, character.id, skillIndex, skill.name);
-  return result;
+  const { result, message } = await postCheck(roller, invoker, check);
+  const last = newRoll<Pushable>(character.id, { message });
+  keepRoll(roller, invoker.userId, last, result.outcome === "failure" ? { ...check, characterId: character.id, skillIndex, name: skill.name } : null);
+  if (marksAdvancement(result.outcome)) await markForAdvancement(roller, last, skillIndex, skill.name);
+  return { ...result, rollId: last.id };
 }
 
 /** Damage, damage bonus and the skill's attribute come from the stored character, never a notation from the client. */
-async function rollDamage(roller: Roller, invoker: TInvokerContext, { weaponIndex, weaponName, skillIndex }: DamageRequest): Promise<RollResult> {
+async function rollDamage(roller: Roller, invoker: TInvokerContext, { weaponIndex, weaponName, skillIndex }: DamageRequest): Promise<Undoable<RollResult>> {
   const character = (await roller.store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
   const weapon = character.weapons[weaponIndex];
   if (weapon?.name !== weaponName) return fail(ROLL_NO_WEAPON);
   const notation = weaponDamage(character, weapon, chosenSkill(character.skills, weapon, skillIndex)) ?? fail(ROLL_NO_DAMAGE);
-  const result = await postRoll(roller, invoker, notation, { weapon: weapon.name.trim() });
-  roller.pushable.set(invoker.userId, null);
-  return result;
+  const { result, message } = await postRoll(roller, invoker, notation, { weapon: weapon.name.trim() });
+  const last = newRoll<Pushable>(character.id, { message });
+  keepRoll(roller, invoker.userId, last);
+  return { ...result, rollId: last.id };
 }
 
 /** Two at the same time may both pass the refusals and post; what counts is decided again as it is written. */
-async function rollDeathRoll(roller: Roller, invoker: TInvokerContext, mode: CheckMode | undefined): Promise<CheckResult> {
+async function rollDeathRoll(roller: Roller, invoker: TInvokerContext, mode: CheckMode | undefined): Promise<Undoable<CheckResult>> {
   const character = (await roller.store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
   if (character.hp.current !== 0) fail(ROLL_NOT_DYING);
   if (deathRollsDecided(character.deathRolls)) fail(ROLL_DEATH_ROLLS_DONE);
-  const result = await postCheck(roller, invoker, { value: character.attributes.CON, ...withCondition(mode, character, "CON"), deathRoll: true });
-  roller.pushable.set(invoker.userId, null);
-  await saveDeathRoll(roller, character.id, result.outcome);
-  return result;
+  const { result, message } = await postCheck(roller, invoker, { value: character.attributes.CON, ...withCondition(mode, character, "CON"), deathRoll: true });
+  const last = newRoll<Pushable>(character.id, { message });
+  keepRoll(roller, invoker.userId, last);
+  await saveDeathRoll(roller, last, result.outcome);
+  return { ...result, rollId: last.id };
 }
 
 /** After the card is in the channel, like the mark for advancement: a failed write is logged, so the player does not roll again. */
-async function saveDeathRoll({ ctx, changeCharacter }: Roller, characterId: string, outcome: CheckOutcome) {
+async function saveDeathRoll(roller: Roller, last: LastRoll<Pushable>, outcome: CheckOutcome) {
   try {
-    await changeCharacter(characterId, ({ hp, deathRolls }) =>
+    await changeForRoll(roller, last, ({ hp, deathRolls }) =>
       hp.current === 0 && !deathRollsDecided(deathRolls) ? { deathRolls: countDeathRoll(deathRolls, outcome) } : undefined,
     );
   } catch (error) {
-    ctx.logger.error(`Could not count a death roll of ${characterId}: ${(error as Error).message}`);
+    roller.ctx.logger.error(`Could not count a death roll of ${last.characterId}: ${(error as Error).message}`);
   }
 }
 
@@ -243,8 +314,8 @@ function chosenSkill(skills: readonly Skill[], weapon: Weapon, skillIndex: numbe
  * Once the condition is saved it stays, even if the card cannot be sent.
  * The same dice fall as in the failed roll, for the same reason: conditions taken since, this one too, wait for the next roll.
  */
-async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<CheckResult> {
-  const { changeCharacter, pushable } = roller;
+async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, condition: ConditionKey): Promise<Undoable<CheckResult>> {
+  const { pushable, lastRolls } = roller;
   const { userId } = invoker;
   const entry = pushable.get(userId);
   const failed = entry && !("taking" in entry) ? entry : fail(ROLL_NO_PUSH);
@@ -255,7 +326,8 @@ async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, conditio
     if (back) pushable.set(userId, back);
     else pushable.delete(userId);
   };
-  const saved = await changeCharacter(failed.characterId, ({ conditions }) => {
+  const last = newRoll<Pushable>(failed.characterId, { pushed: failed });
+  const saved = await changeForRoll(roller, last, ({ conditions }) => {
     if (conditions[condition]) fail(ROLL_PUSH_TAKEN);
     return { conditions: { [condition]: true } };
   }).catch((error: unknown) => {
@@ -264,45 +336,48 @@ async function pushFailedRoll(roller: Roller, invoker: TInvokerContext, conditio
   });
   settle();
   if (!saved) fail(ROLL_NO_CHARACTER);
-  const result = await postCheck(roller, invoker, failed, condition);
-  if (marksAdvancement(result.outcome)) await markForAdvancement(roller, failed.characterId, failed.skillIndex, failed.name);
-  return result;
+  lastRolls.set(userId, last);
+  const { result, message } = await postCheck(roller, invoker, failed, condition);
+  last.message = message;
+  if (marksAdvancement(result.outcome)) await markForAdvancement(roller, last, failed.skillIndex, failed.name);
+  return { ...result, rollId: last.id };
 }
 
 /**
  * The dice fall inside the character's queue, on the record that is saved, so a refusal rolls none and no change
  * made meanwhile is lost. Once saved the rest stands: a message that cannot be sent is logged and the caller told.
  */
-async function restCharacter(roller: Roller, invoker: TInvokerContext, request: RestRequest): Promise<RestResult> {
-  const { ctx, store, changeCharacter, pushable, rollDie } = roller;
+async function restCharacter(roller: Roller, invoker: TInvokerContext, request: RestRequest): Promise<Undoable<RestResult>> {
+  const { ctx, store, rollDie } = roller;
   const { id } = (await store.activeCharacterOf(invoker.userId)) ?? fail(ROLL_NO_CHARACTER);
   let taken: ReturnType<typeof takeRest> | undefined;
-  await changeCharacter(id, (character) => {
+  const last = newRoll<Pushable>(id);
+  await changeForRoll(roller, last, (character) => {
     if (character.hp.current === 0) fail(ROLL_NO_REST);
     taken = takeRest(character, request, rollDie);
     return taken.patch;
   });
   const { gains, rolls } = taken ?? fail(ROLL_NO_CHARACTER);
-  pushable.set(invoker.userId, null);
+  keepRoll(roller, invoker.userId, last);
   try {
-    await postRest(roller, invoker, gains, rolls);
-    return { ...gains, posted: true };
+    last.message = await postRest(roller, invoker, gains, rolls);
+    return { ...gains, posted: true, rollId: last.id };
   } catch (error) {
     ctx.logger.error(`Could not post a rest of ${id}, it is saved: ${(error as Error).message}`);
-    return { ...gains, posted: false };
+    return { ...gains, posted: false, rollId: last.id };
   }
 }
 
 /** After the card is in the channel: a failed write is logged, so the sheet does not say "Not rolled" for a roll that stands. */
-async function markForAdvancement({ ctx, changeCharacter }: Roller, characterId: string, skillIndex: number, name: string) {
+async function markForAdvancement(roller: Roller, last: LastRoll<Pushable>, skillIndex: number, name: string) {
   try {
-    await changeCharacter(characterId, ({ skills }) => {
+    await changeForRoll(roller, last, ({ skills }) => {
       const skill = skills[skillIndex];
       if (skill?.name !== name || skill.advancement) return undefined;
       return { skills: skills.with(skillIndex, { ...skill, advancement: true }) };
     });
   } catch (error) {
-    ctx.logger.error(`Could not mark skill ${skillIndex} of ${characterId} for advancement: ${(error as Error).message}`);
+    roller.ctx.logger.error(`Could not mark skill ${skillIndex} of ${last.characterId} for advancement: ${(error as Error).message}`);
   }
 }
 
@@ -339,13 +414,14 @@ const isCondition = (condition: unknown): condition is ConditionKey => typeof co
 
 /** Indexes are the only numbers a client sends; values, damage and names come from the stored character. */
 function readPayload(payload: unknown): RollPayload {
-  const { kind, notation, skillIndex, mode, condition, weaponIndex, weaponName, rest, tended } = (payload ?? {}) as Partial<Record<string, unknown>>;
+  const { kind, notation, skillIndex, mode, condition, weaponIndex, weaponName, rest, tended, rollId } = (payload ?? {}) as Partial<Record<string, unknown>>;
   if (kind === "dice" && typeof notation === "string") return { kind, notation };
   if (kind === "skill" && isIndex(skillIndex) && (mode === undefined || isCheckMode(mode))) return { kind, skillIndex, mode };
   if (kind === "push" && isCondition(condition)) return { kind, condition };
   if (kind === "damage" && isIndex(weaponIndex) && typeof weaponName === "string" && (skillIndex === undefined || isIndex(skillIndex))) {
     return { kind, weaponIndex, weaponName, skillIndex };
   }
+  if (kind === "takeBack" && typeof rollId === "string") return { kind, rollId };
   if (kind === "deathRoll" && (mode === undefined || isCheckMode(mode))) return { kind, mode };
   if (kind === "rest" && isRestKind(rest) && (condition === undefined || isCondition(condition)) && (tended === undefined || typeof tended === "boolean")) {
     return { kind, rest, condition, tended };
@@ -353,41 +429,33 @@ function readPayload(payload: unknown): RollPayload {
   return fail(ROLL_BAD_PAYLOAD);
 }
 
-// The channel's text is in the server's language, read as it is sent, so a change holds for the next message.
-/** `damage`: the weapon a damage roll is for, which the message names. */
-async function postRoll({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, notation: string, damage?: { weapon: string }): Promise<RollResult> {
-  const channelId = await openChannel(ctx, invoker);
-  const result = roll(notation, rollDie);
+/** `describe` gets the roller's name; the channel's text is in the server's language, read as it is sent, so a change holds for the next message. */
+async function sendRoll({ ctx, languages }: Roller, invoker: TInvokerContext, channelId: number, describe: (name: string, language: Language) => string, components: TPluginMessageComponent[]): Promise<SentRoll> {
   const language = languages.server();
-  await ctx.messages.send(channelId, describeRoll(await rollerName(ctx, invoker, language), result, language, damage), {
-    parentMessageId: invoker.parentMessageId,
-    previews: false,
-    components: [{ name: DICE_ROLL_COMPONENT, props: result }],
-  });
-  return result;
+  const content = describe(await rollerName(ctx, invoker, language), language);
+  const { messageId } = await ctx.messages.send(channelId, content, { parentMessageId: invoker.parentMessageId, previews: false, components });
+  return { messageId, content, components, language };
 }
 
-async function postRest({ ctx, languages }: Roller, invoker: TInvokerContext, gains: RestGains, rolls: RestRoll[]) {
-  const channelId = await openChannel(ctx, invoker);
-  const language = languages.server();
-  await ctx.messages.send(channelId, describeRest(await rollerName(ctx, invoker, language), gains, rolls, language), {
-    parentMessageId: invoker.parentMessageId,
-    previews: false,
-    components: rolls.map((props) => ({ name: DICE_ROLL_COMPONENT, props })),
-  });
+/** `damage`: the weapon a damage roll is for, which the message names. */
+async function postRoll(roller: Roller, invoker: TInvokerContext, notation: string, damage?: { weapon: string }): Promise<{ result: RollResult; message: SentRoll }> {
+  const channelId = await openChannel(roller.ctx, invoker);
+  const result = roll(notation, roller.rollDie);
+  const message = await sendRoll(roller, invoker, channelId, (name, language) => describeRoll(name, result, language, damage), [{ name: DICE_ROLL_COMPONENT, props: result }]);
+  return { result, message };
+}
+
+async function postRest(roller: Roller, invoker: TInvokerContext, gains: RestGains, rolls: RestRoll[]): Promise<SentRoll> {
+  const channelId = await openChannel(roller.ctx, invoker);
+  return sendRoll(roller, invoker, channelId, (name, language) => describeRest(name, gains, rolls, language), rolls.map((props) => ({ name: DICE_ROLL_COMPONENT, props })));
 }
 
 /** `taken`: the condition a push took, which the message names. */
-async function postCheck({ ctx, rollDie, languages }: Roller, invoker: TInvokerContext, check: Check, taken?: ConditionKey): Promise<CheckResult> {
-  const channelId = await openChannel(ctx, invoker);
-  const result = rollCheck(check.value, check.mode, rollDie, check.dice);
-  const language = languages.server();
-  await ctx.messages.send(channelId, describeCheck(await rollerName(ctx, invoker, language), result, language, check, taken), {
-    parentMessageId: invoker.parentMessageId,
-    previews: false,
-    components: [{ name: CHECK_ROLL_COMPONENT, props: result }],
-  });
-  return result;
+async function postCheck(roller: Roller, invoker: TInvokerContext, check: Check, taken?: ConditionKey): Promise<{ result: CheckResult; message: SentRoll }> {
+  const channelId = await openChannel(roller.ctx, invoker);
+  const result = rollCheck(check.value, check.mode, roller.rollDie, check.dice);
+  const message = await sendRoll(roller, invoker, channelId, (name, language) => describeCheck(name, result, language, check, taken), [{ name: CHECK_ROLL_COMPONENT, props: result }]);
+  return { result, message };
 }
 
 /**
@@ -443,6 +511,10 @@ export function describeRest(name: string, gains: RestGains, rolls: RestRoll[], 
   const rest = t.rest.kinds[gains.rest];
   return `<p>${t.server.chat.rested(strong(Bun.escapeHTML(name)), dice ? `${rest} (${dice})` : rest, strong(gainsText(t, gains)))}</p>`;
 }
+
+/** The message of a roll that was taken back: all it said, behind the word for it. */
+export const describeTakenBack = (content: string, language: Language) =>
+  content.replace(/^<p>(.*)<\/p>$/s, (_all, said: string) => `<p>${strong(TEXTS[language].server.chat.takenBack)} <em>${said}</em></p>`);
 
 /** "2d6+1 = 8", plain text. */
 const rollText = (result: RollResult) => `${result.notation} = ${result.total}`;

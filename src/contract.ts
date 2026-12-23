@@ -8,8 +8,8 @@ import { LANGUAGES, TEXTS, worded, type Language, type Texts } from "./texts";
 export type GameMasterContract = {
   actions: {
     ping: { payload: void; response: string };
-    /** a skill roll, a push and a damage roll answer with what the card shows, a rest with what it gave, a dice roll with nothing */
-    roll: { payload: RollPayload; response: CheckResult | RollResult | RestResult | undefined };
+    /** a skill roll, a push, a death roll and a damage roll answer with what the card shows, a rest with what it gave, taking back with what it could not undo, a dice roll with nothing */
+    roll: { payload: RollPayload; response: Undoable<CheckResult | RollResult | RestResult> | TakenBack | undefined };
     "char.create": { payload: CharacterPatch & { name: string }; response: CharacterView };
     "char.get": { payload: { characterId: string }; response: CharacterView };
     "char.listMine": { payload: void; response: CharacterView[] };
@@ -71,6 +71,7 @@ export type CheckMode = (typeof CHECK_MODES)[number];
  * its `skillIndex` is the weapon skill whose attribute gives the damage bonus, read only for a weapon the catalog does not know.
  * `deathRoll` rolls against the CON of the caller's active character, at 0 HP and undecided only, and counts the outcome in its deathRolls.
  * `rest` rests the caller's active character; the server rolls and saves what it gains.
+ * `takeBack` undoes what the caller's last roll changed, if `rollId` still names it, and marks its message.
  */
 export type RollPayload =
   | { kind: "dice"; notation: string }
@@ -78,7 +79,20 @@ export type RollPayload =
   | { kind: "push"; condition: ConditionKey }
   | { kind: "damage"; weaponIndex: number; weaponName: string; skillIndex?: number }
   | { kind: "deathRoll"; mode?: CheckMode }
-  | ({ kind: "rest" } & RestRequest);
+  | ({ kind: "rest" } & RestRequest)
+  | { kind: "takeBack"; rollId: string };
+
+/** A roll's answer with the id that takes it back. */
+export type Undoable<T> = T & { rollId: string };
+
+/** A value a roll may change: the current HP or WP, a count of death rolls, a condition or the mark for advancement of the skill named. */
+export type RolledValue = "hp" | "wp" | keyof DeathRolls | ConditionKey | { advancement: string };
+
+/** `kept`: what someone changed since the roll, so it stayed; `marked` is false when the roll's message could not be changed. */
+export type TakenBack = { kept: RolledValue[]; marked: boolean };
+
+/** In the props of a card whose roll was taken back. */
+export type TakenBackMark = { takenBack?: true };
 
 /** What a rest gave, saved already; `posted` is false when the channel did not get its message. */
 export type RestResult = RestGains & { posted: boolean };
@@ -87,6 +101,10 @@ export type RestResult = RestGains & { posted: boolean };
 export const ROLL_NO_PUSH = worded("ROLL_NO_PUSH", TEXTS.en.server.roll.noPush);
 /** Whether a refusal of `roll` is ROLL_NO_PUSH in any language: the whole text, never a part of it. */
 export const isNoPush = (text: string | undefined) => isRefusal(text, (t) => worded("ROLL_NO_PUSH", t.server.roll.noPush));
+/** What `roll` refuses to take back: any roll but the caller's last one from the sheet, or that one a second time. */
+export const ROLL_NOT_LAST = worded("ROLL_NOT_LAST", TEXTS.en.server.roll.notLast);
+/** Whether a refusal of `roll` is ROLL_NOT_LAST in any language. */
+export const isNotLast = (text: string | undefined) => isRefusal(text, (t) => worded("ROLL_NOT_LAST", t.server.roll.notLast));
 /** What `roll` refuses a push with when the character already has the condition; the roll can still be pushed with another one. */
 export const ROLL_PUSH_TAKEN = worded("ROLL_PUSH_TAKEN", TEXTS.en.server.roll.pushTaken);
 

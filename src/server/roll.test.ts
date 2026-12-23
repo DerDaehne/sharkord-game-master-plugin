@@ -18,7 +18,7 @@ import {
 import type { CheckResult } from "../dice/check";
 import { DiceNotationError, MAX_DICE, MAX_NOTATION_LENGTH, MAX_SIDES, roll, ROLL_HELP, type RollDie } from "../dice/dice";
 import { registerCharacters } from "./characters";
-import { fakeContext } from "./fake-context";
+import { cardOf, fakeContext } from "./fake-context";
 import { fairDie, registerRoll } from "./roll";
 import { createWriteQueue, type WriteQueue } from "./write-queue";
 
@@ -100,8 +100,8 @@ const BAD_PAYLOAD =
   "or { kind: 'push', condition: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened' } " +
   "or { kind: 'damage', weaponIndex: a whole number from 0, weaponName: string, skillIndex?: a whole number from 0 } " +
   "or { kind: 'deathRoll', mode?: 'boon' | 'bane' } " +
-  "or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened', tended?: boolean }. " +
-  "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, or the kind of rest.";
+  "or { kind: 'rest', rest: 'round' | 'stretch' | 'shift', condition?: 'exhausted' | 'sickly' | 'dazed' | 'angry' | 'scared' | 'disheartened', tended?: boolean } or { kind: 'takeBack', rollId: string }. " +
+  "Send dice notation such as 2d6+1, the position of a skill or a weapon on your active character's sheet, counted from 0, the condition to take for a push, the kind of rest, or the id a roll answered with.";
 const NO_CHARACTER = "ROLL_NO_CHARACTER: You have no active character. Choose one in the character sheet.";
 const NO_SKILL = "ROLL_NO_SKILL: This skill is no longer on the sheet. Roll again from the updated list.";
 const BAD_VALUE = "CHECK_BAD_VALUE: The value must be a whole number from 0 to 20. Fill in value, e.g. 12.";
@@ -356,8 +356,8 @@ test("the roll action with a skill rolls the stored skill of the caller's active
     },
   ]);
   expect(fromCommand.sent[0]!.content).toContain("rolled a check against 12 with a bane");
-  expect(answer).toEqual({ value: 12, mode: "bane", rolls: [15, 3], keptIndex: 0, outcome: "failure" });
-  expect(fromAction.sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
+  expect<unknown>(answer).toEqual({ value: 12, mode: "bane", rolls: [15, 3], keptIndex: 0, outcome: "failure", rollId: expect.any(String) });
+  expect(fromAction.sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: cardOf(answer) }]);
 });
 
 test("the roll action rolls and marks only the caller's own active character, whatever character or user the payload names", async () => {
@@ -505,7 +505,7 @@ test("a mark that cannot be saved is logged, and the roll still answers with the
   const answer = (await call("roll", skillPayload)) as CheckResult;
 
   expect([answer.outcome, sent.length]).toEqual(["dragon", 1]);
-  expect(sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
+  expect(sent[0]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: cardOf(answer) }]);
   expect(errors).toEqual([`Could not mark skill 0 of ${character.id} for advancement: This character was saved by a newer plugin version. Update the plugin.`]);
 });
 
@@ -647,11 +647,11 @@ test("a push after a failure saves the condition and nothing else, pushes the ch
       data: { type: "voiceState", userId: ROLLER, state: { characterId: character.id, name: "Ylva", hp: dazed.hp, wp: dazed.wp, conditions: ["dazed"] } },
     },
   ]);
-  expect(answer).toEqual({ value: 14, mode: "bane", rolls: [FAIL, 3], keptIndex: 0, outcome: "failure" });
+  expect<unknown>(answer).toEqual({ value: 14, mode: "bane", rolls: [FAIL, 3], keptIndex: 0, outcome: "failure", rollId: expect.any(String) });
   expect(sent.at(-1)).toEqual({
     channelId: 6,
     content: "<p><strong>Alice</strong> pushed Sneaking, taking Dazed, against 14 with a bane: 15 and 3, kept 15. <strong>Failure.</strong></p>",
-    options: { previews: false, components: [{ name: CHECK_ROLL_COMPONENT, props: answer }] },
+    options: { previews: false, components: [{ name: CHECK_ROLL_COMPONENT, props: cardOf(answer) }] },
   });
 });
 
@@ -965,7 +965,7 @@ test("a mark that cannot be saved after a pushed dragon is logged, and the push 
   const answer = (await call("roll", pushPayload("dazed"))) as CheckResult;
 
   expect([answer.outcome, sent.length]).toEqual(["dragon", 2]);
-  expect(sent[1]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: answer }]);
+  expect(sent[1]!.options.components).toEqual([{ name: CHECK_ROLL_COMPONENT, props: cardOf(answer) }]);
   expect(errors).toEqual([`Could not mark skill 0 of ${character.id} for advancement: This character was saved by a newer plugin version. Update the plugin.`]);
 });
 
@@ -1162,7 +1162,7 @@ test("a damage roll rolls the stored weapon with the stored bonus, names the wea
     ],
     total: 10,
   };
-  expect(answer).toEqual(result);
+  expect(answer).toEqual({ ...result, rollId: expect.any(String) });
   expect(sent).toEqual([
     {
       channelId: 5,
