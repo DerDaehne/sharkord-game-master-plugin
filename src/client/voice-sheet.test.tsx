@@ -1990,7 +1990,7 @@ test.each(ROLL_CASES)("with $name the value field ends in one place of the same 
     "status",
   ]);
   const { height, minHeight, maxHeight, overflowY, flexShrink, scrollPaddingBottom } = rollPlace().style;
-  expect([height, minHeight, maxHeight, overflowY, flexShrink, scrollPaddingBottom]).toEqual(["8.625rem", "", "", "auto", "0", "4.5rem"]);
+  expect([height, minHeight, maxHeight, overflowY, flexShrink, scrollPaddingBottom]).toEqual(["10rem", "", "", "auto", "0", "4.5rem"]);
   expect(rollPlace().hasAttribute("tabindex")).toBe(false);
 });
 

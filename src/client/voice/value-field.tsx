@@ -24,8 +24,8 @@ const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns
 const barPlaceStyle: CSSProperties = { flex: "1 1 4rem" };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };
 const wideInputStyle: CSSProperties = { ...poolInputStyle, width: "6.5rem" };
-/** Holds one line of result and the offer to push with two rows of buttons. */
-const ROLL_PLACE_HEIGHT = "8.625rem";
+/** Holds two lines of result, as beside the button on a phone, and the offer to push with two rows of buttons. */
+const ROLL_PLACE_HEIGHT = "10rem";
 // Never follows its content: a height that did would move the rows below under the pointer, and the next click would roll another skill.
 const rollPlaceStyle: CSSProperties = {
   height: ROLL_PLACE_HEIGHT,
