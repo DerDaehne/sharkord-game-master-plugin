@@ -6,7 +6,7 @@ import { useTexts } from "../language";
 import { commitPool, Meter, saveLock, ToggleButton } from "../sheet/controls";
 import { INPUT_CLASS, LABEL_CLASS, nativeDarkStyle } from "../sheet/fields";
 import { columnStyle, errorStyle, lineStyle, lockedStyle, mutedStyle, SaveError, SHEET_PADDING, type ActiveProps } from "./parts";
-import { CONDITIONS, rollErrorText, RollResult, type RollResultProps, type SkillRollsState } from "./rolls";
+import { conditionGridStyle, CONDITIONS, rollErrorText, RollResult, type RollResultProps, type SkillRollsState } from "./rolls";
 import { NumberSent } from "./waiting-click";
 
 // On a low window it scrolls in itself, so what is below stays reachable.
@@ -19,7 +19,6 @@ const valueFieldStyle: CSSProperties = {
   overflowY: "auto",
 };
 const circleStyle: CSSProperties = { width: 28, height: 28, borderRadius: "50%" };
-const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
 // The rest of the pool's row; with less room than this the bar takes a line of its own.
 const barPlaceStyle: CSSProperties = { flex: "1 1 4rem" };
 const poolInputStyle: CSSProperties = { ...nativeDarkStyle, width: "4.25rem", textAlign: "center", fontVariantNumeric: "tabular-nums" };

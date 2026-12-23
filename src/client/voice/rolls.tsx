@@ -15,7 +15,7 @@ import { useActionErrors } from "../patch-editor";
 import { cardTitle } from "../sheet/card";
 import { SegmentedChoice, type SegmentOption } from "../sheet/controls";
 import { LABEL_CLASS } from "../sheet/fields";
-import { columnStyle, lineStyle, lockedStyle, mutedStyle } from "./parts";
+import { columnStyle, lockedStyle, mutedStyle } from "./parts";
 import { useWeaponSkills } from "./weapon-skills";
 
 export const CONDITIONS = Object.keys(CONDITION_ATTRIBUTE) as ConditionKey[];
@@ -30,6 +30,11 @@ export const rowEndStyle: CSSProperties = { display: "flex", alignItems: "center
 export const rowBaneStyle: CSSProperties = { minWidth: 88, textAlign: "right" };
 /** The result and the button beside it; the offer to push takes the whole width below. */
 const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: 8 };
+/** Six conditions in two rows at every width, as switches and as the offer to push. */
+export const conditionGridStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 };
+const pushButtonStyle: CSSProperties = { padding: "0 4px" };
+// Keeps the German sentence on one line on a phone, so the buttons below stay in the result's place.
+const pushPromptStyle: CSSProperties = { fontSize: 13 };
 // Reaches into the frame's padding, so the line is as high with the button as without it.
 const takeBackStyle: CSSProperties = { height: 28, padding: "0 8px", margin: "-4px -4px -3px 0" };
 
@@ -263,13 +268,13 @@ function PushOffer({ conditions, busy, onPush }: PushOfferProps) {
   if (free.length === 0) return <p style={mutedStyle}>{t.voice.allConditionsActive}</p>;
   return (
     <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span id={labelId} className={LABEL_CLASS}>
+      <span id={labelId} className={LABEL_CLASS} style={pushPromptStyle}>
         {t.voice.pushPrompt}
       </span>
-      <div style={{ ...lineStyle, gap: 6 }}>
+      <div style={conditionGridStyle}>
         {/* Locked while a roll is on its way, not dimmed and never disabled, so the focus stays. */}
         {free.map((key) => (
-          <Button key={key} variant="outline" size="sm" aria-disabled={busy || undefined} onClick={() => onPush(key)}>
+          <Button key={key} variant="outline" size="sm" aria-disabled={busy || undefined} style={pushButtonStyle} onClick={() => onPush(key)}>
             {t.conditions[key]}
           </Button>
         ))}
