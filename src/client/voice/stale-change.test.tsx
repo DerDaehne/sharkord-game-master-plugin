@@ -275,3 +275,42 @@ test("a typed WP is not saved over WP changed since the typing began, and a mess
   await serve("char.update");
   expect([stored.wp.current, alerts()]).toEqual([1, ["Not saved: WP changed in the meantime – please try again."]]);
 });
+
+test("a typed WP is refused over WP a push changed since the typing began, though the field knows the new value by then", async () => {
+  await open();
+  await type("WP", "3");
+  stored = { ...stored, wp: { current: 1, max: 11 } };
+  await act(async () => sdk.push({ type: "character", character: stored, active: true }));
+  await leave();
+  await serve("char.update");
+  expect([stored.wp.current, alerts()]).toEqual([1, ["Not saved: WP changed in the meantime – please try again."]]);
+});
+
+test("a click that waited longer than 10 s is not made, and a message says so", async () => {
+  await open();
+  await type("HP", "5");
+  await press(named("HP −1"));
+  const now = Date.now;
+  Date.now = () => now() + 10_001;
+  try {
+    await serve("char.update");
+  } finally {
+    Date.now = now;
+  }
+  expect([stored.hp.current, queue, alerts()]).toEqual([5, [], ["Not saved: “HP −1” came too late."]]);
+});
+
+test("a third number typed between the answers to the first two is saved over the second", async () => {
+  await open();
+  for (const value of ["5", "7"]) {
+    await type("HP", value);
+    await leave();
+  }
+  await serve("char.update");
+  expect(field("HP").value).toBe("7");
+  await type("HP", "3");
+  await leave();
+  await serve("char.update");
+  await serve("char.update");
+  expect([stored.hp.current, alerts()]).toEqual([3, []]);
+});

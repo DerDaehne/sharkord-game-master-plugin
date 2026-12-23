@@ -220,17 +220,18 @@ export function PoolInput({ id, pool, onSet }: PoolInputProps) {
   const [draft, setDraft] = useState<string>();
   /** what the field showed when the typing began: the saved value, or one still on its way, which the server has by the time the next one arrives */
   const [draftOver, setDraftOver] = useState(pool.current);
-  /** a value on its way, shown until its answer or a change of the saved value it was sent over */
-  const [sent, setSent] = useState<{ value: number; over: number }>();
-  const shown = sent?.over === pool.current ? sent.value : pool.current;
+  /** a value on its way, shown until its own answer, or until the saved value is neither the one it was sent over nor the one the typing began on */
+  const [sent, setSent] = useState<{ value: number; over: number[] }>();
+  const shown = sent?.over.includes(pool.current) ? sent.value : pool.current;
   // The draft ends here, so the blur that follows Enter finds none and sends nothing.
   const commit = () => {
     if (draft === undefined) return;
     setDraft(undefined);
     const value = commitPool(draft, shown, pool.max);
     if (value === undefined) return;
-    setSent({ value, over: pool.current });
-    const answer = onSet(value, draftOver).finally(() => setSent(undefined));
+    const mine = { value, over: [pool.current, draftOver] };
+    setSent(mine);
+    const answer = onSet(value, draftOver).finally(() => setSent((current) => (current === mine ? undefined : current)));
     numberSent(answer);
   };
   const onKeyDown = (event: KeyboardEvent) => {
