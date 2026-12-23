@@ -5,28 +5,45 @@ import { VOICE_SHEET_WIDTH } from "./voice-sheet-open";
 const CHANNEL_LIST = '[data-testid="left-sidebar"]';
 // A thread or the voice channel's chat.
 const PANEL = '[data-testid="side-panel"]';
+const OPEN_PANEL = `${PANEL}[data-open="true"]`;
 const MEMBERS = "[data-open]:not([data-testid])";
+// The member list is the last one. Any other bar without a known name stops all rules, so none is hidden by mistake.
+const UNKNOWN_BAR = `[data-open]:not(${CHANNEL_LIST}):not(${PANEL}):not(:last-child)`;
 // Known by its parts: a host built differently matches no rule, and the sheet covers it.
-const ROW = `#root :has(> ${CHANNEL_LIST}):has(> main):has(> ${PANEL}):has(> ${MEMBERS})`;
-const WITH_PANEL = `${ROW}:has(> ${PANEL}[data-open="true"])`;
+const ROW = `#root :has(> main):has(> ${PANEL}):has(> ${MEMBERS}):not(:has(> ${UNKNOWN_BAR}))`;
+const WITH_PANEL = `${ROW}:has(> ${OPEN_PANEL})`;
+// The two stand right before the member list.
+const WITH_BOTH = `${ROW}:has(> ${OPEN_PANEL}:nth-last-child(3)):has(> ${OPEN_PANEL}:nth-last-child(2))`;
 const SETTINGS = "#portal";
 
 // From here on the host lays these out side by side; below, they are drawers and the sheet leaves too little beside it.
 const SIDE_BY_SIDE = "(min-width: 1024px)";
-// Up to here there is no room for the member list, which the sheet would cover anyway, nor for a panel beside the channel.
-const TIGHT = `${SIDE_BY_SIDE} and (max-width: 1535.98px)`;
+// The limits keep the channel at least 512 px wide from 1280 px on, with the host's own widths:
+// 288 for the channel list, 240 for the members, 384 for each panel.
+const NO_ROOM_FOR_MEMBERS = `${SIDE_BY_SIDE} and (max-width: 1535.98px)`;
+const NO_ROOM_FOR_ONE = `${SIDE_BY_SIDE} and (max-width: 1919.98px)`;
+const NO_ROOM_FOR_BOTH = `${SIDE_BY_SIDE} and (max-width: 2303.98px)`;
+
+/** The channel with the open panels below it, each as high as the other. */
+const stacked = (row: string, rows: number) => `
+  ${row} { display: grid; grid-template: repeat(${rows}, minmax(0, 1fr)) / auto minmax(0, 1fr) auto; }
+  ${row} > ${CHANNEL_LIST} { grid-area: 1 / 1 / -1 / 2; }
+  ${row} > main { grid-column: 2; }
+  ${row} > ${PANEL} { grid-column: 2; width: auto !important; }
+  ${row} > ${PANEL}[data-open="false"] { display: none; }
+  ${row} > ${PANEL} > .cursor-col-resize { display: none; }
+  ${row} > ${MEMBERS} { grid-area: 1 / 3 / -1 / 4; }`;
 
 const RULES = `
 @media ${SIDE_BY_SIDE} {
   ${ROW}, ${SETTINGS} { padding-right: ${VOICE_SHEET_WIDTH}px; }
 }
-@media ${TIGHT} {
+@media ${NO_ROOM_FOR_ONE} {${stacked(WITH_PANEL, 2)}
+}
+@media ${NO_ROOM_FOR_BOTH} {${stacked(WITH_BOTH, 3)}
+}
+@media ${NO_ROOM_FOR_MEMBERS} {
   ${ROW} > ${MEMBERS} { display: none; }
-  ${WITH_PANEL} { display: grid; grid-template: repeat(2, minmax(0, 1fr)) / auto minmax(0, 1fr); }
-  ${WITH_PANEL} > ${CHANNEL_LIST} { grid-area: 1 / 1 / 3 / 2; }
-  ${WITH_PANEL} > main { grid-area: 1 / 2; }
-  ${WITH_PANEL} > ${PANEL} { grid-area: 2 / 2; width: auto !important; }
-  ${WITH_PANEL} > ${PANEL}[data-open="false"] { display: none; }
 }`;
 
 /** Keeps Sharkord's channel, chats and settings clear of the voice sheet for as long as it is drawn. */

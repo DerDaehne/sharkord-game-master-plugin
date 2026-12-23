@@ -361,9 +361,10 @@ up as described under Requirements, and the plugin switched on.
    left sidebar, beside camera and screen share (not in the bar in the middle of
    the voice channel). A panel opens on the right with your active character. In
    a window of at least 1024 px the chat and Sharkord's settings move over for it,
-   so you can type and send beside it; below 1536 px the member list makes way
-   until you close the panel, and an open thread or voice chat moves below the
-   channel. Its top part stays in place while the rest scrolls: "HP" and "WP" each with a
+   so you can type and send beside it. Until you close the panel, the member list
+   is hidden below 1536 px, and an open thread or voice chat sits below the channel
+   where there is too little room beside it: below 1920 px, or below 2304 px with
+   both open. Its top part stays in place while the rest scrolls: "HP" and "WP" each with a
    bar, the six conditions and the last roll's result. Type a number into "HP"
    or "WP" and press Enter or leave the field to set it (it is held to 0 and the
    maximum; Esc takes a typed number back), or press "−1" and "+1"; each

@@ -18,8 +18,8 @@ const HOST = `
 <div id="root"><div data-testid="server-view"><div class="row">
   <div data-testid="left-sidebar" data-open="true" style="width: 288px"><div class="slot"></div></div>
   <main><div contenteditable="true" tabindex="0">half a sentence</div></main>
-  <div class="voice-chat" data-testid="side-panel" data-open="false" style="width: 0px"></div>
-  <div class="thread" data-testid="side-panel" data-open="false" style="width: 0px"></div>
+  <div class="voice-chat" data-testid="side-panel" data-open="false" style="width: 0px"><div class="cursor-col-resize"></div></div>
+  <div class="thread" data-testid="side-panel" data-open="false" style="width: 0px"><div class="cursor-col-resize"></div></div>
   <div class="members" data-open="true" style="width: 240px"></div>
 </div></div></div>
 <div id="portal"></div>`;
@@ -101,44 +101,72 @@ test.each([
   expect([layout(), document.querySelectorAll("style").length]).toEqual([before, 0]);
 });
 
-test.each([".voice-chat", ".thread"])("where the window is tight an open %s goes below the channel instead of squeezing it", async (panel) => {
-  Object.assign(at(panel).dataset, { open: "true" });
-  at(panel).style.width = "384px";
-  const closed = panel === ".thread" ? ".voice-chat" : ".thread";
-  await joinVoice(1280);
+const PANELS = [".voice-chat", ".thread"];
+function openPanels(...open: string[]) {
+  for (const panel of open) Object.assign(at(panel).dataset, { open: "true" });
+}
+const isStacked = () => styleOf(".row").display === "grid";
+const rowCount = () => Number(styleOf(".row").gridTemplate.match(/repeat\((\d)/)?.[1]);
+const isDrawn = (selector: string) => styleOf(selector).display !== "none";
+
+test.each([
+  [1024, [".thread"], 2],
+  [1536, [".thread"], 2],
+  [1919, [".voice-chat"], 2],
+  [1024, PANELS, 3],
+  [1920, PANELS, 3],
+  [2303, PANELS, 3],
+])("in a %p px window %p goes below the channel, in %p rows of one height", async (windowWidth, open, rows) => {
+  openPanels(...open);
+  await joinVoice(windowWidth);
   await toggle();
-  expect([styleOf(".row").display, styleOf("main").gridArea, styleOf(panel).gridArea, styleOf(panel).width, styleOf(closed).display]).toEqual([
-    "grid",
-    "1 / 2",
-    "2 / 2",
-    "auto",
-    "none",
-  ]);
-  expect(styleOf('[data-testid="left-sidebar"]').gridArea).toBe("1 / 1 / 3 / 2");
+  expect([isStacked(), rowCount(), styleOf("main").gridColumn]).toEqual([true, rows, "2"]);
+  expect(PANELS.filter(isDrawn)).toEqual(open);
+  expect(open.map((panel) => [styleOf(panel).gridColumn, styleOf(panel).width])).toEqual(open.map(() => ["2", "auto"]));
+  expect(['[data-testid="left-sidebar"]', ".members"].map((bar) => styleOf(bar).gridArea)).toEqual(["1 / 1 / -1 / 2", "1 / 3 / -1 / 4"]);
 });
 
 test.each([
-  ["with a closed panel", 1280, "false"],
-  ["in a wide window", 1536, "true"],
-])("the channel and its panels stay side by side %s", async (_when, windowWidth, open) => {
-  at(".thread").dataset.open = open;
+  ["no open panel", 1280, []],
+  ["one open panel", 1920, [".thread"]],
+  ["both panels open", 2304, PANELS],
+])("with %s in a %p px window everything stays side by side", async (_what, windowWidth, open) => {
+  openPanels(...open);
   await joinVoice(windowWidth);
-  const { display } = styleOf(".row");
   await toggle();
-  expect(styleOf(".row").display).toBe(display);
+  expect([isStacked(), room()[0], isDrawn(".members") === windowWidth >= 1536]).toEqual([false, 480, true]);
+});
+
+test.each([
+  [1280, [".thread"], false],
+  [1920, [".thread"], true],
+  [1920, PANELS, false],
+  [2304, PANELS, true],
+])("in a %p px window with %p open the panel's edge can be dragged: %p", async (windowWidth, open, draggable) => {
+  openPanels(...open);
+  await joinVoice(windowWidth);
+  expect(isDrawn(".thread > .cursor-col-resize")).toBe(true);
+  await toggle();
+  expect(isDrawn(".thread > .cursor-col-resize")).toBe(draggable);
 });
 
 test.each([
   ["no panel for a thread or the voice chat", () => [".voice-chat", ".thread"].forEach((panel) => at(panel).remove())],
   ["nothing beside the channel", () => at(".row").replaceChildren(at('[data-testid="left-sidebar"]'), at("main"))],
   ["a member list it cannot tell from a panel", () => void (at(".members").dataset.testid = "member-list")],
+  ["a thread it cannot tell from the member list", () => void delete at(".thread").dataset.testid],
+  ["one more bar before the member list", () => at(".members").insertAdjacentHTML("beforebegin", '<div data-open="true"></div>')],
+  ["one more bar after the member list", () => at(".members").insertAdjacentHTML("afterend", '<div data-open="true"></div>')],
+  ["one more bar with a name of its own", () => at(".members").insertAdjacentHTML("beforebegin", '<div data-open="true" data-testid="new-bar"></div>')],
   ["another channel list", () => void delete at('[data-testid="left-sidebar"]').dataset.testid],
   ["no channel element", () => at("main").replaceWith(document.createElement("section"))],
 ])("a host with %s keeps its layout under the open sheet", async (_what, rebuild) => {
+  openPanels(".thread");
   rebuild();
   await joinVoice(1280);
   await toggle();
-  expect([room()[0], styleOf(".row").display === "grid"]).toEqual([0, false]);
+  const hidden = Array.from(document.querySelectorAll<HTMLElement>(".row > *")).filter((part) => getComputedStyle(part).display === "none");
+  expect([room()[0], isStacked(), hidden.length]).toEqual([0, false, 0]);
 });
 
 test("the hotkey leaves the focus and the text in the chat field, on opening and on closing", async () => {
@@ -158,10 +186,22 @@ test("the pinned host still draws what the rules look for", () => {
   if (!existsSync(client)) throw new Error(`HOST_SOURCES_MISSING: ${client} does not exist; run \`bun run setup\` to check out the pinned host sources`);
   const source = (path: string) => readFileSync(join(client, path), "utf8");
   const view = source("src/screens/server-view/index.tsx");
-  const order = ["<LeftSidebar", "<MainContentLayout>", "<VoiceChatSidebar", "<ThreadSidebar", "<RightSidebar"].map((part) => view.indexOf(part));
-  expect([Math.min(...order) > 0, order]).toEqual([true, order.toSorted((a, b) => a - b)]);
+  // The row's direct children: a new bar or an element around some of them changes this list.
+  const row = view.match(/^ {8}<div className="relative flex min-h-0 flex-1 overflow-hidden">\n([^]*?)^ {8}<\/div>/m)?.[1] ?? "";
+  expect(Array.from(row.matchAll(/^ {10}[<{]([\w.]+)/gm), ([, part]) => part)).toEqual([
+    "PreventBrowser",
+    "isMobileMenuOpen",
+    "isMobileUsersOpen",
+    "LeftSidebar",
+    "MainContentContext.Provider",
+    "VoiceChatSidebar",
+    "ThreadSidebar",
+    "RightSidebar",
+    "Protect",
+  ]);
   expect(source("src/components/content-header/main-content-layout.tsx")).toContain("<main ");
   expect(source("src/components/resizable-sidebar/index.tsx")).toContain("data-open={isOpen}");
+  expect(source("src/components/resizable-sidebar/index.tsx")).toContain("cursor-col-resize");
   for (const panel of ["voice-chat-sidebar", "thread-sidebar"]) expect(source(`src/components/${panel}/index.tsx`)).toContain("data-testid={TestId.SIDE_PANEL}");
   expect(source("src/components/left-sidebar/index.tsx")).toContain("data-testid={TestId.LEFT_SIDEBAR}");
   // The rules tell the member list from the panels by its missing test id.
