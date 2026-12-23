@@ -155,3 +155,11 @@ test("in German the button, the taken back roll and what stayed carry no English
   expect(status()).toStartWith("Zurückgenommen: Sneaking (14) gewürfelt: 7 · Erfolg Nicht zurückgesetzt, weil inzwischen geändert: TP.");
   expect(englishIn(shownTexts(sheet()!).filter((text) => !text.includes("Sneaking")))).toEqual([]);
 });
+
+test("the next roll replaces what was said about the one taken back", async () => {
+  await openSheet([asta]);
+  await rollSneaking();
+  await press(takeBackButton());
+  await rollSneaking();
+  expect(status()).toBe("Rolled Sneaking (14): 7 · Success");
+});

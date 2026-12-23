@@ -73,7 +73,7 @@ test.each<[string, number[], object[], CharacterPatch, boolean]>([
   ["a stretch rest with HP, WP and the healed condition", [4, 2], [STRETCH], {}, true],
   ["a shift rest", [], [SHIFT], {}, true],
 ])("taking back %s leaves the character as it was before", async (_what, faces, rolls, patch, changes) => {
-  const { create, roll, takeBack, storedOf } = await setup(...faces);
+  const { create, roll, takeBack, storedOf, posted } = await setup(...faces);
   const character = await create(patch);
   const before = storedOf(character);
   let rollId = "";
@@ -83,6 +83,7 @@ test.each<[string, number[], object[], CharacterPatch, boolean]>([
   expect(await takeBack(rollId)).toEqual(DONE);
 
   expect(storedOf(character)).toEqual(before);
+  expect(posted().content).toContain("Taken back");
 });
 
 test("the owner, the game masters and the voice card hear of the values put back", async () => {
