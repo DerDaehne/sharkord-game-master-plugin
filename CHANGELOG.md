@@ -4,6 +4,15 @@ What each version changes for the people who use the plugin. The numbers follow
 [Semantic Versioning](https://semver.org); the rule for this project is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.1.1 (2026-12-23)
+
+- The open character sheet no longer covers the chat: from a window of 1024 px on, the
+  channel, an open thread or voice chat and Sharkord's settings make room beside it.
+- Quick clicks in a row no longer lose a value, as with "−1" and then "Rest". If the value
+  has changed in the meantime, the sheet says that the change was not saved.
+- A player who may not roll reads that in the language of the sheet, with whom to ask.
+- Opening the sheet by hotkey while typing leaves the focus in the text field.
+
 ## 0.1.0 (2026-12-22)
 
 The first numbered version; every build before it called itself 0.0.1. It needs
