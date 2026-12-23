@@ -8,8 +8,8 @@ What each version changes for the people who use the plugin. The numbers follow
 
 - The open character sheet no longer covers the chat: from a window of 1024 px on, the
   channel, an open thread or voice chat and Sharkord's settings make room beside it.
-- Quick clicks in a row no longer lose a value, as with "−1" and then "Rest". If the value
-  has changed in the meantime, the sheet says that the change was not saved.
+- "Rest" clicked right before or after "−1" no longer undoes the healing or the step without
+  a word. If a value has changed in the meantime, the sheet says that nothing was saved.
 - A player who may not roll reads that in the language of the sheet, with whom to ask.
 - Opening the sheet by hotkey while typing leaves the focus in the text field.
 
