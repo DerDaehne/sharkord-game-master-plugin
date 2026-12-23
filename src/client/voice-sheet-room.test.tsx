@@ -181,6 +181,29 @@ test("the hotkey leaves the focus and the text in the chat field, on opening and
   expect([document.querySelector("[data-sheet]") !== null, document.activeElement === chat, blurs, chat.textContent]).toEqual([false, true, 0, "half a sentence"]);
 });
 
+test.each([
+  ["a checkbox", '<input type="checkbox">'],
+  ["a radio button", '<input type="radio">'],
+  ["a slider", '<input type="range">'],
+  ["a button-like input", '<input type="submit">'],
+  ["a button", "<button></button>"],
+])("the hotkey moves the focus from %s into the sheet, as nobody types there", async (_what, html) => {
+  await joinVoice(1280);
+  at("main").innerHTML = html;
+  at("main > *").focus();
+  expect(document.activeElement === at("main > *")).toBe(true);
+  await hotkey();
+  expect(document.activeElement === at("[data-sheet]")).toBe(true);
+});
+
+test.each(["<input>", '<input type="number">', "<textarea></textarea>"])("the hotkey leaves the focus in %s", async (html) => {
+  await joinVoice(1280);
+  at("main").innerHTML = html;
+  at("main > *").focus();
+  await hotkey();
+  expect([document.querySelector("[data-sheet]") !== null, document.activeElement === at("main > *")]).toEqual([true, true]);
+});
+
 test("the pinned host still draws what the rules look for", () => {
   const client = join(import.meta.dir, "../../.repos/sharkord/apps/client");
   if (!existsSync(client)) throw new Error(`HOST_SOURCES_MISSING: ${client} does not exist; run \`bun run setup\` to check out the pinned host sources`);

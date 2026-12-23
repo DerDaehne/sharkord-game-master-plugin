@@ -27,7 +27,8 @@ import { DRAFT_ATTRIBUTE, ValueField } from "./voice/value-field";
 import { NumberSent, useWaitingClick } from "./voice/waiting-click";
 
 export const HOTKEY_ID = "toggle-character-sheet";
-const TEXT_FIELD = 'input, textarea, [contenteditable="true"]';
+const NOT_TYPED_INTO = ["checkbox", "radio", "range", "color", "file", "button", "submit", "reset", "image"].map((type) => `:not([type="${type}"])`).join("");
+const TEXT_FIELD = `input${NOT_TYPED_INTO}, textarea, [contenteditable="true"]`;
 
 // Wide enough for the sheet's left column; the voice and user bars in the sidebar stay free at 1280 px.
 const sheetStyle: CSSProperties = { width: `min(${VOICE_SHEET_WIDTH}px, 100vw)`, maxWidth: "none", overflowY: "auto", padding: SHEET_PADDING, outlineStyle: "none" };
