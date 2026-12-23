@@ -4,6 +4,15 @@ What each version changes for the people who use the plugin. The numbers follow
 [Semantic Versioning](https://semver.org); the rule for this project is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.2.0 (2026-12-23)
+
+- "Take back" beside the result in the character sheet undoes your last roll there: check, push,
+  attack, damage, death roll or rest. What it changed on the character goes back; a value
+  changed since stays, and the sheet names it. The message stays in the channel, crossed out
+  and marked "Taken back". Rolls by `/roll` and `/check` cannot be taken back.
+- A push taken back leaves the failed check, to push again with another condition.
+- The conditions offered for a push stand in three columns, so all six fit on a phone.
+
 ## 0.1.1 (2026-12-23)
 
 - The open character sheet no longer covers the chat: from a window of 1024 px on, the
