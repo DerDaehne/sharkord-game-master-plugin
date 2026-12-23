@@ -2,8 +2,8 @@ import { ChannelType } from "@sharkord/plugin-sdk";
 // Deep imports, as on the pages: the ui barrel breaks the type check.
 import { createCallAction, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { Button } from "@sharkord/ui/src/components/button";
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { ATTRIBUTE_CONDITION, CONDITION_ATTRIBUTE, isNoPush, type AttributeKey, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RollPayload, type Skill } from "../../contract";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ATTRIBUTE_CONDITION, CONDITION_ATTRIBUTE, isNoPush, isNotLast, type AttributeKey, type CharacterView, type CheckMode, type ConditionKey, type GameMasterContract, type RestResult, type RolledValue, type RollPayload, type Skill, type TakenBack, type Undoable } from "../../contract";
 import { deathRollsDecided, marksAdvancement, type CheckOutcome, type CheckResult } from "../../dice/check";
 import { shownNotation } from "../../dice/damage";
 import type { RollResult as DiceResult } from "../../dice/dice";
@@ -28,12 +28,15 @@ const baneStyle: CSSProperties = { color: "var(--muted-foreground)", fontSize: 1
  */
 export const rowEndStyle: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flex: "1 1 0" };
 export const rowBaneStyle: CSSProperties = { minWidth: 88, textAlign: "right" };
-const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14 };
+/** The result and the button beside it; the offer to push takes the whole width below. */
+const resultStyle: CSSProperties = { padding: "8px 10px", fontSize: 14, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "start", columnGap: 8 };
+// Reaches into the frame's padding, so the line is as high with the button as without it.
+const takeBackStyle: CSSProperties = { height: 28, padding: "0 8px", margin: "-4px -4px -3px 0" };
 
 const callAction = createCallAction<GameMasterContract>();
 
-/** A check's result; `condition` is the one a push took. */
-type RolledCheck = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey };
+/** A check's result; `condition` is the one a push took and `failed` the check it rolled again. */
+type RolledCheck = { name: string; value: number; die: number; outcome: CheckOutcome; condition?: ConditionKey; failed?: FailedRoll };
 /** The result of a damage roll with the weapon `weapon`. */
 type RolledDamage = { weapon: string; notation: string; total: number };
 /** The result of a death roll: no skill's, so nothing to push or to mark. */
@@ -41,18 +44,25 @@ type RolledDeathRoll = { deathRoll: { value: number; die: number; outcome: Check
 /** What a rest gave. */
 type TakenRest = { rested: RestResult };
 type Rolled = RolledCheck | RolledDamage | RolledDeathRoll | TakenRest;
-/** The trimmed name of the skill whose first roll failed: a failure may be pushed, a Demon may not. */
-type FailedRoll = { name: string; outcome: "failure" | "demon" };
+/** `rollId` takes it back; a check that stands again after its push was taken back has none. */
+type ShownRoll = Rolled & { rollId?: string };
+/** A roll taken back, with what the server could not undo. */
+type UndoneRoll = TakenBack & { rolled: Rolled };
+/** A skill's first roll that failed: a failure may be pushed, a Demon may not. */
+type FailedRoll = RolledCheck & { outcome: "failure" | "demon" };
 
 /** The roll action's answer to a skill roll, a push or a death roll, to a damage roll and to a rest. */
-const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" | "deathRoll" }>) => callAction("roll", payload) as Promise<CheckResult>;
-const callDamage = (payload: Extract<RollPayload, { kind: "damage" }>) => callAction("roll", payload) as Promise<DiceResult>;
-const callRest = (request: RestRequest) => callAction("roll", { kind: "rest", ...request }) as Promise<RestResult>;
+const callCheck = (payload: Extract<RollPayload, { kind: "skill" | "push" | "deathRoll" }>) => callAction("roll", payload) as Promise<Undoable<CheckResult>>;
+const callDamage = (payload: Extract<RollPayload, { kind: "damage" }>) => callAction("roll", payload) as Promise<Undoable<DiceResult>>;
+const callRest = (request: RestRequest) => callAction("roll", { kind: "rest", ...request }) as Promise<Undoable<RestResult>>;
+const callTakeBack = (rollId: string) => callAction("roll", { kind: "takeBack", rollId }) as Promise<TakenBack>;
 
 /** The host's refusal for a player without the right to roll, in English only and without a code. Reworded there, it shows as the host sends it. */
 const HOST_REFUSAL = "This action is not available.";
-/** Why a roll or rest was refused, as the server says it; the host's own refusal in the sheet's language. */
-export const rollErrorText = (t: Texts, error: string) => t.voice.notRolled(error === HOST_REFUSAL ? t.voice.noRollRight : error);
+/** Why a roll, a rest or taking one back was refused, as the server says it; the host's own refusal in the sheet's language. */
+export const rollErrorText = (t: Texts, error: string, refused: Refused) => t.voice[refused](error === HOST_REFUSAL ? t.voice.noRollRight : error);
+/** What the error is about, by the text that says so. */
+type Refused = "notRolled" | "notTakenBack";
 
 export type SkillRollsState = ReturnType<typeof useSkillRolls>;
 
@@ -61,25 +71,41 @@ export type SkillRollsState = ReturnType<typeof useSkillRolls>;
  * along with every action call, so the line above the skills reads the same value.
  */
 export function useSkillRolls(characterId: string) {
-  const { run, busy, formError: error } = useActionErrors({});
+  const { run: runAction, busy, formError: error } = useActionErrors({});
+  const [refused, setRefused] = useState<Refused>("notRolled");
   const [mode, setMode] = useState<CheckMode>();
   /** what the last roll showed, kept as its parts so it follows a change of language */
-  const [rolled, setRolled] = useState<Rolled>();
+  const [rolled, setRolled] = useState<ShownRoll>();
+  /** the last roll once it is taken back, until the next one */
+  const [undone, setUndone] = useState<UndoneRoll>();
   /** the server keeps a failed roll until the next one reaches the channel, so a refused roll leaves it here too */
   const [failed, setFailed] = useState<FailedRoll>();
   const target = useRollTarget();
   const weaponSkills = useWeaponSkills(characterId);
+  // Named as it fails: an earlier error stays until then and keeps its own words.
+  const run = <T,>(work: () => Promise<T>, about: Refused = "notRolled") =>
+    runAction(() =>
+      work().catch((error: unknown) => {
+        setRefused(about);
+        throw error;
+      }),
+    );
+  const clearResult = () => {
+    setRolled(undefined);
+    setUndone(undefined);
+  };
   const roll = async (skill: Skill, skillIndex: number) => {
     if (target === undefined || busy) return;
-    setRolled(undefined);
+    clearResult();
     const result = await run(() => callCheck({ kind: "skill", skillIndex, ...(mode && { mode }) }));
     if (!result) return;
     // Boon and bane depend on the moment, so the next roll starts without one.
     setMode(undefined);
     const name = skill.name.trim();
     const { value, outcome } = result;
-    setRolled({ name, value, die: result.rolls[result.keptIndex]!, outcome });
-    setFailed(outcome === "failure" || outcome === "demon" ? { name, outcome } : undefined);
+    const check = { name, value, die: result.rolls[result.keptIndex]! };
+    setRolled({ ...check, outcome, rollId: result.rollId });
+    setFailed(outcome === "failure" || outcome === "demon" ? { ...check, outcome } : undefined);
   };
   // After ROLL_NO_PUSH the server has no roll to push; any other refusal leaves the offer to try again.
   const forgetLostRoll = (error: unknown): never => {
@@ -87,43 +113,59 @@ export function useSkillRolls(characterId: string) {
     throw error;
   };
   // A pushed roll cannot be pushed again, whatever it shows.
-  const push = async (name: string, condition: ConditionKey) => {
+  const push = async (failed: FailedRoll, condition: ConditionKey) => {
     if (busy) return;
-    setRolled(undefined);
+    clearResult();
     const result = await run(() => callCheck({ kind: "push", condition }).catch(forgetLostRoll));
     if (!result) return;
     setFailed(undefined);
-    setRolled({ name, value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome, condition });
+    setRolled({ name: failed.name, value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome, condition, failed, rollId: result.rollId });
   };
   // Boon and bane are not for damage, so a chosen one stays for the next check.
   const rollDamage = async (weaponName: string, weaponIndex: number, skillIndex?: number) => {
     if (target === undefined || busy) return;
-    setRolled(undefined);
+    clearResult();
     const result = await run(() => callDamage({ kind: "damage", weaponIndex, weaponName, ...(skillIndex !== undefined && { skillIndex }) }));
     if (!result) return;
     setFailed(undefined);
-    setRolled({ weapon: weaponName, notation: result.notation, total: result.total });
+    setRolled({ weapon: weaponName, notation: result.notation, total: result.total, rollId: result.rollId });
   };
   const rollDeathRoll = async () => {
     if (target === undefined || busy) return;
-    setRolled(undefined);
+    clearResult();
     const result = await run(() => callCheck({ kind: "deathRoll", ...(mode && { mode }) }));
     if (!result) return;
     setMode(undefined);
     setFailed(undefined);
-    setRolled({ deathRoll: { value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome } });
+    setRolled({ deathRoll: { value: result.value, die: result.rolls[result.keptIndex]!, outcome: result.outcome }, rollId: result.rollId });
   };
   /** resolves to what the rest gave, or to nothing when it was refused */
   const rest = async (request: RestRequest) => {
     if (target === undefined || busy) return undefined;
-    setRolled(undefined);
+    clearResult();
     const rested = await run(() => callRest(request));
     if (!rested) return undefined;
     setFailed(undefined);
-    setRolled({ rested });
+    setRolled({ rested, rollId: rested.rollId });
     return rested;
   };
-  return { mode, setMode, rolled, failed, error, busy, target, roll, push, rollDamage, rollDeathRoll, rest, weaponSkills };
+  // After ROLL_NOT_LAST there is nothing more to take back; any other refusal leaves the button to try again.
+  const forgetOldRoll = (error: unknown): never => {
+    if (isNotLast(errorMessage(error))) setRolled((shown) => shown && { ...shown, rollId: undefined });
+    throw error;
+  };
+  /** Needs no open channel: the message is changed where it is. A push leaves the failed check it rolled again, to push with another condition. */
+  const takeBack = async () => {
+    if (busy || !rolled?.rollId) return;
+    const { rollId } = rolled;
+    const answer = await run(() => callTakeBack(rollId).catch(forgetOldRoll), "notTakenBack");
+    if (!answer) return;
+    const stands = "failed" in rolled ? rolled.failed : undefined;
+    setUndone({ ...answer, rolled });
+    setRolled(stands);
+    setFailed(stands);
+  };
+  return { mode, setMode, rolled, undone, failed, error, refused, busy, target, roll, push, rollDamage, rollDeathRoll, rest, takeBack, weaponSkills };
 }
 
 /** "Rolled Sneaking (14): 17 · Failure": the value the server rolled against and the die it kept. */
@@ -154,20 +196,37 @@ function resultText(t: Texts, language: Language, rolled: Rolled): string {
   return "weapon" in rolled ? damageText(t, language, rolled) : checkText(t, rolled);
 }
 
+function valueName(t: Texts, value: RolledValue): string {
+  if (typeof value === "object") return t.voice.advancementOf(value.advancement.trim() || t.voice.unnamedSkillLower);
+  if (value === "hp" || value === "wp") return t.pools[value];
+  if (value === "successes" || value === "failures") return t.deathRolls.count[value];
+  return t.conditions[value];
+}
+
+/** "Taken back: Rolled Sneaking (14): 1 · Dragon", then what stayed as it is; after a push only that, as the check itself follows. */
+function undoneTexts(t: Texts, language: Language, { rolled, kept, marked }: UndoneRoll): string[] {
+  const texts = ["condition" in rolled ? t.voice.pushTakenBack : `${t.voice.takenBack} ${resultText(t, language, rolled)}`];
+  if (kept.length > 0) texts.push(t.voice.keptValues(kept.map((value) => valueName(t, value)).join(", ")));
+  if (!marked) texts.push(t.voice.notMarked);
+  return texts;
+}
+
 export type RollResultProps = { conditions: CharacterView["conditions"]; rolls: SkillRollsState };
 
 // The frame shows only around a result or an offer.
 export function RollResult({ conditions, rolls }: RollResultProps) {
   const { language, texts: t } = useLanguage();
-  const { rolled, failed, error, busy, push } = rolls;
+  const { rolled, undone, failed, busy, push, takeBack } = rolls;
+  const statusId = useId();
   const offered = failed?.outcome === "failure";
   // Says something about the result, so it goes with it.
   const demon = rolled !== undefined && failed?.outcome === "demon";
-  const shown = rolled !== undefined || offered;
+  const shown = rolled !== undefined || undone !== undefined || offered;
   return (
     <div className={shown ? "rounded-md border bg-card" : undefined} style={shown ? resultStyle : undefined}>
       {/* Always present, so a screen reader announces the first change too; the card in the chat is hidden from it. */}
-      <p role="status" style={{ margin: 0 }}>
+      <p id={statusId} role="status" style={{ margin: 0 }}>
+        {undone && undoneTexts(t, language, undone).map((text) => <Line key={text}>{text}</Line>)}
         {rolled && resultText(t, language, rolled)}
         {rolled && "outcome" in rolled && marksAdvancement(rolled.outcome) && (
           <>
@@ -176,15 +235,23 @@ export function RollResult({ conditions, rolls }: RollResultProps) {
           </>
         )}
       </p>
+      {rolled?.rollId && (
+        <Button variant="outline" size="sm" aria-describedby={statusId} aria-disabled={busy || undefined} style={takeBackStyle} onKeyDown={ignoreRepeat} onClick={() => void takeBack()}>
+          {t.voice.takeBack}
+        </Button>
+      )}
       {(offered || demon) && (
-        <div style={{ marginTop: rolled ? 8 : 0 }}>
+        <div style={{ marginTop: rolled ? 8 : 0, gridColumn: "1 / -1" }}>
           {demon && <p style={mutedStyle}>{t.voice.demonNoPush}</p>}
-          {offered && <PushOffer conditions={conditions} busy={busy} onPush={(condition) => void push(failed.name, condition)} />}
+          {offered && <PushOffer conditions={conditions} busy={busy} onPush={(condition) => void push(failed, condition)} />}
         </div>
       )}
     </div>
   );
 }
+
+/** The space keeps two sentences apart for a screen reader too. */
+const Line = ({ children }: { children: ReactNode }) => <span style={{ display: "block" }}>{children} </span>;
 
 type PushOfferProps = { conditions: CharacterView["conditions"]; busy: boolean; onPush: (condition: ConditionKey) => void };
 

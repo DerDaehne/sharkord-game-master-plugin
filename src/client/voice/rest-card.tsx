@@ -56,7 +56,7 @@ function Rests({ titleRef, character, rolls }: Omit<RestCardProps, "cards"> & { 
     const gives = (["hp", "wp"] as const).flatMap((pool) => (dice[pool] ? `${shownNotation(dice[pool], language)} ${texts.pools[pool]}` : []));
     const { style, ...lock } = lockProps(rolls, [targetId, dying && dyingId, waits && pickId].filter(Boolean).join(" "));
     const blocked = dying || waits;
-    // There is no way back, so the second click of a double click does not rest again.
+    // Only the last rest can be taken back, so the second click of a double click does not rest again.
     const onClick = async ({ detail }: MouseEvent) => {
       if (blocked || detail > 1) return;
       const rested = await rolls.rest(rest === "stretch" ? { rest, tended, ...(condition && { condition }) } : { rest });

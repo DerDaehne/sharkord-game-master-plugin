@@ -1,5 +1,6 @@
 import type { TPluginMessageComponentProps } from "@sharkord/plugin-sdk/client";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { TakenBackMark } from "../contract";
 import type { CheckOutcome, CheckResult } from "../dice/check";
 import type { RolledTerm, RollResult } from "../dice/dice";
 import type { RestRoll } from "../dice/rest";
@@ -31,20 +32,41 @@ const dieStyle = {
   fontVariantNumeric: "tabular-nums",
 };
 
+// The word stands undimmed before the roll, which stays readable: everyone may still see what was rolled.
+const takenBackCardStyle: CSSProperties = { ...cardStyle, borderStyle: "dashed" };
+const takenBackRollStyle: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, opacity: 0.55, textDecoration: "line-through" };
+
+function RollCard({ takenBack, children }: TakenBackMark & { children: ReactNode }) {
+  const { language, texts: t } = useLanguage();
+  if (!takenBack) {
+    return (
+      <div lang={language} aria-hidden style={cardStyle}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div lang={language} aria-hidden style={takenBackCardStyle}>
+      <strong>{t.cards.takenBack}</strong>
+      <div style={takenBackRollStyle}>{children}</div>
+    </div>
+  );
+}
+
 // The message text names the roller, the notation and the total, so screen readers skip the drawing.
 export function DiceRoll({ props }: TPluginMessageComponentProps) {
   // the roll of a rest says which points it gives back
-  const { pool, ...result } = props as RollResult & Partial<Pick<RestRoll, "pool">>;
-  const { language, texts: t } = useLanguage();
+  const { pool, takenBack, ...result } = props as RollResult & Partial<Pick<RestRoll, "pool">> & TakenBackMark;
+  const { texts: t } = useLanguage();
   return (
-    <div lang={language} aria-hidden style={cardStyle}>
+    <RollCard takenBack={takenBack}>
       {pool && <span>{t.pools[pool]}</span>}
       {result.terms.map((term, index) => (
         <Term key={index} term={term} first={index === 0} />
       ))}
       <span>=</span>
       <strong style={{ fontSize: 20, fontVariantNumeric: "tabular-nums" }}>{result.total}</strong>
-    </div>
+    </RollCard>
   );
 }
 
@@ -77,11 +99,11 @@ const OUTCOME_BORDER: Record<CheckOutcome, string> = {
 
 // The message text names the roller, the value, the dice and the outcome, so screen readers skip the drawing.
 export function CheckRoll({ props }: TPluginMessageComponentProps) {
-  const result = props as CheckResult;
+  const result = props as CheckResult & TakenBackMark;
   const twoDice = result.rolls.length > 1;
-  const { language, texts: t } = useLanguage();
+  const { texts: t } = useLanguage();
   return (
-    <div lang={language} aria-hidden style={cardStyle}>
+    <RollCard takenBack={result.takenBack}>
       {result.rolls.map((face, index) => {
         const kept = index === result.keptIndex;
         return (
@@ -102,6 +124,6 @@ export function CheckRoll({ props }: TPluginMessageComponentProps) {
       >
         {t.outcomes[result.outcome]}
       </strong>
-    </div>
+    </RollCard>
   );
 }

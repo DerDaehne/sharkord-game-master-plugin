@@ -75,12 +75,12 @@ export function ValueField({ character, busy, saveError, rolls, onChange, onSet 
 
 type RollPlaceProps = RollResultProps & { saveError: string | undefined };
 
-/** The end of the value field, always there and always as high: the last roll with its offer, and the errors. */
+/** The end of the value field, always there and always as high: the last roll with its offer and the button that takes it back, and the errors. */
 function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
   const t = useTexts();
   const hasError = Boolean(saveError || rolls.error);
   // An offer without a result is one whose push is on its way or was refused, so it needs no check of its own.
-  const empty = !rolls.rolled && !rolls.busy && !hasError;
+  const empty = !rolls.rolled && !rolls.undone && !rolls.busy && !hasError;
   const place = useRef<HTMLDivElement>(null);
   const errors = useRef<HTMLDivElement>(null);
   // An error that arrives over the push button just pressed scrolls the place only: scrollIntoView could move the sheet and its rows too.
@@ -99,7 +99,7 @@ function RollPlace({ conditions, saveError, rolls }: RollPlaceProps) {
           <SaveError error={saveError} />
           {rolls.error && (
             <p role="alert" style={errorStyle}>
-              {rollErrorText(t, rolls.error)}
+              {rollErrorText(t, rolls.error, rolls.refused)}
             </p>
           )}
         </div>
