@@ -30,7 +30,8 @@ const rowLine: CSSProperties = { borderBottom: "1px solid var(--border)" };
 const tilesStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 };
 const tileStyle: CSSProperties = { padding: "8px 10px", display: "flex", flexDirection: "column", gap: 2, minWidth: 0 };
 const attributeValueStyle: CSSProperties = { ...tabular, fontSize: 24, fontWeight: 600, lineHeight: 1.25 };
-const poolsStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px 24px" };
+// Side by side down to a phone's width; narrower, name and value would run into the other pool.
+const poolsStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(9rem, 1fr))", gap: "12px 24px" };
 const poolNumberStyle: CSSProperties = { ...tabular, fontSize: 20, fontWeight: 600 };
 
 const skillsStyle: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 15rem), 1fr))", columnGap: 24 };
