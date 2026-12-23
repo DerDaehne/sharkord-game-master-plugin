@@ -50,7 +50,7 @@ What works:
   open channel and says its result, an active condition gives a bane to the
   skills, attacks and death roll it belongs to and shows on them before the click,
   a Dragon or Demon marks the skill for advancement, a failed check can be pushed
-  once for a condition you choose, and "Use" beside an ability spends its WP; the
+  once for a condition you choose, "Take back" undoes your last roll, and "Use" beside an ability spends its WP; the
   tab "Fight" shows movement, damage bonus, armor, helmet and weapons, each weapon
   with a button for its attack and one for its damage, and during a combat the
   initiative order, and says "Your turn" when it is; in "Gear" coins and items
@@ -411,7 +411,14 @@ up as described under Requirements, and the plugin switched on.
    show it), and a second card, "… pushed Sneaking, taking Dazed, …", rolls the
    same check again with as many dice; the condition you just took counts from the
    next roll on. Only a failure can be pushed, not a Demon, and only once;
-   the next roll ends the offer. Under "Abilities", an ability with a WP cost has
+   the next roll ends the offer. Clicked the wrong thing? "Take back" beside the
+   result undoes your last roll, whether skill, attack, damage, death roll, push or
+   rest: what it changed on your character goes back, and its message stays in the
+   channel, marked "Taken back". A value that changed since the roll stays as it is,
+   and the result names it. A push taken back leaves the failed roll, which you can
+   push again. It works until your next roll and while the sheet stays open, not
+   after a change of character or a restart of the server, and not for `/roll` and
+   `/check`. Under "Abilities", an ability with a WP cost has
    "Use · 3 WP": press it to take the cost off your WP (no card, no channel
    needed); with too few WP it is locked and says how many are missing. "passive"
    marks one without a cost. The arrow at the end of a skill's or an ability's row
@@ -468,8 +475,8 @@ up as described under Requirements, and the plugin switched on.
    offer to push. If the message cannot be posted, the rest still counts and the
    result says so. At 0 HP there is no rest: death rolls come first, in the tab
    "Skills" or "Fight". The plugin knows no shifts, so it does not stop you from
-   resting twice in one, and it has no undo: set HP, WP and conditions by hand if a
-   rest was interrupted.
+   resting twice in one; if a rest was interrupted, "Take back" undoes it until your
+   next roll.
    "Active character" switches between your characters. "No character" there, or
    "Deselect" beside "Active" on the "Dragonbane" page, takes the values off your
    voice card for everyone at once; the character itself stays as it is, and

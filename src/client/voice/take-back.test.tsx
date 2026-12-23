@@ -5,7 +5,7 @@ import { ROLL_NOT_LAST, type RollPayload, type TakenBack } from "../../contract"
 import { sampleCharacter } from "../sample-character";
 import { resetUserData, sdk, setUserData } from "../sdk-mock";
 import { englishIn, shownTexts } from "../text-sweep";
-import { click, closeStage, focusedName, named, openSheet, press, resetStage, sheet } from "./stage";
+import { click, closeStage, focusedName, named, openSheet, press, resetStage, sheet, tab } from "./stage";
 
 const asta = sampleCharacter({ active: true, skills: [{ name: "Sneaking", attribute: "AGL", value: 14, trained: true, advancement: false }] });
 const CLEAN: TakenBack = { kept: [], marked: true };
@@ -140,6 +140,7 @@ test("the button works without an open channel", async () => {
   await openSheet([asta]);
   await rollSneaking();
   sdk.selectedChannelId = undefined;
+  await press(tab("Fight"));
   await press(takeBackButton());
   expect(takenBack()).toEqual(["r1"]);
 });
